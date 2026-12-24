@@ -47,7 +47,7 @@ wire {
 android {
     compileSdk = 37
     defaultConfig {
-        applicationId = "com.huanchengfly.tieba.post"
+        applicationId = "com.huanchengfly.tieba.post.orig"
         minSdk = 24
         //noinspection OldTargetApi
         targetSdk = 34
