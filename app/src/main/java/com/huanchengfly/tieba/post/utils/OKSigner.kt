@@ -196,16 +196,29 @@ class SingleAccountSigner(
                     }
                     .flatMapConcat { signData ->
                         // A banned or closed forum must not stop signing the remaining forums
-                        signFlow(signData).catch { e ->
-                            lastFailure = e
-                            mProgressListener?.onFailure(
-                                position,
-                                totalCount,
-                                e.getErrorCode(),
-                                e.getErrorMessage()
-                            )
-                            delay(getSignDelay())
-                        }
+                        signFlow(signData)
+                            .retryWhen { e, retriesDone ->
+                                SignRetryPolicy.shouldRetry(e, retriesDone).also { retry ->
+                                    if (retry) {
+                                        Log.w(TAG, "Retry signing ${signData.forumName}", e)
+                                        delay(getSignDelay())
+                                    }
+                                }
+                            }
+                            .catch { e ->
+                                if (SignRetryPolicy.isAlreadySigned(e)) {
+                                    emit(SignResultBean())
+                                    return@catch
+                                }
+                                lastFailure = e
+                                mProgressListener?.onFailure(
+                                    position,
+                                    totalCount,
+                                    e.getErrorCode(),
+                                    e.getErrorMessage()
+                                )
+                                delay(getSignDelay())
+                            }
                     }
             }
             .catch { e ->
