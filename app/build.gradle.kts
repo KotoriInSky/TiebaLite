@@ -58,6 +58,8 @@ android {
             useSupportLibrary = true
         }
     }
+    // Log and Trace do nothing in unit tests instead of failing
+    testOptions.unitTests.isReturnDefaultValues = true
     buildFeatures {
         compose = true
         buildConfig = true

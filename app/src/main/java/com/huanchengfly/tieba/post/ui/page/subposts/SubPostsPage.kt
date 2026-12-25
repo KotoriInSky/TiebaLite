@@ -40,7 +40,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -92,7 +91,6 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.VerticalDivider
 import com.huanchengfly.tieba.post.ui.widgets.compose.editor.EditorSheetStyle
 import com.huanchengfly.tieba.post.ui.widgets.compose.editor.HalfHeightEditorSheet
 import com.huanchengfly.tieba.post.ui.widgets.compose.editor.rememberEditorSheetState
-import com.huanchengfly.tieba.post.ui.widgets.compose.editor.rememberSheetScrollConnection
 import com.huanchengfly.tieba.post.ui.widgets.compose.rememberDialogState
 import com.huanchengfly.tieba.post.ui.widgets.compose.rememberMenuState
 import com.huanchengfly.tieba.post.ui.widgets.compose.smoothScrollToItem
@@ -144,7 +142,6 @@ fun SubPostsSheetPage(
     viewModel: SubPostsViewModel = pageViewModel()
 ) {
     val sheetState = rememberEditorSheetState()
-    val scrollConnection = rememberSheetScrollConnection(sheetState)
     val lazyListState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
     val post by viewModel.uiState.collectPartialAsState(
@@ -159,15 +156,12 @@ fun SubPostsSheetPage(
             onBack = { sheetState.close() },
             onClosed = { navigator.navigateUp() }
         ) { dragModifier ->
-            // What does not scroll, like the bottom bar, can be used to drag the sheet
-            Column(
-                modifier = dragModifier
-                    .weight(1f)
-                    .nestedScroll(scrollConnection)
-            ) {
+            Column(modifier = Modifier.weight(1f)) {
                 // Outside of the content, so that it is there while the replies load
                 SubPostsSheetHeader(
                     title = subPostsTitle(post?.get { floor }),
+                    // Only the top moves the sheet, everything below just scrolls
+                    modifier = dragModifier,
                     onClose = { sheetState.close() },
                     onDoubleTap = {
                         coroutineScope.launch { lazyListState.smoothScrollToItem(0) }
@@ -202,10 +196,11 @@ private fun SubPostsSheetHeader(
     title: String,
     onClose: () -> Unit,
     onDoubleTap: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val currentOnDoubleTap by rememberUpdatedState(onDoubleTap)
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .pointerInput(Unit) { detectTapGestures(onDoubleTap = { currentOnDoubleTap() }) }
             .padding(horizontal = 4.dp),

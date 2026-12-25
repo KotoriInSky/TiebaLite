@@ -509,7 +509,7 @@ internal fun ReplyPageContent(
 //            )
         }
         Row(
-            modifier = Modifier.padding(16.dp),
+            modifier = headerModifier.padding(16.dp),
             horizontalArrangement = Arrangement.spacedBy(24.dp)
         ) {
             IconButton(
@@ -604,7 +604,8 @@ internal fun ReplyPageContent(
                 }
             }
         }
-        KeyboardSpaceBox(space = keyboardSpace) {
+        // On the box and not on the panel, which may go away while a finger is still on it
+        KeyboardSpaceBox(space = keyboardSpace, modifier = headerModifier) {
             when (curKeyboardType) {
                 EMOJI -> {
                     EmoticonPanel(

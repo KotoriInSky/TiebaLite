@@ -5,9 +5,7 @@ import android.os.Build
 import android.view.View
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.animate
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.AnchoredDraggableDefaults
 import androidx.compose.foundation.gestures.AnchoredDraggableState
 import androidx.compose.foundation.gestures.DraggableAnchors
 import androidx.compose.foundation.gestures.Orientation
@@ -43,16 +41,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.view.WindowCompat
@@ -64,12 +58,10 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.dialogs.getDialogWindow
 import com.huanchengfly.tieba.post.utils.ThemeUtil
 import com.ramcosta.composedestinations.spec.DestinationStyle
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -136,106 +128,12 @@ class EditorSheetState internal constructor(private val scope: CoroutineScope) {
             scope.launch { draggable.animateTo(value) }
         }
     }
-
-    /** Whether the sheet is in one of its positions, and not somewhere in between. */
-    internal val isAtRest: Boolean
-        get() {
-            val offset = draggable.offset
-            val closest = draggable.anchors.closestAnchor(offset) ?: return true
-            return abs(offset - draggable.anchors.positionOf(closest)) < 0.5f
-        }
-
-    /** @return how far the sheet could follow */
-    internal fun dragBy(delta: Float): Float {
-        val offset = draggable.offset
-        val anchors = draggable.anchors
-        if (offset.isNaN() || anchors.size == 0) return 0f
-        val distance =
-            (offset + delta).coerceIn(anchors.minPosition(), anchors.maxPosition()) - offset
-        if (distance == 0f) return 0f
-        // Stops a running animation, which would pull the sheet away from the finger
-        scope.launch(start = CoroutineStart.UNDISPATCHED) { draggable.anchoredDrag { } }
-        return draggable.dispatchRawDelta(distance)
-    }
-
-    /** Moves on to the position the sheet was let go for. */
-    internal fun settle(velocity: Float, minFlingVelocity: Float) {
-        val target = draggable.anchors
-            .valueAfterFling(draggable.offset, velocity, minFlingVelocity) ?: return
-        scope.launch {
-            draggable.anchoredDrag(target) { anchors, value ->
-                val start = draggable.offset
-                val end = anchors.positionOf(value)
-                animate(
-                    initialValue = start,
-                    targetValue = end,
-                    initialVelocity = velocity,
-                    animationSpec = AnchoredDraggableDefaults.SnapAnimationSpec
-                ) { offset, speed ->
-                    // A fast fling must not shoot past the end
-                    dragTo(offset.coerceIn(min(start, end), max(start, end)), speed)
-                }
-            }
-        }
-    }
 }
-
-/** A fast fling goes to the next position in its direction, anything else to the closest one. */
-internal fun DraggableAnchors<EditorSheetValue>.valueAfterFling(
-    offset: Float,
-    velocity: Float,
-    minFlingVelocity: Float,
-): EditorSheetValue? =
-    if (abs(velocity) >= minFlingVelocity) {
-        closestAnchor(offset, searchUpwards = velocity > 0f)
-    } else {
-        closestAnchor(offset)
-    }
 
 @Composable
 fun rememberEditorSheetState(): EditorSheetState {
     val scope = rememberCoroutineScope()
     return remember(scope) { EditorSheetState(scope) }
-}
-
-/**
- * For a list inside of the sheet: dragging it up raises the sheet before it scrolls, and dragging
- * it down lowers the sheet once the list is at its top.
- */
-@Composable
-fun rememberSheetScrollConnection(state: EditorSheetState): NestedScrollConnection {
-    val minFlingVelocity = with(LocalDensity.current) { MinFlingVelocity.toPx() }
-    return remember(state, minFlingVelocity) { SheetScrollConnection(state, minFlingVelocity) }
-}
-
-private class SheetScrollConnection(
-    private val state: EditorSheetState,
-    private val minFlingVelocity: Float,
-) : NestedScrollConnection {
-    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset =
-        if (source == NestedScrollSource.UserInput && available.y < 0f) {
-            Offset(0f, state.dragBy(available.y))
-        } else {
-            Offset.Zero
-        }
-
-    override fun onPostScroll(
-        consumed: Offset,
-        available: Offset,
-        source: NestedScrollSource,
-    ): Offset =
-        if (source == NestedScrollSource.UserInput && available.y > 0f) {
-            Offset(0f, state.dragBy(available.y))
-        } else {
-            Offset.Zero
-        }
-
-    // Only when the sheet was dragged: a list that is flung to its top must not lower it
-    override suspend fun onPreFling(available: Velocity): Velocity {
-        if (state.isAtRest) return Velocity.Zero
-        state.settle(available.y, minFlingVelocity)
-        return available
-    }
 }
 
 /**
@@ -527,7 +425,5 @@ private fun SheetHandle(modifier: Modifier) {
 
 private val MaxSheetWidth = 640.dp
 
-/** The same as for dragging the header. */
-private val MinFlingVelocity = 125.dp
 private const val HalfHeightTop = 0.45f
 private const val ScrimAlpha = 0.32f

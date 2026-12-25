@@ -337,7 +337,7 @@ fun NewThreadPage(
             )
         }
         Row(
-            modifier = Modifier
+            modifier = dragModifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(24.dp),
@@ -429,7 +429,8 @@ fun NewThreadPage(
                 color = ExtendedTheme.colors.textSecondary
             )
         }
-        KeyboardSpaceBox(space = keyboardSpace) {
+        // On the box and not on the panel, which goes away once the sheet is lowered
+        KeyboardSpaceBox(space = keyboardSpace, modifier = dragModifier) {
             when (panelType) {
                 ReplyPanelType.EMOJI -> EmoticonPanel(
                     modifier = Modifier

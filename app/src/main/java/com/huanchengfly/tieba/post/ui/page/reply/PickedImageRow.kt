@@ -10,6 +10,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -37,6 +38,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -47,9 +49,26 @@ import androidx.compose.ui.unit.dp
 import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
 import com.huanchengfly.tieba.post.ui.widgets.compose.PickedImage
+import kotlin.math.exp
 
 private const val ANIMATION_MILLIS = 200
+private const val FOLLOW_MILLIS = 600
 private val ItemSpacing = 16.dp
+
+/** How much of the way to the end is done after [millis]: fast at first, then ever slower. */
+internal fun followFraction(millis: Float): Float = 1f - exp(-millis.coerceAtLeast(0f) / 70f)
+
+/** Goes along with the end while new pictures make the row longer. A touch takes over at once. */
+private suspend fun ScrollState.followEnd() = scroll {
+    val start = withFrameMillis { it }
+    var previous = start
+    while (previous - start < FOLLOW_MILLIS) {
+        val now = withFrameMillis { it }
+        scrollBy((maxValue - value) * followFraction((now - previous).toFloat()))
+        previous = now
+    }
+    scrollBy((maxValue - value).toFloat())
+}
 
 /** The picked pictures with the state of their upload, and a button to add more. */
 @Composable
@@ -67,8 +86,16 @@ internal fun PickedImageRow(
     var shownImages by remember { mutableStateOf(images) }
     LaunchedEffect(images) { shownImages = keepRemovedImages(shownImages, images) }
 
+    val scrollState = rememberScrollState()
+    var previousImages by remember { mutableStateOf(images) }
+    LaunchedEffect(images) {
+        val hasNew = images.any { it !in previousImages }
+        previousImages = images
+        if (hasNew) scrollState.followEnd()
+    }
+
     Row(
-        modifier = modifier.horizontalScroll(rememberScrollState()),
+        modifier = modifier.horizontalScroll(scrollState),
         verticalAlignment = Alignment.CenterVertically
     ) {
         shownImages.forEach { image ->

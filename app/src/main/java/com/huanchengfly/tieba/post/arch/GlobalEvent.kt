@@ -73,7 +73,12 @@ suspend fun emitGlobalEventSuspend(event: UiEvent) {
     globalEventSharedFlow.emit(event)
 }
 
-inline fun <reified Event : UiEvent> CoroutineScope.onGlobalEvent(
+/**
+ * Listens until the job is cancelled. It must not share its name with [onGlobalEvent]: inside of a
+ * [CoroutineScope], like an activity, that call would mean this one, and every recomposition would
+ * add another listener.
+ */
+inline fun <reified Event : UiEvent> CoroutineScope.launchGlobalEventListener(
     noinline filter: (Event) -> Boolean = { true },
     noinline listener: suspend (Event) -> Unit,
 ): Job {
@@ -101,7 +106,7 @@ inline fun <reified Event : UiEvent> onGlobalEvent(
     val currentFilter by rememberUpdatedState(filter)
     val currentListener by rememberUpdatedState(listener)
     DisposableEffect(coroutineScope) {
-        val job = coroutineScope.onGlobalEvent<Event>(
+        val job = coroutineScope.launchGlobalEventListener<Event>(
             filter = { currentFilter(it) },
             listener = { currentListener(it) }
         )

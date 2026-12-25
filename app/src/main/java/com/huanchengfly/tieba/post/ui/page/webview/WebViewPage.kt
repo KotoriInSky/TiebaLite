@@ -52,7 +52,7 @@ import com.hjq.permissions.Permission
 import com.huanchengfly.tieba.post.App
 import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.arch.GlobalEvent
-import com.huanchengfly.tieba.post.arch.onGlobalEvent
+import com.huanchengfly.tieba.post.arch.launchGlobalEventListener
 import com.huanchengfly.tieba.post.components.dialogs.PermissionDialog
 import com.huanchengfly.tieba.post.models.PermissionBean
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
@@ -454,7 +454,7 @@ class MyWebChromeClient(
     val id: String = UUID.randomUUID().toString()
 
     init {
-        coroutineScope.onGlobalEvent<GlobalEvent.ActivityResult>(
+        coroutineScope.launchGlobalEventListener<GlobalEvent.ActivityResult>(
             filter = { it.requesterId == id },
         ) {
             uploadMessage?.onReceiveValue(FileChooserParams.parseResult(it.resultCode, it.intent))
