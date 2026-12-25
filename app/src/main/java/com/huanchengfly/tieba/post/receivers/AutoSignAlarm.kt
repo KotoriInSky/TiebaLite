@@ -7,12 +7,6 @@ import com.huanchengfly.tieba.post.utils.TiebaUtil
 
 class AutoSignAlarm : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        runCatching {
-            TiebaUtil.startSign(context)
-        }
-    }
-
-    companion object {
-        val TAG: String = "AutoSignAlarm"
+        TiebaUtil.startAutoSign(context)
     }
 }

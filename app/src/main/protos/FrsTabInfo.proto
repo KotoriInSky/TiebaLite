@@ -15,4 +15,13 @@ message FrsTabInfo {
   string tabCode = 8;
   uint32 tabVersion = 9;
   int32 isDefault = 10;
+  int32 isNoShowInPublisher = 17;
+  int32 netTabType = 18;
+  repeated FrsTabSort sortMenu = 19;
+  int32 noCanPost = 23;
+}
+
+message FrsTabSort {
+  string text = 1;
+  int32 sourceId = 2;
 }

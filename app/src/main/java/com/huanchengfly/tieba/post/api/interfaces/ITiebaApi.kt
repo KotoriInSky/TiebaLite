@@ -4,10 +4,14 @@ import com.huanchengfly.tieba.post.api.ForumSortType
 import com.huanchengfly.tieba.post.api.SearchThreadFilter
 import com.huanchengfly.tieba.post.api.SearchThreadOrder
 import com.huanchengfly.tieba.post.api.models.*
+import com.huanchengfly.tieba.post.api.models.protos.addPollPost.AddPollPostResponse
 import com.huanchengfly.tieba.post.api.models.protos.addPost.AddPostResponse
+import com.huanchengfly.tieba.post.api.models.protos.addThread.AddThreadResponse
+import com.huanchengfly.tieba.post.api.models.protos.agreeMe.AgreeMeResponse
 import com.huanchengfly.tieba.post.api.models.protos.forumRecommend.ForumRecommendResponse
 import com.huanchengfly.tieba.post.api.models.protos.forumRuleDetail.ForumRuleDetailResponse
 import com.huanchengfly.tieba.post.api.models.protos.frsPage.FrsPageResponse
+import com.huanchengfly.tieba.post.api.models.protos.generalTabList.GeneralTabListResponse
 import com.huanchengfly.tieba.post.api.models.protos.getBawuInfo.GetBawuInfoResponse
 import com.huanchengfly.tieba.post.api.models.protos.getForumDetail.GetForumDetailResponse
 import com.huanchengfly.tieba.post.api.models.protos.getHistoryForum.GetHistoryForumResponse
@@ -737,6 +741,17 @@ interface ITiebaApi {
     ): Call<MessageListBean>
 
     /**
+     * 收到的赞
+     *
+     * **需登录**
+     *
+     * @param lastId 已加载的最后一条记录的 ID，0 表示从头加载
+     */
+    fun agreeMeFlow(
+        lastId: Long = 0
+    ): Flow<AgreeMeResponse>
+
+    /**
      * 贴页面
      *
      * @param threadId 贴 ID
@@ -1359,6 +1374,25 @@ interface ITiebaApi {
         threadIds: String = "",
     ): Flow<ThreadListResponse>
 
+    /**
+     * 吧页面 - 分区贴子列表
+     *
+     * @param forumId 吧 ID
+     * @param tabId 分区 ID
+     * @param tabType 分区类型
+     * @param tabName 分区名
+     * @param page 页码（从 1 开始）
+     * @param sortType 排序
+     */
+    fun generalTabListFlow(
+        forumId: Long,
+        tabId: Int,
+        tabType: Int,
+        tabName: String,
+        page: Int,
+        sortType: Int,
+    ): Flow<GeneralTabListResponse>
+
     fun syncFlow(clientId: String? = null): Flow<Sync>
 
 
@@ -1386,6 +1420,47 @@ interface ITiebaApi {
         subPostId: String? = null,
         replyUserId: String? = null
     ): Flow<AddPostResponse>
+
+    /**
+     * 发新贴（App 接口）
+     *
+     * **需登录**
+     *
+     * @param title 标题
+     * @param content 正文，表情与图片使用 `#(...)` 标记
+     * @param forumId 吧 ID
+     * @param forumName 吧名
+     * @param tbs tbs
+     * @param ext 附加内容（如打分项）的 JSON
+     * @param tabId 分区 ID，不选分区时为 0
+     * @param tabName 分区名
+     */
+    fun addThreadFlow(
+        title: String,
+        content: String,
+        forumId: String,
+        forumName: String,
+        tbs: String? = null,
+        nameShow: String? = null,
+        ext: String = "",
+        tabId: Int = 0,
+        tabName: String = "",
+    ): Flow<AddThreadResponse>
+
+    /**
+     * 参与贴子中的投票
+     *
+     * **需登录**
+     *
+     * @param threadId 贴子 ID
+     * @param forumId 吧 ID
+     * @param optionIds 选项 ID（服务器返回的 PollOption.id）
+     */
+    fun addPollPostFlow(
+        threadId: Long,
+        forumId: Long,
+        optionIds: List<Int>,
+    ): Flow<AddPollPostResponse>
 
     /**
      * 用户信息（Flow）
@@ -1534,4 +1609,42 @@ interface ITiebaApi {
     fun getHistoryForumFlow(
         history: String,
     ): Flow<GetHistoryForumResponse>
+
+    /**
+     * 获取打分帖的打分项
+     *
+     * @param page 页码，从 1 开始
+     */
+    fun threadScoreListFlow(
+        threadId: Long,
+        forumId: Long,
+        page: Int,
+    ): Flow<ThreadScoreListBean>
+
+    /**
+     * 打分（需登录）
+     *
+     * @param score 分数，2 到 10，每颗星 2 分
+     */
+    fun addScoreFlow(
+        threadId: Long,
+        forumId: Long,
+        itemId: Long,
+        score: Int,
+    ): Flow<AddScoreBean>
+
+    /**
+     * 获取吧内的聊天频道（无需登录）
+     */
+    fun forumChannelsFlow(forumId: Long): Flow<ChannelListBean>
+
+    /**
+     * 获取已订阅的聊天频道（需登录）
+     */
+    fun subscribedChannelsFlow(): Flow<ChannelListBean>
+
+    /**
+     * 获取聊天频道的详情，包括能否发言（需登录）
+     */
+    fun channelDetailFlow(channelId: Long): Flow<ChannelDetailBean>
 }

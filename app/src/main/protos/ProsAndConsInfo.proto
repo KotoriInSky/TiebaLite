@@ -1,0 +1,12 @@
+syntax = "proto3";
+
+package tieba;
+
+option java_package = "com.huanchengfly.tieba.post.api.models.protos";
+
+import "PollOption.proto";
+
+message ProsAndConsInfo {
+  PollOption pros = 1;
+  PollOption cons = 2;
+}

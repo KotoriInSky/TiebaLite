@@ -7,19 +7,20 @@ import com.huanchengfly.tieba.post.App
 import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.api.TiebaApi
 import com.huanchengfly.tieba.post.api.models.AgreeBean
-import com.huanchengfly.tieba.post.api.models.CommonResponse
 import com.huanchengfly.tieba.post.api.models.protos.Anti
 import com.huanchengfly.tieba.post.api.models.protos.Post
 import com.huanchengfly.tieba.post.api.models.protos.SimpleForum
 import com.huanchengfly.tieba.post.api.models.protos.SubPostList
 import com.huanchengfly.tieba.post.api.models.protos.ThreadInfo
 import com.huanchengfly.tieba.post.api.models.protos.User
+import com.huanchengfly.tieba.post.api.models.protos.addPollPost.AddPollPostResponse
 import com.huanchengfly.tieba.post.api.models.protos.contentRenders
 import com.huanchengfly.tieba.post.api.models.protos.pbPage.PbPageResponse
 import com.huanchengfly.tieba.post.api.models.protos.renders
 import com.huanchengfly.tieba.post.api.models.protos.subPosts
 import com.huanchengfly.tieba.post.api.models.protos.updateAgreeStatus
 import com.huanchengfly.tieba.post.api.models.protos.updateCollectStatus
+import com.huanchengfly.tieba.post.api.models.protos.withVote
 import com.huanchengfly.tieba.post.api.retrofit.exception.TiebaUnknownException
 import com.huanchengfly.tieba.post.api.retrofit.exception.getErrorCode
 import com.huanchengfly.tieba.post.api.retrofit.exception.getErrorMessage
@@ -32,9 +33,9 @@ import com.huanchengfly.tieba.post.arch.UiEvent
 import com.huanchengfly.tieba.post.arch.UiIntent
 import com.huanchengfly.tieba.post.arch.UiState
 import com.huanchengfly.tieba.post.arch.wrapImmutable
-import com.huanchengfly.tieba.post.removeAt
 import com.huanchengfly.tieba.post.repository.EmptyDataException
 import com.huanchengfly.tieba.post.repository.PbPageRepository
+import com.huanchengfly.tieba.post.repository.PollRepository
 import com.huanchengfly.tieba.post.ui.common.PbContentRender
 import com.huanchengfly.tieba.post.utils.BlockManager.shouldBlock
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -90,17 +91,8 @@ class ThreadViewModel @Inject constructor() :
                 partialChange.hasNewPost
             }
 
-            is ThreadPartialChange.DeletePost.Success -> CommonUiEvent.Toast(
-                App.INSTANCE.getString(R.string.toast_delete_success)
-            )
-
-            is ThreadPartialChange.DeletePost.Failure -> CommonUiEvent.Toast(
-                App.INSTANCE.getString(R.string.toast_delete_failure, partialChange.errorMessage)
-            )
-
-            is ThreadPartialChange.DeleteThread.Success -> CommonUiEvent.NavigateUp
-            is ThreadPartialChange.DeleteThread.Failure -> CommonUiEvent.Toast(
-                App.INSTANCE.getString(R.string.toast_delete_failure, partialChange.errorMessage)
+            is ThreadPartialChange.VotePoll.Failure -> CommonUiEvent.Toast(
+                App.INSTANCE.getString(R.string.toast_vote_failure, partialChange.errorMessage)
             )
 
             else -> null
@@ -136,9 +128,7 @@ class ThreadViewModel @Inject constructor() :
                     .flatMapConcat { it.producePartialChange() },
                 intentFlow.filterIsInstance<ThreadUiIntent.AgreePost>()
                     .flatMapConcat { it.producePartialChange() },
-                intentFlow.filterIsInstance<ThreadUiIntent.DeletePost>()
-                    .flatMapConcat { it.producePartialChange() },
-                intentFlow.filterIsInstance<ThreadUiIntent.DeleteThread>()
+                intentFlow.filterIsInstance<ThreadUiIntent.VotePoll>()
                     .flatMapConcat { it.producePartialChange() },
             )
 
@@ -430,6 +420,22 @@ class ThreadViewModel @Inject constructor() :
                     )
                 }
 
+        fun ThreadUiIntent.VotePoll.producePartialChange(): Flow<ThreadPartialChange.VotePoll> =
+            PollRepository
+                .vote(threadId, forumId, optionIds)
+                .map<AddPollPostResponse, ThreadPartialChange.VotePoll> {
+                    ThreadPartialChange.VotePoll.Success(threadId, optionIds)
+                }
+                .onStart { emit(ThreadPartialChange.VotePoll.Start) }
+                .catch {
+                    emit(
+                        ThreadPartialChange.VotePoll.Failure(
+                            it.getErrorCode(),
+                            it.getErrorMessage()
+                        )
+                    )
+                }
+
         fun ThreadUiIntent.AgreePost.producePartialChange(): Flow<ThreadPartialChange.AgreePost> =
             TiebaApi.getInstance()
                 .opAgreeFlow(
@@ -450,36 +456,6 @@ class ThreadViewModel @Inject constructor() :
                         ThreadPartialChange.AgreePost.Failure(
                             postId,
                             !agree,
-                            it.getErrorCode(),
-                            it.getErrorMessage()
-                        )
-                    )
-                }
-
-        fun ThreadUiIntent.DeletePost.producePartialChange(): Flow<ThreadPartialChange.DeletePost> =
-            TiebaApi.getInstance()
-                .delPostFlow(forumId, forumName, threadId, postId, tbs, false, deleteMyPost)
-                .map<CommonResponse, ThreadPartialChange.DeletePost> {
-                    ThreadPartialChange.DeletePost.Success(postId)
-                }
-                .catch {
-                    emit(
-                        ThreadPartialChange.DeletePost.Failure(
-                            it.getErrorCode(),
-                            it.getErrorMessage()
-                        )
-                    )
-                }
-
-        fun ThreadUiIntent.DeleteThread.producePartialChange(): Flow<ThreadPartialChange.DeleteThread> =
-            TiebaApi.getInstance()
-                .delThreadFlow(forumId, forumName, threadId, tbs, deleteMyThread, false)
-                .map<CommonResponse, ThreadPartialChange.DeleteThread> {
-                    ThreadPartialChange.DeleteThread.Success
-                }
-                .catch {
-                    emit(
-                        ThreadPartialChange.DeleteThread.Failure(
                             it.getErrorCode(),
                             it.getErrorMessage()
                         )
@@ -580,27 +556,16 @@ sealed interface ThreadUiIntent : UiIntent {
         val agree: Boolean
     ) : ThreadUiIntent
 
+    data class VotePoll(
+        val threadId: Long,
+        val forumId: Long,
+        val optionIds: Set<Int>
+    ) : ThreadUiIntent
+
     data class AgreePost(
         val threadId: Long,
         val postId: Long,
         val agree: Boolean
-    ) : ThreadUiIntent
-
-    data class DeletePost(
-        val forumId: Long,
-        val forumName: String,
-        val threadId: Long,
-        val postId: Long,
-        val deleteMyPost: Boolean,
-        val tbs: String? = null
-    ) : ThreadUiIntent
-
-    data class DeleteThread(
-        val forumId: Long,
-        val forumName: String,
-        val threadId: Long,
-        val deleteMyThread: Boolean,
-        val tbs: String? = null
     ) : ThreadUiIntent
 }
 
@@ -1086,6 +1051,27 @@ sealed interface ThreadPartialChange : PartialChange<ThreadUiState> {
         ) : AgreeThread()
     }
 
+    sealed class VotePoll : ThreadPartialChange {
+        override fun reduce(oldState: ThreadUiState): ThreadUiState = when (this) {
+            is Start -> oldState.copy(isVoting = true)
+            is Success -> oldState.copy(
+                isVoting = false,
+                threadInfo = oldState.threadInfo?.getImmutable { withVote(optionIds) }
+            )
+
+            is Failure -> oldState.copy(isVoting = false)
+        }
+
+        data object Start : VotePoll()
+
+        data class Success(val threadId: Long, val optionIds: Set<Int>) : VotePoll()
+
+        data class Failure(
+            val errorCode: Int,
+            val errorMessage: String
+        ) : VotePoll()
+    }
+
     sealed class AgreePost : ThreadPartialChange {
         private fun List<PostItemData>.updateAgreeStatus(
             postId: Long,
@@ -1135,39 +1121,6 @@ sealed interface ThreadPartialChange : PartialChange<ThreadUiState> {
             val errorMessage: String
         ) : AgreePost()
     }
-
-    sealed class DeletePost : ThreadPartialChange {
-        override fun reduce(oldState: ThreadUiState): ThreadUiState = when (this) {
-            is Success -> {
-                val deletedPostIndex = oldState.data.indexOfFirst { it.post.get { id } == postId }
-                oldState.copy(
-                    data = oldState.data.removeAt(deletedPostIndex),
-                )
-            }
-
-            is Failure -> oldState
-        }
-
-        data class Success(
-            val postId: Long
-        ) : DeletePost()
-
-        data class Failure(
-            val errorCode: Int,
-            val errorMessage: String
-        ) : DeletePost()
-    }
-
-    sealed class DeleteThread : ThreadPartialChange {
-        override fun reduce(oldState: ThreadUiState): ThreadUiState = oldState
-
-        object Success : DeleteThread()
-
-        data class Failure(
-            val errorCode: Int,
-            val errorMessage: String
-        ) : DeleteThread()
-    }
 }
 
 data class ThreadUiState(
@@ -1201,6 +1154,7 @@ data class ThreadUiState(
     val latestPosts: ImmutableList<PostItemData> = persistentListOf(),
 
     val isImmersiveMode: Boolean = false,
+    val isVoting: Boolean = false,
 ) : UiState
 
 sealed interface ThreadUiEvent : UiEvent {

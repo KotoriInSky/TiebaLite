@@ -1,0 +1,18 @@
+syntax = "proto3";
+
+package tieba.agreeMe;
+
+option java_package = "com.huanchengfly.tieba.post.api.models.protos.agreeMe";
+
+import "CommonRequest.proto";
+
+message AgreeMeRequestData {
+  CommonRequest common = 1;
+  // ID of the last record received, 0 for the first page
+  uint64 id = 2;
+  int32 rn = 3;
+  int32 scr_w = 4;
+  int32 scr_h = 5;
+  int32 scr_dip = 6;
+  int32 q_type = 7;
+}

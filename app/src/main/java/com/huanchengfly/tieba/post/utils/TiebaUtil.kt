@@ -9,12 +9,14 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.PersistableBundle
-import androidx.core.content.ContextCompat
+import android.util.Log
+import androidx.core.app.NotificationManagerCompat
 import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.api.TiebaApi
 import com.huanchengfly.tieba.post.api.retrofit.doIfFailure
 import com.huanchengfly.tieba.post.api.retrofit.doIfSuccess
 import com.huanchengfly.tieba.post.components.dialogs.LoadingDialog
+import com.huanchengfly.tieba.post.models.database.Account
 import com.huanchengfly.tieba.post.pendingIntentFlagMutable
 import com.huanchengfly.tieba.post.receivers.AutoSignAlarm
 import com.huanchengfly.tieba.post.services.OKSignService
@@ -48,60 +50,96 @@ object TiebaUtil {
         }
     }
 
+    /** Makes sure that the alarm of the automatic sign-in matches the settings. */
     fun initAutoSign(context: Context) {
-        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val autoSign = context.appPreferences.autoSign
-        val pendingIntent = PendingIntent.getBroadcast(
-            context,
-            0,
-            Intent(context, AutoSignAlarm::class.java),
-            pendingIntentFlagMutable()
-        )
-        if (autoSign) {
-            val autoSignTimeStr = context.appPreferences.autoSignTime!!
-            val time = autoSignTimeStr.split(":").toTypedArray()
-            val hour = time[0].toInt()
-            val minute = time[1].toInt()
-            val calendar = Calendar.getInstance()
-            calendar[Calendar.HOUR_OF_DAY] = hour
-            calendar[Calendar.MINUTE] = minute
-            if (calendar.timeInMillis >= System.currentTimeMillis()) {
-                alarmManager.setRepeating(
-                    AlarmManager.RTC_WAKEUP,
-                    calendar.timeInMillis,
-                    AlarmManager.INTERVAL_DAY,
-                    pendingIntent
-                )
-            }
-        } else {
-            alarmManager.cancel(pendingIntent)
+        val preferences = context.appPreferences
+        // The system delivers the alarm late, so today's alarm may still be waiting
+        val mayBeWaiting = preferences.autoSign &&
+                AutoSignSchedule.isPassedToday(preferences.autoSignTime, Calendar.getInstance()) &&
+                getAutoSignIntent(context, PendingIntent.FLAG_NO_CREATE) != null
+        if (!mayBeWaiting) {
+            scheduleAutoSign(context, preferences.autoSign, preferences.autoSignTime)
         }
     }
 
+    /** Replaces the alarm of the automatic sign-in. */
+    fun scheduleAutoSign(context: Context, enabled: Boolean, time: String?) {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val pendingIntent = getAutoSignIntent(context, PendingIntent.FLAG_UPDATE_CURRENT) ?: return
+        if (enabled) {
+            alarmManager.setRepeating(
+                AlarmManager.RTC_WAKEUP,
+                AutoSignSchedule.nextTrigger(time, Calendar.getInstance()),
+                AlarmManager.INTERVAL_DAY,
+                pendingIntent
+            )
+        } else {
+            alarmManager.cancel(pendingIntent)
+            pendingIntent.cancel()
+        }
+    }
+
+    private fun getAutoSignIntent(context: Context, flag: Int): PendingIntent? =
+        PendingIntent.getBroadcast(
+            context,
+            0,
+            Intent(context, AutoSignAlarm::class.java),
+            pendingIntentFlagMutable() or flag
+        )
+
+    /** Starts the one-tap sign-in on a tap of the user, who gets a message in any case. */
     @JvmStatic
     fun startSign(context: Context) {
-        context.appPreferences.signDay = Calendar.getInstance()[Calendar.DAY_OF_MONTH]
-//        OKSignService.enqueueWork(
-//            context,
-//            Intent()
-//                .setClassName(
-//                    context.packageName,
-//                    "${context.packageName}.services.OKSignService"
-//                )
-//                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-//                .setAction(OKSignService.ACTION_START_SIGN)
-//        )
-        ContextCompat.startForegroundService(
-            context,
-            Intent()
-                .setClassName(
-                    context.packageName,
-                    "${context.packageName}.services.OKSignService"
+        val account = AccountUtil.getLoginInfo()
+        if (account == null) {
+            context.toastShort(R.string.text_login_first)
+            return
+        }
+        startSignService(context, account)
+            .onSuccess {
+                context.toastShort(
+                    if (NotificationManagerCompat.from(context).areNotificationsEnabled()) {
+                        R.string.toast_oksign_start
+                    } else {
+                        R.string.toast_oksign_start_without_notification
+                    }
                 )
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                .setAction(OKSignService.ACTION_START_SIGN)
-        )
+            }
+            .onFailure {
+                context.toastShort(R.string.toast_oksign_start_failed, it.message.orEmpty())
+            }
     }
+
+    /** Starts the sign-in without the user, so a problem is reported by a notification. */
+    fun startAutoSign(context: Context) {
+        val account = AccountUtil.getLoginInfo()
+        if (account == null) {
+            OKSignService.notifyNotStarted(context, R.string.text_login_first)
+            return
+        }
+        startSignService(context, account).onFailure {
+            // Since Android 12 apps without an exemption can not start such a service on their own
+            OKSignService.notifyNotStarted(context, R.string.text_auto_sign_blocked)
+        }
+    }
+
+    private fun startSignService(context: Context, account: Account): Result<Unit> = runCatching {
+        val preferences = context.appPreferences
+        val intent = OKSignService.createIntent(
+            context,
+            accountId = account.id,
+            slowMode = preferences.oksignSlowMode,
+            useOfficialSign = preferences.oksignUseOfficialOksign
+        )
+        val component = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            context.startForegroundService(intent)
+        } else {
+            context.startService(intent)
+        }
+        // A service that does not exist is only reported by null
+        checkNotNull(component) { "OKSignService not found" }
+        preferences.signDay = AutoSignSchedule.dayKey(Calendar.getInstance())
+    }.onFailure { Log.e("TiebaUtil", "Could not start the sign-in service", it) }
 
     @JvmStatic
     @JvmOverloads

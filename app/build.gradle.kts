@@ -47,7 +47,7 @@ wire {
 android {
     compileSdk = 37
     defaultConfig {
-        applicationId = "com.huanchengfly.tieba.post.orig"
+        applicationId = "io.github.kotoriinsky.tiebalite"
         minSdk = 24
         //noinspection OldTargetApi
         targetSdk = 34
@@ -205,6 +205,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
 
     implementation(libs.androidx.lifecycle.runtime)
+    implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
 
@@ -226,6 +227,7 @@ dependencies {
 
     //Test
     testImplementation(libs.junit)
+    testImplementation(libs.okhttp.mockwebserver)
     androidTestImplementation(libs.androidx.test.core)
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.rules)
@@ -249,7 +251,6 @@ dependencies {
 
     implementation(libs.matisse)
     implementation(libs.xxpermissions)
-    implementation(libs.immersionbar)
 
     implementation(libs.ucrop)
 }

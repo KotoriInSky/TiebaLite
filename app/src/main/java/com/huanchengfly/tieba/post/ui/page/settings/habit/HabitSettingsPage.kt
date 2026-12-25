@@ -19,6 +19,7 @@ import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.Verified
 import androidx.compose.material.icons.outlined.WatchLater
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -30,9 +31,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.dataStore
+import com.huanchengfly.tieba.post.getString
 import com.huanchengfly.tieba.post.ui.common.prefs.PrefsScreen
 import com.huanchengfly.tieba.post.ui.common.prefs.widgets.ListPref
+import com.huanchengfly.tieba.post.ui.common.prefs.widgets.MultiSelectListPref
 import com.huanchengfly.tieba.post.ui.common.prefs.widgets.SwitchPref
+import com.huanchengfly.tieba.post.ui.page.forum.ForumFabFunctions
 import com.huanchengfly.tieba.post.ui.page.settings.LeadingIcon
 import com.huanchengfly.tieba.post.ui.widgets.compose.AvatarIcon
 import com.huanchengfly.tieba.post.ui.widgets.compose.BackNavigationIcon
@@ -50,6 +54,9 @@ fun HabitSettingsPage(
     navigator: DestinationsNavigator
 ) {
     val context = LocalContext.current
+    val legacyFabFunction = remember {
+        context.dataStore.getString(ForumFabFunctions.LEGACY_KEY)
+    }
     MyScaffold(
         backgroundColor = Color.Transparent,
         topBar = {
@@ -155,10 +162,10 @@ fun HabitSettingsPage(
                 )
             }
             prefsItem {
-                ListPref(
-                    key = "forumFabFunction",
+                MultiSelectListPref(
+                    key = ForumFabFunctions.KEY,
                     title = stringResource(id = R.string.settings_forum_fab_function),
-                    defaultValue = "post",
+                    defaultValue = ForumFabFunctions.resolve(null, legacyFabFunction),
                     leadingIcon = {
                         LeadingIcon {
                             AvatarIcon(
@@ -168,12 +175,11 @@ fun HabitSettingsPage(
                             )
                         }
                     },
-                    useSelectedAsSummary = true,
+                    emptySummary = stringResource(id = R.string.settings_forum_fab_none),
                     entries = mapOf(
-                        "post" to stringResource(id = R.string.btn_post),
-                        "refresh" to stringResource(id = R.string.btn_refresh),
-                        "back_to_top" to stringResource(id = R.string.btn_back_to_top),
-                        "hide" to stringResource(id = R.string.btn_hide)
+                        ForumFabFunctions.POST to stringResource(id = R.string.btn_post),
+                        ForumFabFunctions.REFRESH to stringResource(id = R.string.btn_refresh),
+                        ForumFabFunctions.BACK_TO_TOP to stringResource(id = R.string.btn_back_to_top)
                     )
                 )
             }

@@ -18,6 +18,7 @@ import com.huanchengfly.tieba.post.arch.UiEvent
 import com.huanchengfly.tieba.post.arch.UiIntent
 import com.huanchengfly.tieba.post.arch.UiState
 import com.huanchengfly.tieba.post.arch.wrapImmutable
+import com.huanchengfly.tieba.post.repository.ForumSection
 import com.huanchengfly.tieba.post.repository.FrsPageRepository
 import com.huanchengfly.tieba.post.ui.models.ThreadItemData
 import com.huanchengfly.tieba.post.ui.models.distinctById
@@ -186,31 +187,31 @@ private class ForumThreadListPartialChangeProducer(val type: ForumThreadListType
             .onStart { emit(ForumThreadListPartialChange.LoadMore.Start) }
             .catch { emit(ForumThreadListPartialChange.LoadMore.Failure(it)) }
     }
+}
 
-    private fun ForumThreadListUiIntent.Agree.producePartialChange(): Flow<ForumThreadListPartialChange.Agree> =
-        TiebaApi.getInstance().opAgreeFlow(
-            threadId.toString(),
-            postId.toString(),
-            hasAgree,
-            objType = 3
-        ).map<AgreeBean, ForumThreadListPartialChange.Agree> {
-            ForumThreadListPartialChange.Agree.Success(
-                threadId,
-                hasAgree xor 1
+internal fun ForumThreadListUiIntent.Agree.producePartialChange(): Flow<ForumThreadListPartialChange.Agree> =
+    TiebaApi.getInstance().opAgreeFlow(
+        threadId.toString(),
+        postId.toString(),
+        hasAgree,
+        objType = 3
+    ).map<AgreeBean, ForumThreadListPartialChange.Agree> {
+        ForumThreadListPartialChange.Agree.Success(
+            threadId,
+            hasAgree xor 1
+        )
+    }
+        .catch {
+            emit(
+                ForumThreadListPartialChange.Agree.Failure(
+                    threadId,
+                    postId,
+                    hasAgree,
+                    it
+                )
             )
         }
-            .catch {
-                emit(
-                    ForumThreadListPartialChange.Agree.Failure(
-                        threadId,
-                        postId,
-                        hasAgree,
-                        it
-                    )
-                )
-            }
-            .onStart { emit(ForumThreadListPartialChange.Agree.Start(threadId, hasAgree xor 1)) }
-}
+        .onStart { emit(ForumThreadListPartialChange.Agree.Start(threadId, hasAgree xor 1)) }
 
 sealed interface ForumThreadListUiIntent : UiIntent {
     data class FirstLoad(
@@ -223,6 +224,7 @@ sealed interface ForumThreadListUiIntent : UiIntent {
         val forumName: String,
         val sortType: Int = -1,
         val goodClassifyId: Int? = null,
+        val section: ForumSection? = null,
     ) : ForumThreadListUiIntent
 
     data class LoadMore(
@@ -232,6 +234,7 @@ sealed interface ForumThreadListUiIntent : UiIntent {
         val threadListIds: List<Long>,
         val sortType: Int = -1,
         val goodClassifyId: Int? = null,
+        val section: ForumSection? = null,
     ) : ForumThreadListUiIntent
 
     data class Agree(
@@ -409,7 +412,14 @@ data class ForumThreadListUiState(
     val goodClassifies: ImmutableList<ImmutableHolder<Classify>> = persistentListOf(),
     val currentPage: Int = 1,
     val hasMore: Boolean = true,
-) : UiState
+) : UiState {
+    val hasThreads: Boolean
+        get() = threadList.isNotEmpty()
+
+    /** The server has no threads; not true while they are still loading. */
+    val isEmpty: Boolean
+        get() = threadList.isEmpty() && !hasMore
+}
 
 sealed interface ForumThreadListUiEvent : UiEvent {
     data class AgreeFail(

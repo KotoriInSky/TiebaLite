@@ -23,6 +23,7 @@ import androidx.compose.material.pullrefresh.PullRefreshIndicator
 import androidx.compose.material.pullrefresh.pullRefresh
 import androidx.compose.material.pullrefresh.rememberPullRefreshState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -44,6 +45,8 @@ import com.huanchengfly.tieba.post.arch.collectPartialAsState
 import com.huanchengfly.tieba.post.arch.getOrNull
 import com.huanchengfly.tieba.post.arch.onGlobalEvent
 import com.huanchengfly.tieba.post.arch.pageViewModel
+import com.huanchengfly.tieba.post.repository.DeletionRepository
+import com.huanchengfly.tieba.post.repository.without
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
 import com.huanchengfly.tieba.post.ui.common.theme.compose.pullRefreshIndicator
 import com.huanchengfly.tieba.post.ui.page.LocalNavigator
@@ -111,6 +114,9 @@ fun UserPostPage(
         prop1 = UserPostUiState::hidePost,
         initial = false
     )
+
+    val deletedThreadIds by DeletionRepository.threads.hiddenIds.collectAsState()
+    val deletedPostIds by DeletionRepository.posts.hiddenIds.collectAsState()
 
     val isEmpty by remember {
         derivedStateOf { posts.isEmpty() }
@@ -224,7 +230,16 @@ fun UserPostPage(
                 lazyListState = lazyListState
             ) {
                 UserPostList(
-                    data = posts,
+                    data = remember(posts, deletedThreadIds, deletedPostIds) {
+                        posts
+                            .without(deletedThreadIds) { item ->
+                                item.data.get { thread_id }.takeIf { item.isThread }
+                            }
+                            .without(deletedPostIds) { item ->
+                                // One item can hold several replies
+                                item.contents.singleOrNull()?.postId.takeIf { !item.isThread }
+                            }
+                    },
                     fluid = fluid,
                     lazyListState = lazyListState,
                     onClickItem = { threadId, postId, isSubPost ->

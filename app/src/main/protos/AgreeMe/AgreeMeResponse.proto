@@ -1,0 +1,13 @@
+syntax = "proto3";
+
+package tieba.agreeMe;
+
+option java_package = "com.huanchengfly.tieba.post.api.models.protos.agreeMe";
+
+import "AgreeMe/AgreeMeResponseData.proto";
+import "Error.proto";
+
+message AgreeMeResponse {
+  Error error = 1;
+  AgreeMeResponseData data = 2;
+}

@@ -10,7 +10,7 @@ data class MSignBean(
     val error: Error,
     @SerializedName("error_code")
     val errorCode: String,
-    val info: List<Info>,
+    val info: List<Info>? = null,
     @SerializedName("is_timeout")
     val isTimeout: String,
     val logid: Long,

@@ -16,7 +16,11 @@ import com.huanchengfly.tieba.post.api.buildProtobufRequestBody
 import com.huanchengfly.tieba.post.api.getScreenHeight
 import com.huanchengfly.tieba.post.api.getScreenWidth
 import com.huanchengfly.tieba.post.api.interfaces.ITiebaApi
+import com.huanchengfly.tieba.post.api.models.AddScoreBean
+import com.huanchengfly.tieba.post.api.models.ThreadScoreListBean
 import com.huanchengfly.tieba.post.api.models.AgreeBean
+import com.huanchengfly.tieba.post.api.models.ChannelDetailBean
+import com.huanchengfly.tieba.post.api.models.ChannelListBean
 import com.huanchengfly.tieba.post.api.models.CheckReportBean
 import com.huanchengfly.tieba.post.api.models.CollectDataBean
 import com.huanchengfly.tieba.post.api.models.CommonResponse
@@ -49,9 +53,18 @@ import com.huanchengfly.tieba.post.api.models.UserLikeForumBean
 import com.huanchengfly.tieba.post.api.models.UserPostBean
 import com.huanchengfly.tieba.post.api.models.WebReplyResultBean
 import com.huanchengfly.tieba.post.api.models.WebUploadPicBean
+import com.huanchengfly.tieba.post.api.models.protos.addPollPost.AddPollPostRequest
+import com.huanchengfly.tieba.post.api.models.protos.addPollPost.AddPollPostRequestData
+import com.huanchengfly.tieba.post.api.models.protos.addPollPost.AddPollPostResponse
 import com.huanchengfly.tieba.post.api.models.protos.addPost.AddPostRequest
 import com.huanchengfly.tieba.post.api.models.protos.addPost.AddPostRequestData
 import com.huanchengfly.tieba.post.api.models.protos.addPost.AddPostResponse
+import com.huanchengfly.tieba.post.api.models.protos.addThread.AddThreadRequest
+import com.huanchengfly.tieba.post.api.models.protos.addThread.AddThreadRequestData
+import com.huanchengfly.tieba.post.api.models.protos.addThread.AddThreadResponse
+import com.huanchengfly.tieba.post.api.models.protos.agreeMe.AgreeMeRequest
+import com.huanchengfly.tieba.post.api.models.protos.agreeMe.AgreeMeRequestData
+import com.huanchengfly.tieba.post.api.models.protos.agreeMe.AgreeMeResponse
 import com.huanchengfly.tieba.post.api.models.protos.forumRecommend.ForumRecommendRequest
 import com.huanchengfly.tieba.post.api.models.protos.forumRecommend.ForumRecommendRequestData
 import com.huanchengfly.tieba.post.api.models.protos.forumRecommend.ForumRecommendResponse
@@ -61,6 +74,9 @@ import com.huanchengfly.tieba.post.api.models.protos.forumRuleDetail.ForumRuleDe
 import com.huanchengfly.tieba.post.api.models.protos.frsPage.FrsPageRequest
 import com.huanchengfly.tieba.post.api.models.protos.frsPage.FrsPageRequestData
 import com.huanchengfly.tieba.post.api.models.protos.frsPage.FrsPageResponse
+import com.huanchengfly.tieba.post.api.models.protos.generalTabList.GeneralTabListRequest
+import com.huanchengfly.tieba.post.api.models.protos.generalTabList.GeneralTabListRequestData
+import com.huanchengfly.tieba.post.api.models.protos.generalTabList.GeneralTabListResponse
 import com.huanchengfly.tieba.post.api.models.protos.getBawuInfo.GetBawuInfoRequest
 import com.huanchengfly.tieba.post.api.models.protos.getBawuInfo.GetBawuInfoRequestData
 import com.huanchengfly.tieba.post.api.models.protos.getBawuInfo.GetBawuInfoResponse
@@ -552,6 +568,24 @@ object MixedTiebaApiImpl : ITiebaApi {
 
     override fun agreeMe(page: Int): Call<MessageListBean> =
         RetrofitTiebaApi.NEW_TIEBA_API.agreeMe(page)
+
+    override fun agreeMeFlow(lastId: Long): Flow<AgreeMeResponse> =
+        RetrofitTiebaApi.OFFICIAL_PROTOBUF_TIEBA_V12_API.agreeMeFlow(
+            buildProtobufRequestBody(
+                AgreeMeRequest(
+                    AgreeMeRequestData(
+                        common = buildCommonRequest(clientVersion = ClientVersion.TIEBA_V12),
+                        id = lastId,
+                        rn = 20,
+                        scr_w = getScreenWidth(),
+                        scr_h = getScreenHeight(),
+                        scr_dip = App.ScreenInfo.DENSITY.toInt(),
+                        q_type = 2,
+                    )
+                ),
+                clientVersion = ClientVersion.TIEBA_V12
+            )
+        )
 
     override fun threadContent(
         threadId: String, page: Int, seeLz: Boolean, reverse: Boolean
@@ -1136,6 +1170,37 @@ object MixedTiebaApiImpl : ITiebaApi {
         )
     }
 
+    override fun generalTabListFlow(
+        forumId: Long,
+        tabId: Int,
+        tabType: Int,
+        tabName: String,
+        page: Int,
+        sortType: Int
+    ): Flow<GeneralTabListResponse> {
+        return RetrofitTiebaApi.OFFICIAL_PROTOBUF_TIEBA_V12_API.generalTabListFlow(
+            buildProtobufRequestBody(
+                GeneralTabListRequest(
+                    GeneralTabListRequestData(
+                        common = buildCommonRequest(clientVersion = ClientVersion.TIEBA_V12),
+                        tab_id = tabId,
+                        forum_id = forumId,
+                        pn = page,
+                        rn = 30,
+                        scr_w = getScreenWidth(),
+                        scr_h = getScreenHeight(),
+                        scr_dip = App.ScreenInfo.DENSITY.toInt(),
+                        tab_name = tabName,
+                        is_general_tab = 1,
+                        sort_type = sortType,
+                        tab_type = tabType
+                    )
+                ),
+                clientVersion = ClientVersion.TIEBA_V12
+            )
+        )
+    }
+
     override fun syncFlow(clientId: String?): Flow<Sync> =
         RetrofitTiebaApi.OFFICIAL_TIEBA_API.sync(clientId)
 
@@ -1192,6 +1257,82 @@ object MixedTiebaApiImpl : ITiebaApi {
                         )
                     ),
                     clientVersion = ClientVersion.TIEBA_V12_POST
+                )
+            )
+    }
+
+    override fun addThreadFlow(
+        title: String,
+        content: String,
+        forumId: String,
+        forumName: String,
+        tbs: String?,
+        nameShow: String?,
+        ext: String,
+        tabId: Int,
+        tabName: String
+    ): Flow<AddThreadResponse> {
+        return RetrofitTiebaApi.OFFICIAL_PROTOBUF_TIEBA_POST_API
+            .addThreadFlow(
+                buildProtobufRequestBody(
+                    AddThreadRequest(
+                        AddThreadRequestData(
+                            anonymous = "1",
+                            // The editor was opened from a forum
+                            call_from = "2",
+                            can_no_forum = "0",
+                            common = buildCommonRequest(
+                                clientVersion = ClientVersion.TIEBA_V12_POST,
+                                tbs = tbs ?: AccountUtil.getAccountInfo { this.tbs }
+                            ),
+                            content = content,
+                            entrance_type = "1",
+                            ext = ext,
+                            fid = forumId,
+                            is_article = "0",
+                            is_feedback = "0",
+                            is_forum_business_account = "0",
+                            is_hide = "0",
+                            is_link_thread = "0",
+                            is_ntitle = "0",
+                            is_pictxt = "0",
+                            is_repost_to_dynamic = "0",
+                            kw = forumName,
+                            name_show = nameShow ?: AccountUtil.getAccountInfo { this.nameShow }
+                                .orEmpty(),
+                            new_vcode = "1",
+                            pro_zone = "0",
+                            // Like the official app, sent only with a chosen section
+                            tab_name = if (tabId > 0) tabName else "",
+                            tab_id = if (tabId > 0) tabId.toString() else "",
+                            is_general_tab = if (tabId > 0) "1" else "",
+                            takephoto_num = "0",
+                            title = title,
+                            vcode_tag = "12",
+                        )
+                    ),
+                    clientVersion = ClientVersion.TIEBA_V12_POST
+                )
+            )
+    }
+
+    override fun addPollPostFlow(
+        threadId: Long,
+        forumId: Long,
+        optionIds: List<Int>
+    ): Flow<AddPollPostResponse> {
+        return RetrofitTiebaApi.OFFICIAL_PROTOBUF_TIEBA_V12_API
+            .addPollPostFlow(
+                buildProtobufRequestBody(
+                    AddPollPostRequest(
+                        AddPollPostRequestData(
+                            thread_id = threadId,
+                            options = optionIds.joinToString(","),
+                            common = buildCommonRequest(clientVersion = ClientVersion.TIEBA_V12),
+                            forum_id = forumId
+                        )
+                    ),
+                    clientVersion = ClientVersion.TIEBA_V12
                 )
             )
     }
@@ -1492,4 +1633,33 @@ object MixedTiebaApiImpl : ITiebaApi {
             )
         )
     }
+
+    override fun threadScoreListFlow(
+        threadId: Long,
+        forumId: Long,
+        page: Int,
+    ): Flow<ThreadScoreListBean> =
+        RetrofitTiebaApi.OFFICIAL_TIEBA_API.threadScoreListFlow(
+            threadId = threadId,
+            forumId = forumId,
+            page = page,
+            loadType = if (page == 1) "INIT" else "NEXT"
+        )
+
+    override fun addScoreFlow(
+        threadId: Long,
+        forumId: Long,
+        itemId: Long,
+        score: Int,
+    ): Flow<AddScoreBean> =
+        RetrofitTiebaApi.OFFICIAL_TIEBA_API.addScoreFlow(threadId, forumId, itemId, score)
+
+    override fun forumChannelsFlow(forumId: Long): Flow<ChannelListBean> =
+        RetrofitTiebaApi.OFFICIAL_TIEBA_API.forumChannelsFlow(forumId)
+
+    override fun subscribedChannelsFlow(): Flow<ChannelListBean> =
+        RetrofitTiebaApi.OFFICIAL_TIEBA_API.subscribedChannelsFlow()
+
+    override fun channelDetailFlow(channelId: Long): Flow<ChannelDetailBean> =
+        RetrofitTiebaApi.OFFICIAL_TIEBA_API.channelDetailFlow(channelId)
 }

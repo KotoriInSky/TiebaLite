@@ -34,6 +34,7 @@ import androidx.compose.material.pullrefresh.pullRefresh
 import androidx.compose.material.pullrefresh.rememberPullRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -56,6 +57,7 @@ import com.huanchengfly.tieba.post.arch.collectPartialAsState
 import com.huanchengfly.tieba.post.arch.onEvent
 import com.huanchengfly.tieba.post.arch.onGlobalEvent
 import com.huanchengfly.tieba.post.arch.pageViewModel
+import com.huanchengfly.tieba.post.repository.DeletionRepository
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
 import com.huanchengfly.tieba.post.ui.common.theme.compose.pullRefreshIndicator
 import com.huanchengfly.tieba.post.ui.models.ThreadItemData
@@ -294,6 +296,7 @@ private fun FeedList(
     val data = dataProvider()
     val refreshPosition = refreshPositionProvider()
     val hiddenThreadIds = hiddenThreadIdsProvider()
+    val deletedThreadIds by DeletionRepository.threads.hiddenIds.collectAsState()
 
     MyLazyColumn(
         state = state,
@@ -315,9 +318,13 @@ private fun FeedList(
             val isHidden =
                 remember(
                     hiddenThreadIds,
+                    deletedThreadIds,
                     item,
                     hidden
-                ) { hiddenThreadIds.contains(item.get { threadId }) || hidden }
+                ) {
+                    hidden || hiddenThreadIds.contains(item.get { threadId }) ||
+                            item.get { threadId } in deletedThreadIds
+                }
             val isRefreshPosition =
                 remember(index, refreshPosition) { index + 1 == refreshPosition }
             val isNotLast = remember(index, data.size) { index < data.size - 1 }

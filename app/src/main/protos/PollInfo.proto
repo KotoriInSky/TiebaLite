@@ -5,6 +5,7 @@ package tieba;
 option java_package = "com.huanchengfly.tieba.post.api.models.protos";
 
 import "PollOption.proto";
+import "ProsAndConsInfo.proto";
 
 message PollInfo {
   int32 type = 1;
@@ -20,4 +21,5 @@ message PollInfo {
   int64 total_poll = 11;
   string title = 12;
   uint32 last_time = 13;
+  ProsAndConsInfo two_options = 16;
 }

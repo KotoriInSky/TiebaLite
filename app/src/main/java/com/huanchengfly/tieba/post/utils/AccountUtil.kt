@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.flatMapConcat
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.onEmpty
 import kotlinx.coroutines.flow.zip
 import kotlinx.coroutines.launch
 import org.litepal.LitePal
@@ -77,6 +78,14 @@ object AccountUtil {
         mutableCurrentAccountState.value = account
         mutableAllAccountsState.value = findAll(Account::class.java)
     }
+
+    /**
+     * Loads the account from the database. Processes do not share [currentAccount], so one that
+     * is still alive from an earlier run could use an account that was switched or signed out.
+     */
+    fun loadLoginInfo(accountId: Int): Account? =
+        runCatching<Account?> { getAccountInfo(accountId) }.getOrNull()
+            .also { mutableCurrentAccountState.value = it }
 
     @JvmStatic
     fun getLoginInfo(): Account? {
@@ -167,8 +176,11 @@ object AccountUtil {
                     cookie ?: getBdussCookie(bduss),
                 )
             }
-            .zip(SofireUtils.fetchZid()) { account, zid ->
-                account.apply { this.zid = zid }
+            .zip(
+                // The ID is optional, and an empty flow would silently drop the account
+                SofireUtils.fetchZid().map<String, String?> { it }.onEmpty { emit(null) }
+            ) { account, zid ->
+                account.apply { if (zid != null) this.zid = zid }
             }
             .flatMapConcat { account ->
                 TiebaApi.getInstance()

@@ -15,6 +15,7 @@ import android.view.Menu
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.view.animation.AccelerateDecelerateInterpolator
 import android.widget.ImageView
 import android.widget.TextView
@@ -24,7 +25,8 @@ import androidx.annotation.Keep
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.Toolbar
-import com.gyf.immersionbar.ImmersionBar
+import androidx.core.graphics.ColorUtils
+import androidx.core.view.WindowCompat
 import com.huanchengfly.tieba.post.App
 import com.huanchengfly.tieba.post.App.Companion.INSTANCE
 import com.huanchengfly.tieba.post.R
@@ -245,38 +247,59 @@ abstract class BaseActivity : AppCompatActivity(), ExtraRefreshable, CoroutineSc
 
     open fun refreshStatusBarColor() {
         if (ThemeUtil.isTranslucentTheme()) {
-            ImmersionBar.with(this)
-                .transparentBar()
-                .init()
+            setTransparentSystemBars()
         } else {
-            ImmersionBar.with(this).apply {
-                if (customStatusColor != -1) {
-                    statusBarColorInt(customStatusColor)
-                    autoStatusBarDarkModeEnable(true)
+            val hasCustomColor = customStatusColor != -1
+            val statusBarColor = if (hasCustomColor) {
+                customStatusColor
+            } else {
+                calcStatusBarColorInt(
+                    this,
+                    ThemeUtils.getColorByAttr(this, R.attr.colorToolbar)
+                )
+            }
+            findViewById<View>(android.R.id.content)
+                .setBackgroundColor(ThemeUtils.getColorByAttr(this, R.attr.colorBackground))
+            setSystemBars(
+                statusBarColor = statusBarColor,
+                navigationBarColor = ThemeUtils.getColorByAttr(this, R.attr.colorNavBar),
+                darkStatusBarIcons = if (hasCustomColor) {
+                    ColorUtils.calculateLuminance(statusBarColor) > 0.5
                 } else {
-                    statusBarColorInt(
-                        calcStatusBarColorInt(
-                            this@BaseActivity,
-                            ThemeUtils.getColorByAttr(this@BaseActivity, R.attr.colorToolbar)
-                        )
-                    )
-                    statusBarDarkFont(ThemeUtil.isStatusBarFontDark())
-                }
-                fitsSystemWindowsInt(
-                    true,
-                    ThemeUtils.getColorByAttr(this@BaseActivity, R.attr.colorBackground)
-                )
-                navigationBarColorInt(
-                    ThemeUtils.getColorByAttr(
-                        this@BaseActivity,
-                        R.attr.colorNavBar
-                    )
-                )
-                navigationBarDarkIcon(ThemeUtil.isNavigationBarFontDark())
-            }.init()
+                    ThemeUtil.isStatusBarFontDark()
+                },
+                darkNavigationBarIcons = ThemeUtil.isNavigationBarFontDark(),
+                drawBehindBars = false
+            )
         }
         if (!statusBarTinted) {
             statusBarTinted = true
+        }
+    }
+
+    protected fun setTransparentSystemBars() = setSystemBars(
+        statusBarColor = Color.TRANSPARENT,
+        navigationBarColor = Color.TRANSPARENT,
+        darkStatusBarIcons = false,
+        darkNavigationBarIcons = false,
+        drawBehindBars = true
+    )
+
+    @Suppress("DEPRECATION")
+    private fun setSystemBars(
+        @ColorInt statusBarColor: Int,
+        @ColorInt navigationBarColor: Int,
+        darkStatusBarIcons: Boolean,
+        darkNavigationBarIcons: Boolean,
+        drawBehindBars: Boolean
+    ) {
+        WindowCompat.setDecorFitsSystemWindows(window, !drawBehindBars)
+        window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+        window.statusBarColor = statusBarColor
+        window.navigationBarColor = navigationBarColor
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = darkStatusBarIcons
+            isAppearanceLightNavigationBars = darkNavigationBarIcons
         }
     }
 

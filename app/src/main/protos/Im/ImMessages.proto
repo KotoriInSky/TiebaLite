@@ -1,0 +1,117 @@
+syntax = "proto3";
+
+package tieba.im;
+
+option java_package = "com.huanchengfly.tieba.post.api.models.protos.im";
+
+message ImError {
+  int32 errorno = 1;
+  string errmsg = 2;
+}
+
+message ImUser {
+  int64 userId = 1;
+  string userName = 2;
+  string portrait = 4;
+  string userNameShow = 18;
+}
+
+message ImGroupInfo {
+  int64 groupId = 1;
+  // 6: private messages
+  int32 groupType = 20;
+  int64 lastMsgId = 21;
+}
+
+// Command 1001. This one is sent before both sides have a key, so it is not encrypted.
+message UpdateClientInfoRequest {
+  string cuid = 1;
+  UpdateClientInfoRequestData data = 2;
+}
+
+message UpdateClientInfoRequestData {
+  string bduss = 1;
+  string device = 2;
+  bytes secretKey = 3;
+}
+
+message UpdateClientInfoResponse {
+  ImError error = 1;
+  UpdateClientInfoResponseData data = 2;
+}
+
+message UpdateClientInfoResponseData {
+  repeated ImGroupInfo groupInfo = 1;
+  ImUser userInfo = 2;
+}
+
+// Command 202003
+message GetGroupMsgRequest {
+  string cuid = 1;
+  GetGroupMsgRequestData data = 2;
+}
+
+message GetGroupMsgRequestData {
+  repeated ImGroupCursor groupMids = 6;
+  string gettype = 7;
+}
+
+message ImGroupCursor {
+  int64 groupId = 1;
+  int64 lastMsgId = 2;
+}
+
+message GetGroupMsgResponse {
+  ImError error = 1;
+  GetGroupMsgResponseData data = 2;
+}
+
+message GetGroupMsgResponseData {
+  repeated ImGroupMessages groupMsg = 1;
+}
+
+message ImGroupMessages {
+  ImGroupInfo groupInfo = 1;
+  repeated ImMessage msgList = 2;
+  int32 hasMore = 3;
+}
+
+message ImMessage {
+  int64 msgId = 1;
+  int32 msgType = 3;
+  int64 userId = 4;
+  string content = 5;
+  int32 createTime = 8;
+  int64 recordId = 9;
+  ImUser userInfo = 10;
+  int64 toUid = 11;
+  ImUser toUserInfo = 12;
+}
+
+// Command 205001
+message CommitPersonalMsgRequest {
+  CommitPersonalMsgRequestData data = 1;
+}
+
+message CommitPersonalMsgRequestData {
+  int64 toUid = 2;
+  int32 msgType = 3;
+  string content = 4;
+  int64 recordId = 6;
+}
+
+message CommitPersonalMsgResponse {
+  ImError error = 1;
+  CommitPersonalMsgResponseData data = 2;
+}
+
+message CommitPersonalMsgResponseData {
+  int64 msgId = 1;
+  int64 recordId = 3;
+  ImBlockInfo blockInfo = 6;
+}
+
+message ImBlockInfo {
+  int32 blockErrno = 1;
+  string blockErrmsg = 2;
+}

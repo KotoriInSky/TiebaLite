@@ -4,7 +4,6 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import com.huanchengfly.tieba.post.api.TiebaApi
 import com.huanchengfly.tieba.post.api.models.AgreeBean
-import com.huanchengfly.tieba.post.api.models.CommonResponse
 import com.huanchengfly.tieba.post.api.models.protos.Anti
 import com.huanchengfly.tieba.post.api.models.protos.Post
 import com.huanchengfly.tieba.post.api.models.protos.SimpleForum
@@ -15,8 +14,6 @@ import com.huanchengfly.tieba.post.api.models.protos.contentRenders
 import com.huanchengfly.tieba.post.api.models.protos.pbFloor.PbFloorResponse
 import com.huanchengfly.tieba.post.api.models.protos.renders
 import com.huanchengfly.tieba.post.api.models.protos.updateAgreeStatus
-import com.huanchengfly.tieba.post.api.retrofit.exception.getErrorCode
-import com.huanchengfly.tieba.post.api.retrofit.exception.getErrorMessage
 import com.huanchengfly.tieba.post.arch.BaseViewModel
 import com.huanchengfly.tieba.post.arch.ImmutableHolder
 import com.huanchengfly.tieba.post.arch.PartialChange
@@ -65,8 +62,6 @@ class SubPostsViewModel @Inject constructor() :
                 intentFlow.filterIsInstance<SubPostsUiIntent.LoadMore>()
                     .flatMapConcat { it.producePartialChange() },
                 intentFlow.filterIsInstance<SubPostsUiIntent.Agree>()
-                    .flatMapConcat { it.producePartialChange() },
-                intentFlow.filterIsInstance<SubPostsUiIntent.DeletePost>()
                     .flatMapConcat { it.producePartialChange() },
             )
 
@@ -136,29 +131,6 @@ class SubPostsViewModel @Inject constructor() :
                 }
                 .onStart { emit(SubPostsPartialChange.Agree.Start(subPostId, agree)) }
                 .catch { emit(SubPostsPartialChange.Agree.Failure(subPostId, !agree, it)) }
-
-        fun SubPostsUiIntent.DeletePost.producePartialChange(): Flow<SubPostsPartialChange.DeletePost> =
-            TiebaApi.getInstance()
-                .delPostFlow(
-                    forumId,
-                    forumName,
-                    threadId,
-                    subPostId ?: postId,
-                    tbs,
-                    false,
-                    deleteMyPost
-                )
-                .map<CommonResponse, SubPostsPartialChange.DeletePost> {
-                    SubPostsPartialChange.DeletePost.Success(postId, subPostId)
-                }
-                .catch {
-                    emit(
-                        SubPostsPartialChange.DeletePost.Failure(
-                            it.getErrorCode(),
-                            it.getErrorMessage()
-                        )
-                    )
-                }
     }
 
 }
@@ -186,16 +158,6 @@ sealed interface SubPostsUiIntent : UiIntent {
         val postId: Long,
         val subPostId: Long? = null,
         val agree: Boolean
-    ) : SubPostsUiIntent
-
-    data class DeletePost(
-        val forumId: Long,
-        val forumName: String,
-        val threadId: Long,
-        val postId: Long,
-        val subPostId: Long? = null,
-        val deleteMyPost: Boolean,
-        val tbs: String? = null
     ) : SubPostsUiIntent
 }
 
@@ -341,33 +303,6 @@ sealed interface SubPostsPartialChange : PartialChange<SubPostsUiState> {
             val hasAgreed: Boolean,
             val throwable: Throwable,
         ) : Agree()
-    }
-
-    sealed class DeletePost : SubPostsPartialChange {
-        override fun reduce(oldState: SubPostsUiState): SubPostsUiState = when (this) {
-            is Success -> {
-                if (subPostId == null) {
-                    oldState
-                } else {
-                    oldState.copy(
-                        subPosts = oldState.subPosts.filter { it.id != subPostId }
-                            .toImmutableList(),
-                    )
-                }
-            }
-
-            is Failure -> oldState
-        }
-
-        data class Success(
-            val postId: Long,
-            val subPostId: Long? = null,
-        ) : DeletePost()
-
-        data class Failure(
-            val errorCode: Int,
-            val errorMessage: String,
-        ) : DeletePost()
     }
 }
 

@@ -570,4 +570,52 @@ interface OfficialTiebaApi {
         @Field("spid") subPostId: String?,
         @Field("rn") rn: Int = 20
     ): Call<SubFloorListBean>
+
+    @POST("/c/f/score/getThreadScoreItemList")
+    @FormUrlEncoded
+    fun threadScoreListFlow(
+        @Field("thread_id") threadId: Long,
+        @Field("forum_id") forumId: Long,
+        @Field("pn") page: Int,
+        @Field("load_type") loadType: String,
+        @Field("rn") pageSize: Int = 20,
+        @Field("sort_type") sortType: Int = 1,
+        @Field("need_user_score") needUserScore: Int = 1,
+        @Field("need_score_user_num") needScoreUserNum: Int = 1,
+        @Field("item_ids") itemIds: String = "",
+    ): Flow<ThreadScoreListBean>
+
+    @Headers("${Header.FORCE_LOGIN}: ${Header.FORCE_LOGIN_TRUE}")
+    @POST("/c/c/post/addScore")
+    @FormUrlEncoded
+    fun addScoreFlow(
+        @Field("thread_id") threadId: Long,
+        @Field("forum_id") forumId: Long,
+        @Field("score_item_id") itemId: Long,
+        @Field("score") score: Int,
+        @Field("tbs") tbs: String? = AccountUtil.getLoginInfo()?.tbs,
+        @Field("stoken") stoken: String? = AccountUtil.getSToken(),
+    ): Flow<AddScoreBean>
+
+    @POST("/c/f/chat/getRoomListByFid")
+    @FormUrlEncoded
+    fun forumChannelsFlow(@Field("fid") forumId: Long): Flow<ChannelListBean>
+
+    @Headers("${Header.FORCE_LOGIN}: ${Header.FORCE_LOGIN_TRUE}")
+    @POST("/c/u/chat/getChatSubscriptionList")
+    @FormUrlEncoded
+    fun subscribedChannelsFlow(
+        // Could name the last message seen in each channel; what was read here stays here
+        @Field("chatroom_new_msg") lastMessages: String = "",
+    ): Flow<ChannelListBean>
+
+    @Headers("${Header.FORCE_LOGIN}: ${Header.FORCE_LOGIN_TRUE}")
+    @POST("/c/f/chat/getChatRoomDetail")
+    @FormUrlEncoded
+    fun channelDetailFlow(
+        @Field("chatroom_id") channelId: Long,
+        // Would tell when the user was last here
+        @Field("last_msg_id") lastMessageId: Long = 0,
+        @Field("last_time") lastVisit: Long = 0,
+    ): Flow<ChannelDetailBean>
 }

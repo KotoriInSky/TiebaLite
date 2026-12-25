@@ -69,6 +69,7 @@ import androidx.compose.material.rememberModalBottomSheetState
 import androidx.compose.material.rememberScaffoldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -90,6 +91,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastForEach
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.airbnb.lottie.compose.LottieAnimation
 import com.airbnb.lottie.compose.LottieCompositionSpec
 import com.airbnb.lottie.compose.LottieConstants
@@ -105,6 +107,8 @@ import com.huanchengfly.tieba.post.api.models.protos.ThreadInfo
 import com.huanchengfly.tieba.post.api.models.protos.User
 import com.huanchengfly.tieba.post.api.models.protos.bawuType
 import com.huanchengfly.tieba.post.api.models.protos.plainText
+import com.huanchengfly.tieba.post.api.models.protos.isScoreThread
+import com.huanchengfly.tieba.post.api.models.protos.poll
 import com.huanchengfly.tieba.post.api.models.protos.resolvedAuthorId
 import com.huanchengfly.tieba.post.api.retrofit.exception.getErrorMessage
 import com.huanchengfly.tieba.post.arch.GlobalEvent
@@ -116,6 +120,8 @@ import com.huanchengfly.tieba.post.arch.pageViewModel
 import com.huanchengfly.tieba.post.arch.wrapImmutable
 import com.huanchengfly.tieba.post.models.ThreadHistoryInfoBean
 import com.huanchengfly.tieba.post.models.database.History
+import com.huanchengfly.tieba.post.repository.DeletionRepository
+import com.huanchengfly.tieba.post.repository.without
 import com.huanchengfly.tieba.post.toJson
 import com.huanchengfly.tieba.post.toastShort
 import com.huanchengfly.tieba.post.ui.common.PbContentRender
@@ -141,8 +147,10 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.BlockableContent
 import com.huanchengfly.tieba.post.ui.widgets.compose.Button
 import com.huanchengfly.tieba.post.ui.widgets.compose.Card
 import com.huanchengfly.tieba.post.ui.widgets.compose.Chip
+import com.huanchengfly.tieba.post.ui.widgets.compose.CollapsibleItem
 import com.huanchengfly.tieba.post.ui.widgets.compose.ConfirmDialog
 import com.huanchengfly.tieba.post.ui.widgets.compose.Container
+import com.huanchengfly.tieba.post.ui.widgets.compose.DeletionOverlay
 import com.huanchengfly.tieba.post.ui.widgets.compose.ErrorScreen
 import com.huanchengfly.tieba.post.ui.widgets.compose.HorizontalDivider
 import com.huanchengfly.tieba.post.ui.widgets.compose.LazyLoad
@@ -153,6 +161,8 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.MyBackHandler
 import com.huanchengfly.tieba.post.ui.widgets.compose.MyLazyColumn
 import com.huanchengfly.tieba.post.ui.widgets.compose.MyScaffold
 import com.huanchengfly.tieba.post.ui.widgets.compose.OriginThreadCard
+import com.huanchengfly.tieba.post.ui.widgets.compose.PollCard
+import com.huanchengfly.tieba.post.ui.widgets.compose.ThreadScoreCard
 import com.huanchengfly.tieba.post.ui.widgets.compose.PromptDialog
 import com.huanchengfly.tieba.post.ui.widgets.compose.Sizes
 import com.huanchengfly.tieba.post.ui.widgets.compose.TextWithMinWidth
@@ -165,6 +175,7 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.buildChipInlineContent
 import com.huanchengfly.tieba.post.ui.widgets.compose.rememberDialogState
 import com.huanchengfly.tieba.post.ui.widgets.compose.rememberMenuState
 import com.huanchengfly.tieba.post.ui.widgets.compose.states.StateScreen
+import com.huanchengfly.tieba.post.utils.AccountUtil
 import com.huanchengfly.tieba.post.utils.DateTimeUtils.getRelativeTimeString
 import com.huanchengfly.tieba.post.utils.HistoryUtil
 import com.huanchengfly.tieba.post.utils.StringUtil
@@ -531,6 +542,11 @@ fun ThreadPage(
         prop1 = ThreadUiState::threadInfo,
         initial = null
     )
+    val poll = remember(thread) { thread?.getNullableImmutable { poll } }
+    val isVoting by viewModel.uiState.collectPartialAsState(
+        prop1 = ThreadUiState::isVoting,
+        initial = false
+    )
     val firstPost by viewModel.uiState.collectPartialAsState(
         prop1 = ThreadUiState::firstPost,
         initial = null
@@ -604,6 +620,11 @@ fun ThreadPage(
         initial = persistentListOf()
     )
 
+    val hiddenPostIds by DeletionRepository.posts.hiddenIds.collectAsState()
+    val visiblePosts = remember(data, hiddenPostIds) {
+        data.without(hiddenPostIds) { it.post.get { id } }
+    }
+
     val isEmpty by remember {
         derivedStateOf { data.isEmpty() && firstPost == null }
     }
@@ -638,6 +659,7 @@ fun ThreadPage(
     val threadTitle = remember(thread) {
         thread?.get { title } ?: ""
     }
+    val isScoreThread = remember(thread) { thread?.get { isScoreThread } == true }
     val curForumId = remember(forumId, forum) {
         forumId ?: forum?.get { id }
     }
@@ -681,6 +703,14 @@ fun ThreadPage(
         currentScreen = ThreadPageDestination
     ) {
         closeBottomSheet()
+    }
+
+    val scoreViewModel = viewModel<ThreadScoreViewModel>(key = "score_$threadId")
+    LaunchedEffect(isScoreThread, curForumId) {
+        // The rating list can not be loaded without the forum ID
+        if (isScoreThread && curForumId != null && curForumId != 0L) {
+            scoreViewModel.init(threadId, curForumId)
+        }
     }
 
     viewModel.onEvent<ThreadUiEvent.ScrollToFirstReply> {
@@ -779,26 +809,22 @@ fun ThreadPage(
             curForumId ?: return@ConfirmDialog
             if (deletePost == null) {
                 val isSelfThread = author?.get { id } == user.get { id }
-                viewModel.send(
-                    ThreadUiIntent.DeleteThread(
-                        forumId = curForumId,
-                        forumName = curForumName.orEmpty(),
-                        threadId = threadId,
-                        deleteMyThread = isSelfThread,
-                        tbs = curTbs
-                    )
+                DeletionRepository.deleteThread(
+                    forumId = curForumId,
+                    forumName = curForumName.orEmpty(),
+                    threadId = threadId,
+                    isMine = isSelfThread,
+                    tbs = curTbs
                 )
             } else {
                 val isSelfPost = deletePost!!.get { resolvedAuthorId } == user.get { id }
-                viewModel.send(
-                    ThreadUiIntent.DeletePost(
-                        forumId = curForumId,
-                        forumName = curForumName.orEmpty(),
-                        threadId = threadId,
-                        postId = deletePost!!.get { id },
-                        deleteMyPost = isSelfPost,
-                        tbs = curTbs
-                    )
+                DeletionRepository.deletePost(
+                    forumId = curForumId,
+                    forumName = curForumName.orEmpty(),
+                    threadId = threadId,
+                    postId = deletePost!!.get { id },
+                    isMine = isSelfPost,
+                    tbs = curTbs
                 )
             }
         }
@@ -919,7 +945,9 @@ fun ThreadPage(
         PostCard(
             postHolder = item,
             contentRenders = contentRenders,
-            subPosts = subPosts,
+            subPosts = remember(subPosts, hiddenPostIds) {
+                subPosts.without(hiddenPostIds) { it.id }
+            },
             threadAuthorId = author?.get { id } ?: 0L,
             blocked = blocked,
             canDelete = { it.resolvedAuthorId == user.get { id } },
@@ -1045,13 +1073,15 @@ fun ThreadPage(
                 items = latestPosts,
                 key = { (item) -> "LatestPost_${item.get { id }}" }
             ) { (item, blocked, renders, subPosts) ->
-                Container {
-                    PostCard(
-                        item,
-                        renders,
-                        subPosts,
-                        blocked
-                    )
+                CollapsibleItem(visible = item.get { id } !in hiddenPostIds) {
+                    Container {
+                        PostCard(
+                            item,
+                            renders,
+                            subPosts,
+                            blocked
+                        )
+                    }
                 }
             }
             if (desc) {
@@ -1305,7 +1335,8 @@ fun ThreadPage(
                                     viewModel.send(
                                         ThreadUiIntent.LoadLatestPosts(
                                             threadId = threadId,
-                                            curLatestPostId = data.last().post.get { id },
+                                            curLatestPostId = (visiblePosts.lastOrNull()
+                                                ?: data.last()).post.get { id },
                                             forumId = curForumId,
                                             seeLz = isSeeLz,
                                             sortType = curSortType
@@ -1378,6 +1409,40 @@ fun ThreadPage(
                                                 ) {
                                                     deletePost = null
                                                     confirmDeleteDialogState.show()
+                                                }
+
+                                                poll?.let {
+                                                    PollCard(
+                                                        poll = it,
+                                                        isVoting = isVoting,
+                                                        onVote = { optionIds ->
+                                                            if (AccountUtil.isLoggedIn()) {
+                                                                viewModel.send(
+                                                                    ThreadUiIntent.VotePoll(
+                                                                        threadId = threadId,
+                                                                        forumId = curForumId ?: 0,
+                                                                        optionIds = optionIds
+                                                                    )
+                                                                )
+                                                            } else {
+                                                                context.toastShort(R.string.tip_login)
+                                                            }
+                                                        },
+                                                        modifier = Modifier
+                                                            .padding(horizontal = 16.dp)
+                                                            .padding(bottom = 16.dp)
+                                                    )
+                                                }
+
+                                                if (isScoreThread) {
+                                                    ThreadScoreCard(
+                                                        state = scoreViewModel.state,
+                                                        onRate = scoreViewModel::rate,
+                                                        onLoadMore = scoreViewModel::loadMore,
+                                                        modifier = Modifier
+                                                            .padding(horizontal = 16.dp)
+                                                            .padding(bottom = 16.dp)
+                                                    )
                                                 }
 
                                                 thread?.getNullableImmutable { origin_thread_info }
@@ -1502,8 +1567,8 @@ fun ThreadPage(
                                                                 threadId,
                                                                 max(currentPageMax - 1, 1),
                                                                 forumId,
-                                                                postId = data
-                                                                    .first()
+                                                                postId = (visiblePosts.firstOrNull()
+                                                                    ?: data.first())
                                                                     .post
                                                                     .get { id },
                                                                 seeLz = isSeeLz,
@@ -1531,7 +1596,7 @@ fun ThreadPage(
                                         }
                                     }
                                 }
-                                if (!isRefreshing && data.isEmpty()) {
+                                if (!isRefreshing && visiblePosts.isEmpty()) {
                                     item(key = "EmptyTip") {
                                         Container {
                                             TipScreen(
@@ -1560,11 +1625,12 @@ fun ThreadPage(
                                             )
                                         }
                                     }
-                                } else {
-                                    items(
-                                        items = data,
-                                        key = { (item) -> "Post_${item.get { id }}" }
-                                    ) { (item, blocked, renders, subPosts) ->
+                                }
+                                items(
+                                    items = data,
+                                    key = { (item) -> "Post_${item.get { id }}" }
+                                ) { (item, blocked, renders, subPosts) ->
+                                    CollapsibleItem(visible = item.get { id } !in hiddenPostIds) {
                                         Container {
                                             PostCard(
                                                 item,
@@ -1587,6 +1653,13 @@ fun ThreadPage(
                             modifier = Modifier.align(Alignment.TopCenter),
                             backgroundColor = ExtendedTheme.colors.pullRefreshIndicator,
                             contentColor = ExtendedTheme.colors.primary,
+                        )
+
+                        DeletionOverlay(
+                            deletion = DeletionRepository.threads,
+                            id = threadId,
+                            onDeleted = { navigator.navigateUp() },
+                            modifier = Modifier.matchParentSize()
                         )
                     }
                 }

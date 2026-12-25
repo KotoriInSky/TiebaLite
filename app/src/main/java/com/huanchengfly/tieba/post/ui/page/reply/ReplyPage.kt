@@ -6,9 +6,9 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.util.Log
 import android.view.View
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,28 +16,18 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.imeAnimationTarget
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeightIn
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.Badge
 import androidx.compose.material.BadgedBox
@@ -47,14 +37,11 @@ import androidx.compose.material.Icon
 import androidx.compose.material.IconButton
 import androidx.compose.material.LocalTextStyle
 import androidx.compose.material.MaterialTheme
-import androidx.compose.material.Surface
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.outlined.EmojiEmotions
 import androidx.compose.material.icons.outlined.InsertPhoto
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -62,26 +49,26 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog as PlatformDialog
 import androidx.core.widget.addTextChangedListener
 import com.github.panpf.sketch.compose.AsyncImage
-import com.google.accompanist.drawablepainter.rememberDrawablePainter
 import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.arch.GlobalEvent
 import com.huanchengfly.tieba.post.arch.collectPartialAsState
@@ -91,6 +78,7 @@ import com.huanchengfly.tieba.post.arch.onGlobalEvent
 import com.huanchengfly.tieba.post.arch.pageViewModel
 import com.huanchengfly.tieba.post.models.database.Draft
 import com.huanchengfly.tieba.post.pxToDpFloat
+import com.huanchengfly.tieba.post.repository.toContentTag
 import com.huanchengfly.tieba.post.toMD5
 import com.huanchengfly.tieba.post.toastShort
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
@@ -99,13 +87,18 @@ import com.huanchengfly.tieba.post.ui.page.reply.ReplyPanelType.EMOJI
 import com.huanchengfly.tieba.post.ui.page.reply.ReplyPanelType.IMAGE
 import com.huanchengfly.tieba.post.ui.page.reply.ReplyPanelType.NONE
 import com.huanchengfly.tieba.post.ui.utils.imeNestedScroll
-import com.huanchengfly.tieba.post.ui.widgets.compose.BaseDialog
 import com.huanchengfly.tieba.post.ui.widgets.compose.Dialog
 import com.huanchengfly.tieba.post.ui.widgets.compose.DialogNegativeButton
 import com.huanchengfly.tieba.post.ui.widgets.compose.DialogPositiveButton
 import com.huanchengfly.tieba.post.ui.widgets.compose.DialogState
 import com.huanchengfly.tieba.post.ui.widgets.compose.MyBackHandler
 import com.huanchengfly.tieba.post.ui.widgets.compose.VerticalDivider
+import com.huanchengfly.tieba.post.ui.widgets.compose.editor.EditorSheetStyle
+import com.huanchengfly.tieba.post.ui.widgets.compose.editor.FittedEditorSheet
+import com.huanchengfly.tieba.post.ui.widgets.compose.editor.KeyboardSpace
+import com.huanchengfly.tieba.post.ui.widgets.compose.editor.KeyboardSpaceBox
+import com.huanchengfly.tieba.post.ui.widgets.compose.editor.rememberEditorSheetState
+import com.huanchengfly.tieba.post.ui.widgets.compose.editor.rememberKeyboardSpace
 import com.huanchengfly.tieba.post.ui.widgets.compose.rememberDialogState
 import com.huanchengfly.tieba.post.ui.widgets.edittext.widget.UndoableEditText
 import com.huanchengfly.tieba.post.utils.AccountUtil
@@ -113,18 +106,18 @@ import com.huanchengfly.tieba.post.utils.Emoticon
 import com.huanchengfly.tieba.post.utils.EmoticonManager
 import com.huanchengfly.tieba.post.utils.PickMediasRequest
 import com.huanchengfly.tieba.post.utils.StringUtil
+import com.huanchengfly.tieba.post.utils.TiebaEmoticons
 import com.huanchengfly.tieba.post.utils.appPreferences
 import com.huanchengfly.tieba.post.utils.hideKeyboard
 import com.huanchengfly.tieba.post.utils.showKeyboard
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
-import com.ramcosta.composedestinations.spec.DestinationStyleBottomSheet
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.launch
 import org.litepal.LitePal
@@ -132,7 +125,6 @@ import org.litepal.extension.deleteAllAsync
 import org.litepal.extension.findFirstAsync
 import java.util.UUID
 import kotlin.concurrent.thread
-import kotlin.math.max
 
 data class ReplyArgs(
     val forumId: Long,
@@ -146,24 +138,37 @@ data class ReplyArgs(
     val tbs: String? = null,
 )
 
+/** Reserved right from the start, so that the sheet opens at its final position. */
+@Composable
+private fun rememberReplyKeyboardSpace(): KeyboardSpace {
+    val context = LocalContext.current
+    // With the warning in front the keyboard has to wait
+    return rememberKeyboardSpace(
+        waitForKeyboard = remember { !context.appPreferences.postOrReplyWarning }
+    )
+}
+
 @Composable
 fun ReplyDialog(
     args: ReplyArgs,
     state: DialogState = rememberDialogState(),
 ) {
-    BaseDialog(
-        dialogState = state,
-        imePadding = false,
+    if (!state.show) return
+    val sheetState = rememberEditorSheetState()
+    PlatformDialog(
+        onDismissRequest = { sheetState.close() },
+        properties = EditorSheetStyle.properties
     ) {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp),
-            color = ExtendedTheme.colors.windowBackground,
-            elevation = 0.dp,
-        ) {
+        val keyboardSpace = rememberReplyKeyboardSpace()
+        FittedEditorSheet(
+            state = sheetState,
+            keyboardSpace = keyboardSpace,
+            onBack = { sheetState.close() },
+            onClosed = { state.show = false }
+        ) { dragModifier, fillHeight ->
             ReplyPageContent(
                 viewModel = pageViewModel(),
-                onBack = { dismiss() },
+                onBack = { sheetState.close() },
                 forumId = args.forumId,
                 forumName = args.forumName,
                 threadId = args.threadId,
@@ -173,6 +178,10 @@ fun ReplyDialog(
                 replyUserName = args.replyUserName,
                 replyUserPortrait = args.replyUserPortrait,
                 tbs = args.tbs,
+                keyboardSpace = keyboardSpace,
+                modifier = if (fillHeight) Modifier.weight(1f) else Modifier,
+                fillHeight = fillHeight,
+                headerModifier = dragModifier,
                 isDialog = true
             )
         }
@@ -186,6 +195,7 @@ fun ReplyDialog(
 @Composable
 internal fun ReplyPageContent(
     viewModel: ReplyViewModel,
+    keyboardSpace: KeyboardSpace,
     onBack: () -> Unit,
     forumId: Long,
     forumName: String,
@@ -196,6 +206,9 @@ internal fun ReplyPageContent(
     replyUserName: String? = null,
     replyUserPortrait: String? = null,
     tbs: String? = null,
+    modifier: Modifier = Modifier,
+    headerModifier: Modifier = Modifier,
+    fillHeight: Boolean = false,
     isDialog: Boolean = false,
 ) {
     val hash = remember(forumId, threadId, postId, subPostId) {
@@ -229,6 +242,10 @@ internal fun ReplyPageContent(
     val isOriginImage by viewModel.uiState.collectPartialAsState(
         prop1 = ReplyUiState::isOriginImage,
         initial = false
+    )
+    val uploads by viewModel.uiState.collectPartialAsState(
+        prop1 = ReplyUiState::uploads,
+        initial = noImageUploads()
     )
 
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -298,11 +315,7 @@ internal fun ReplyPageContent(
         if (waitUploadSuccessToSend) {
             waitUploadSuccessToSend = false
             val imageContent = it.resultList
-                .joinToString("\n") { image ->
-                    // ImageUploader only returns results that carry picId and picInfo
-                    val originPic = checkNotNull(image.picInfo).originPic
-                    "#(pic,${image.picId},${originPic.width},${originPic.height})"
-                }
+                .joinToString("\n") { image -> image.toContentTag() }
             viewModel.send(
                 ReplyUiIntent.Send(
                     "${getText()}\n$imageContent",
@@ -318,8 +331,7 @@ internal fun ReplyPageContent(
         }
     }
 
-    var closingPanel by remember { mutableStateOf(false) }
-    var startClosingAnimation by remember { mutableStateOf(false) }
+    val showWarning = remember { context.appPreferences.postOrReplyWarning }
 
     fun showKeyboard() {
         editTextView?.apply {
@@ -340,12 +352,12 @@ internal fun ReplyPageContent(
     fun switchToPanel(type: ReplyPanelType) {
         if (curKeyboardType == type || type == NONE) {
             if (curKeyboardType != NONE) {
+                keyboardSpace.waitForKeyboard()
                 showKeyboard()
-                closingPanel = true
-                startClosingAnimation = false
             }
             viewModel.send(ReplyUiIntent.SwitchPanel(NONE))
         } else {
+            keyboardSpace.showPanel()
             hideKeyboard()
             viewModel.send(ReplyUiIntent.SwitchPanel(type))
         }
@@ -356,43 +368,6 @@ internal fun ReplyPageContent(
         currentScreen = ReplyPageDestination.takeUnless { isDialog }
     ) {
         switchToPanel(NONE)
-    }
-
-    val density = LocalDensity.current
-    val imeInset = WindowInsets.ime
-    val imeAnimationTargetInset = WindowInsets.imeAnimationTarget
-
-    val imeCurrentHeight by produceState(initialValue = 0, imeInset, density) {
-        snapshotFlow { imeInset.getBottom(density) }
-            .distinctUntilChanged()
-            .collect { value = it }
-    }
-    val imeAnimationTargetHeight by produceState(
-        initialValue = 0,
-        imeAnimationTargetInset,
-        density
-    ) {
-        snapshotFlow { imeAnimationTargetInset.getBottom(density) }
-            .distinctUntilChanged()
-            .collect { value = it }
-    }
-    val imeAnimationEnd by remember { derivedStateOf { imeCurrentHeight == imeAnimationTargetHeight } }
-    val imeVisibleHeightPx by produceState(
-        initialValue = remember { context.appPreferences.imeHeight },
-        imeAnimationTargetInset,
-        density
-    ) {
-        snapshotFlow { imeAnimationTargetInset.getBottom(density) }
-            .filter { it > 0 }
-            .distinctUntilChanged()
-            .collect {
-                context.appPreferences.imeHeight = it
-                value = it
-            }
-    }
-
-    val panelHeight by remember {
-        derivedStateOf { max(imeVisibleHeightPx.pxToDpFloat(), 150f).dp }
     }
 
     val textMeasurer = rememberTextMeasurer()
@@ -407,38 +382,16 @@ internal fun ReplyPageContent(
         style = LocalTextStyle.current
     ).size.height.pxToDpFloat().dp
 
-    LaunchedEffect(closingPanel, imeAnimationEnd) {
-        if (closingPanel) {
-            if (!startClosingAnimation && !imeAnimationEnd) {
-                startClosingAnimation = true
-            } else if (startClosingAnimation && imeAnimationEnd) {
-                closingPanel = false
-                startClosingAnimation = false
-            }
-        }
-    }
-
     val canSend by remember { derivedStateOf { !isTextEmpty || selectedImageList.isNotEmpty() } }
 
     val textFieldScrollState = rememberScrollState()
 
-    val parentModifier = if (curKeyboardType == NONE && !closingPanel) {
-        Modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-    } else {
-        Modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .consumeWindowInsets(WindowInsets.ime)
-    }
-
     Column(
-        modifier = parentModifier,
+        modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.Bottom
     ) {
         Row(
-            modifier = Modifier.padding(16.dp),
+            modifier = headerModifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
@@ -455,15 +408,23 @@ internal fun ReplyPageContent(
         VerticalDivider(modifier = Modifier.padding(horizontal = 16.dp))
         Box(
             modifier = Modifier
-                .wrapContentHeight()
+                .then(if (fillHeight) Modifier.weight(1f) else Modifier.wrapContentHeight())
                 .fillMaxWidth()
+                // The text view is only as high as its text
+                .pointerInput(Unit) { detectTapGestures { showKeyboard() } }
                 .imeNestedScroll(textFieldScrollState),
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(16.dp)
-                    .requiredHeightIn(min = minResult, max = maxResult)
+                    .then(
+                        if (fillHeight) {
+                            Modifier.fillMaxHeight()
+                        } else {
+                            Modifier.requiredHeightIn(min = minResult, max = maxResult)
+                        }
+                    )
                     .verticalScroll(textFieldScrollState)
             ) {
                 AndroidView(
@@ -605,7 +566,8 @@ internal fun ReplyPageContent(
                                 ReplyUiIntent.UploadImages(
                                     forumName,
                                     selectedImageList,
-                                    isOriginImage
+                                    isOriginImage,
+                                    viewModel.uiState.value.uploads
                                 )
                             )
                         }
@@ -621,61 +583,61 @@ internal fun ReplyPageContent(
                 }
             }
         }
-        Spacer(
-            modifier = Modifier
-                .fillMaxWidth()
-                .windowInsetsBottomHeight(WindowInsets.ime)
-        )
-        if (curKeyboardType != NONE) {
-            Column(modifier = Modifier.height(panelHeight)) {
-                when (curKeyboardType) {
-                    EMOJI -> {
-                        EmoticonPanel(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 8.dp),
-                            onEmoticonClick = { emoticon ->
-                                insertEmoticon("#(${emoticon.name})")
-                            }
-                        )
-                    }
-
-                    IMAGE -> {
-                        ImagePanel(
-                            selectedImages = selectedImageList,
-                            onNewImageSelected = { uris ->
-                                viewModel.send(ReplyUiIntent.AddImage(uris.map { it.toString() }))
-                            },
-                            onRemoveImage = {
-                                viewModel.send(ReplyUiIntent.RemoveImage(it))
-                            },
-                            isOriginImage = isOriginImage,
-                            onIsOriginImageChange = {
-                                viewModel.send(ReplyUiIntent.ToggleIsOriginImage(it))
-                            },
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(16.dp),
-                        )
-                    }
-
-                    else -> {}
+        KeyboardSpaceBox(space = keyboardSpace) {
+            when (curKeyboardType) {
+                EMOJI -> {
+                    EmoticonPanel(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 8.dp),
+                        onEmoticonClick = { emoticon ->
+                            insertEmoticon("#(${emoticon.name})")
+                        }
+                    )
                 }
+
+                IMAGE -> {
+                    ImagePanel(
+                        selectedImages = selectedImageList,
+                        onNewImageSelected = { uris ->
+                            viewModel.send(ReplyUiIntent.AddImage(uris.map { it.toString() }))
+                        },
+                        onRemoveImage = {
+                            viewModel.send(ReplyUiIntent.RemoveImage(it))
+                        },
+                        isOriginImage = isOriginImage,
+                        onIsOriginImageChange = {
+                            viewModel.send(ReplyUiIntent.ToggleIsOriginImage(it))
+                        },
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .navigationBarsPadding()
+                            .padding(16.dp),
+                        uploads = uploads,
+                        enabled = !isReplying,
+                    )
+                }
+
+                else -> {}
             }
-        } else if (closingPanel) {
-            Spacer(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(panelHeight)
-            )
         }
     }
 
-    DisposableEffect(editTextView) {
-        if (editTextView != null) {
+    val warningDialogState = rememberDialogState()
+    val windowInfo = LocalWindowInfo.current
+    LaunchedEffect(editTextView) {
+        if (editTextView == null) return@LaunchedEffect
+        // A window without focus cannot open the keyboard
+        snapshotFlow { windowInfo.isWindowFocused && !warningDialogState.show }.first { it }
+        if (curKeyboardType == NONE) {
+            keyboardSpace.waitForKeyboard()
             showKeyboard()
+        } else {
+            keyboardSpace.showPanel()
         }
-
+    }
+    DisposableEffect(editTextView) {
         onDispose {
             if (editTextView != null) {
                 hideKeyboard()
@@ -709,7 +671,6 @@ internal fun ReplyPageContent(
         }
     }
 
-    val warningDialogState = rememberDialogState()
     Dialog(
         dialogState = warningDialogState,
         title = { Text(text = stringResource(id = R.string.title_dialog_reply_warning)) },
@@ -732,14 +693,13 @@ internal fun ReplyPageContent(
     }
 
     LaunchedEffect(Unit) {
-        if (context.appPreferences.postOrReplyWarning) {
+        if (showWarning) {
             warningDialogState.show()
         }
     }
 }
 
-// TODO: 将软键盘状态相关逻辑抽离出来
-@Destination(style = DestinationStyleBottomSheet::class)
+@Destination(style = EditorSheetStyle::class)
 @Composable
 fun ReplyPage(
     navigator: DestinationsNavigator,
@@ -754,31 +714,39 @@ fun ReplyPage(
     tbs: String? = null,
     viewModel: ReplyViewModel = pageViewModel(),
 ) {
-    ReplyPageContent(
-        viewModel = viewModel,
-        onBack = { navigator.navigateUp() },
-        forumId = forumId,
-        forumName = forumName,
-        threadId = threadId,
-        postId = postId,
-        subPostId = subPostId,
-        replyUserId = replyUserId,
-        replyUserName = replyUserName,
-        replyUserPortrait = replyUserPortrait,
-        tbs = tbs
-    )
+    val sheetState = rememberEditorSheetState()
+    val keyboardSpace = rememberReplyKeyboardSpace()
+    FittedEditorSheet(
+        state = sheetState,
+        keyboardSpace = keyboardSpace,
+        onBack = { sheetState.close() },
+        onClosed = { navigator.navigateUp() }
+    ) { dragModifier, fillHeight ->
+        ReplyPageContent(
+            viewModel = viewModel,
+            onBack = { sheetState.close() },
+            forumId = forumId,
+            forumName = forumName,
+            threadId = threadId,
+            postId = postId,
+            subPostId = subPostId,
+            replyUserId = replyUserId,
+            replyUserName = replyUserName,
+            replyUserPortrait = replyUserPortrait,
+            tbs = tbs,
+            keyboardSpace = keyboardSpace,
+            modifier = if (fillHeight) Modifier.weight(1f) else Modifier,
+            fillHeight = fillHeight,
+            headerModifier = dragModifier
+        )
+    }
 }
 
 @Composable
-private fun EmoticonPanel(
+internal fun EmoticonPanel(
     modifier: Modifier = Modifier,
     onEmoticonClick: (Emoticon) -> Unit,
 ) {
-    val emoticons = remember {
-        EmoticonManager.getAllEmoticon()
-            .filter { it.name.isNotEmpty() }
-    }
-
     Column(
         modifier = modifier
     ) {
@@ -788,14 +756,9 @@ private fun EmoticonPanel(
                 .fillMaxWidth()
                 .padding(top = 16.dp)
         ) {
-            items(emoticons) { emoticon ->
-                Image(
-                    painter = rememberDrawablePainter(
-                        drawable = EmoticonManager.getEmoticonDrawable(
-                            LocalContext.current,
-                            emoticon.id
-                        )
-                    ),
+            items(TiebaEmoticons.panel) { emoticon ->
+                AsyncImage(
+                    imageUri = EmoticonManager.rememberEmoticonUri(id = emoticon.id),
                     contentDescription = stringResource(
                         id = R.string.emoticon,
                         emoticon.name
@@ -812,13 +775,15 @@ private fun EmoticonPanel(
 }
 
 @Composable
-private fun ImagePanel(
+internal fun ImagePanel(
     selectedImages: ImmutableList<String>,
     onNewImageSelected: (List<Uri>) -> Unit,
     onRemoveImage: (Int) -> Unit,
     isOriginImage: Boolean,
     onIsOriginImageChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    uploads: ImageUploads = noImageUploads(),
+    enabled: Boolean = true,
 ) {
     val id = remember { UUID.randomUUID().toString() }
     val coroutineScope = rememberCoroutineScope()
@@ -833,76 +798,41 @@ private fun ImagePanel(
         modifier = modifier,
         verticalArrangement = Arrangement.Center
     ) {
-        LazyRow(
-            modifier = Modifier
-                .fillMaxHeight(0.5f),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-//            item {
-//                Spacer(modifier = Modifier.width(16.dp))
-//            }
-            itemsIndexed(selectedImages) { index, imageUri ->
-                Box {
-                    AsyncImage(
-                        imageUri = imageUri,
-                        contentDescription = stringResource(id = R.string.desc_image),
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .aspectRatio(1f)
+        PickedImageRow(
+            images = selectedImages,
+            uploads = uploads,
+            enabled = enabled,
+            canAdd = selectedImages.size < 9,
+            onAdd = {
+                coroutineScope.emitGlobalEvent(
+                    GlobalEvent.StartSelectImages(
+                        id,
+                        9 - selectedImages.size,
+                        PickMediasRequest.ImageOnly
                     )
-                    IconButton(
-                        onClick = { onRemoveImage(index) },
-                        modifier = Modifier.align(Alignment.TopEnd)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = stringResource(id = R.string.desc_remove_image)
-                        )
-                    }
-                }
-            }
-            if (selectedImages.size < 9) {
-                item {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .aspectRatio(1f)
-                            .background(ExtendedTheme.colors.chip)
-                            .clickable {
-                                coroutineScope.emitGlobalEvent(
-                                    GlobalEvent.StartSelectImages(
-                                        id,
-                                        9 - selectedImages.size,
-                                        PickMediasRequest.ImageOnly
-                                    )
-                                )
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Add,
-                            contentDescription = stringResource(id = R.string.desc_add_image),
-                            modifier = Modifier.size(48.dp)
-                        )
-                    }
-                }
-            }
-        }
+                )
+            },
+            onRemove = onRemoveImage,
+            modifier = Modifier.fillMaxHeight(0.5f)
+        )
         Row(
             modifier = Modifier
                 .padding(vertical = 16.dp)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
-                    indication = null
+                    indication = null,
+                    enabled = enabled
                 ) {
                     onIsOriginImageChange(!isOriginImage)
                 },
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Checkbox(checked = isOriginImage, onCheckedChange = onIsOriginImageChange)
+            Checkbox(
+                checked = isOriginImage,
+                onCheckedChange = onIsOriginImageChange,
+                enabled = enabled
+            )
             Text(text = stringResource(id = R.string.origin_image))
         }
     }

@@ -1,0 +1,183 @@
+package com.huanchengfly.tieba.post.repository
+
+import androidx.annotation.StringRes
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import com.huanchengfly.tieba.post.App
+import com.huanchengfly.tieba.post.R
+import com.huanchengfly.tieba.post.api.TiebaApi
+import com.huanchengfly.tieba.post.api.im.ChannelConnection
+import com.huanchengfly.tieba.post.api.im.ChannelMessageApi
+import com.huanchengfly.tieba.post.api.im.ChannelServerException
+import com.huanchengfly.tieba.post.api.retrofit.exception.TiebaNotLoggedInException
+import com.huanchengfly.tieba.post.api.retrofit.exception.TiebaUnknownException
+import com.huanchengfly.tieba.post.dataStore
+import com.huanchengfly.tieba.post.utils.AccountUtil
+import com.huanchengfly.tieba.post.utils.CuidUtils
+import com.huanchengfly.tieba.post.utils.isNetworkConnected
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * Reading neither enters a channel nor tells the server what was read. Only writing enters it,
+ * until the page is closed.
+ */
+object ChannelRepository {
+    private val recentKey = stringPreferencesKey("recent_channels")
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val messageApi by lazy { ChannelMessageApi() }
+    private val forums = ConcurrentHashMap<Long, ForumChannels>()
+    private val consentKey = booleanPreferencesKey("channel_connection_risk_accepted")
+
+    private val rooms = ChannelRooms(
+        enter = ::enter,
+        isUsable = ChannelConnection::isOpen,
+        exit = { room, connection ->
+            if (connection.isOpen) connection.quit(room.channelId)
+            accountOf(room.uid)?.let {
+                messageApi.exit(it.bduss, CuidUtils.getNewCuid(), room.channelId)
+            }
+        }
+    )
+
+    /** Here instead of in the page, so that leaving the page does not interrupt anything. */
+    internal val outbox = ChannelOutbox(scope) { message ->
+        if (!isNetworkConnected()) {
+            throw MessageNotSentException(
+                App.INSTANCE.getString(R.string.no_internet_connectivity)
+            )
+        }
+        rooms.inside(ChannelRooms.Room(message.author.uid, message.channelId)) {
+            it.send(message.channelId, message.key, message.content)
+        }
+    }
+
+    private fun accountOf(uid: Long) = AccountUtil.currentAccount?.takeIf { it.uid == "$uid" }
+
+    /** Does what the official app does when it opens a channel. */
+    private suspend fun enter(room: ChannelRooms.Room): ChannelConnection {
+        val bduss = accountOf(room.uid)?.bduss
+            ?: throw MessageNotSentException(App.INSTANCE.getString(R.string.title_not_logged_in))
+        val deviceId = CuidUtils.getNewCuid()
+        val connection = step(R.string.text_channel_connect_failed) {
+            ChannelConnection.open(messageApi.requestPass(deviceId), bduss, deviceId)
+        }
+        try {
+            step(R.string.text_channel_log_in_failed) { connection.logIn() }
+            step(R.string.text_channel_enter_failed) {
+                messageApi.enter(bduss, deviceId, room.channelId)
+            }
+            step(R.string.text_channel_join_failed) { connection.join(room.channelId) }
+        } catch (e: Throwable) {
+            connection.close()
+            throw e
+        }
+        return connection
+    }
+
+    /** Whatever goes wrong before sending, the message is still here. */
+    private suspend fun <T> step(@StringRes failure: Int, block: suspend () -> T): T = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        val reason = e.message.orEmpty().ifEmpty { App.INSTANCE.getString(R.string.error_unknown) }
+        val code = (e as? ChannelServerException)?.let { " (${it.code})" }.orEmpty()
+        throw MessageNotSentException(App.INSTANCE.getString(failure, reason + code))
+    }
+
+    /** Whether the user knows what could happen when writing into a channel */
+    val isRiskAccepted: Flow<Boolean>
+        get() = App.INSTANCE.dataStore.data.map { it[consentKey] == true }.distinctUntilChanged()
+
+    fun acceptRisk() {
+        scope.launch { App.INSTANCE.dataStore.edit { it[consentKey] = true } }
+    }
+
+    /** The channels last opened on this device, the latest first. */
+    val recentChannels: Flow<List<RecentChannel>>
+        get() = App.INSTANCE.dataStore.data
+            .map { it[recentKey] }
+            .distinctUntilChanged()
+            .map(::decodeRecentChannels)
+
+    fun cachedForumChannels(forumId: Long): ForumChannels? = forums[forumId]
+
+    suspend fun loadForumChannels(forumId: Long, forumName: String): ForumChannels {
+        val data = TiebaApi.getInstance().forumChannelsFlow(forumId).first().data
+        return parseForumChannels(data, forumName).also { forums[forumId] = it }
+    }
+
+    /** Most forums have none. Asks the server once per forum. */
+    suspend fun hasChannels(forumId: Long, forumName: String): Boolean = try {
+        (forums[forumId] ?: loadForumChannels(forumId, forumName)).channels.isNotEmpty()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        false
+    }
+
+    suspend fun loadSubscribedChannels(): List<Channel> =
+        parseSubscribedChannels(TiebaApi.getInstance().subscribedChannelsFlow().first().data)
+
+    suspend fun fetchMessages(channelId: Long, begin: Long, end: Long, count: Int): List<JsonObject> {
+        val account = AccountUtil.currentAccount ?: throw TiebaNotLoggedInException()
+        return messageApi.fetch(
+            bduss = account.bduss,
+            deviceId = CuidUtils.getNewCuid(),
+            channelId = channelId,
+            begin = begin,
+            end = end,
+            count = count
+        )
+    }
+
+    suspend fun loadAccess(channelId: Long): ChannelAccess = parseChannelAccess(
+        TiebaApi.getInstance().channelDetailFlow(channelId).first().data
+    ) ?: throw TiebaUnknownException
+
+    fun sendText(channelId: Long, access: ChannelAccess, text: String) {
+        val account = AccountUtil.currentAccount ?: return
+        val author = ChannelAuthor(
+            uid = account.uid.toLongOrNull() ?: return,
+            name = account.nameShow?.takeIf(String::isNotEmpty) ?: account.name,
+            portrait = account.portrait
+        )
+        outbox.add(channelId, author, access, text)
+    }
+
+    fun leave(channelId: Long) {
+        scope.launch {
+            try {
+                rooms.leave(channelId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Nothing depends on it
+            }
+        }
+    }
+
+    fun rememberOpened(channel: Channel) = updateRecent { it.withOpened(channel) }
+
+    fun markRead(channelId: Long, messageId: Long) =
+        updateRecent { it.withRead(channelId, messageId) }
+
+    private fun updateRecent(change: (List<RecentChannel>) -> List<RecentChannel>) {
+        scope.launch {
+            App.INSTANCE.dataStore.edit {
+                it[recentKey] = encodeRecentChannels(change(decodeRecentChannels(it[recentKey])))
+            }
+        }
+    }
+}

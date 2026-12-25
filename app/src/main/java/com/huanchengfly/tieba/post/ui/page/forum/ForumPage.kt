@@ -5,6 +5,8 @@ import android.content.Intent
 import android.graphics.Typeface
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -19,7 +21,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
@@ -31,7 +32,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.ButtonDefaults
 import androidx.compose.material.DropdownMenuItem
 import androidx.compose.material.ExperimentalMaterialApi
-import androidx.compose.material.FloatingActionButton
 import androidx.compose.material.Icon
 import androidx.compose.material.IconButton
 import androidx.compose.material.LinearProgressIndicator
@@ -40,11 +40,9 @@ import androidx.compose.material.Tab
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.VerticalAlignTop
 import androidx.compose.material.rememberScaffoldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -64,6 +62,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -91,12 +90,16 @@ import com.huanchengfly.tieba.post.dataStore
 import com.huanchengfly.tieba.post.getInt
 import com.huanchengfly.tieba.post.models.ForumHistoryExtra
 import com.huanchengfly.tieba.post.models.database.History
+import com.huanchengfly.tieba.post.repository.ForumSectionRepository
 import com.huanchengfly.tieba.post.toastShort
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
 import com.huanchengfly.tieba.post.ui.page.LocalNavigator
 import com.huanchengfly.tieba.post.ui.page.ProvideNavigator
+import com.huanchengfly.tieba.post.ui.page.chat.rememberHasChannels
+import com.huanchengfly.tieba.post.ui.page.destinations.ForumChannelsPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.ForumDetailPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.ForumSearchPostPageDestination
+import com.huanchengfly.tieba.post.ui.page.destinations.NewThreadPageDestination
 import com.huanchengfly.tieba.post.ui.page.forum.threadlist.ForumThreadListPage
 import com.huanchengfly.tieba.post.ui.page.forum.threadlist.ForumThreadListUiEvent
 import com.huanchengfly.tieba.post.ui.widgets.compose.Avatar
@@ -110,6 +113,7 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.LazyLoad
 import com.huanchengfly.tieba.post.ui.widgets.compose.MenuScope
 import com.huanchengfly.tieba.post.ui.widgets.compose.MyScaffold
 import com.huanchengfly.tieba.post.ui.widgets.compose.PagerTabIndicator
+import com.huanchengfly.tieba.post.ui.widgets.compose.ProvideShouldLoad
 import com.huanchengfly.tieba.post.ui.widgets.compose.PullToRefreshLayout
 import com.huanchengfly.tieba.post.ui.widgets.compose.ScrollableTabRow
 import com.huanchengfly.tieba.post.ui.widgets.compose.Sizes
@@ -142,6 +146,9 @@ import kotlin.math.min
 
 
 private val LoadDistance = 70.dp
+
+// Latest and good; the sections of the forum follow
+private const val FIXED_TAB_COUNT = 2
 
 fun getSortType(
     context: Context,
@@ -438,8 +445,13 @@ fun ForumPage(
     )
     val tbs by viewModel.uiState.collectPartialAsState(prop1 = ForumUiState::tbs, initial = null)
 
+    val sections by viewModel.uiState.collectPartialAsState(
+        prop1 = ForumUiState::sections,
+        initial = null
+    )
+
     val account = LocalAccount.current
-    val pagerState = rememberPagerState { 2 }
+    val pagerState = rememberPagerState { FIXED_TAB_COUNT + sections.orEmpty().size }
 
     val currentPage by remember {
         derivedStateOf {
@@ -467,6 +479,28 @@ fun ForumPage(
     }
 
     val unlikeDialogState = rememberDialogState()
+    val hasChannels = rememberHasChannels(forumInfo?.get { id }, forumName)
+
+    // Saved, so that coming back to the page does not repeat the animation
+    var showSectionTabs by rememberSaveable { mutableStateOf(false) }
+    val sectionTabsProgress by animateFloatAsState(
+        targetValue = if (showSectionTabs) 1f else 0f,
+        animationSpec = tween(durationMillis = 250),
+        label = "SectionTabsProgress"
+    )
+    LaunchedEffect(sections) {
+        if (!sections.isNullOrEmpty()) showSectionTabs = true
+    }
+
+    LaunchedEffect(forumInfo, sections, currentPage) {
+        val forum = forumInfo ?: return@LaunchedEffect
+        val forumSections = sections ?: return@LaunchedEffect
+        ForumSectionRepository.onSectionOpened(
+            forumId = forum.get { id },
+            sections = forumSections,
+            openSection = forumSections.getOrNull(currentPage - FIXED_TAB_COUNT)
+        )
+    }
 
     LaunchedEffect(forumInfo) {
         if (forumInfo != null) {
@@ -531,6 +565,23 @@ fun ForumPage(
                         forumName = forumName,
                         showTitle = !isShowTopBarArea,
                         menuContent = {
+                            if (hasChannels) {
+                                DropdownMenuItem(
+                                    onClick = {
+                                        forumInfo?.let {
+                                            navigator.navigate(
+                                                ForumChannelsPageDestination(
+                                                    forumId = it.get { id },
+                                                    forumName = it.get { name }
+                                                )
+                                            )
+                                        }
+                                        dismiss()
+                                    }
+                                ) {
+                                    Text(text = stringResource(id = R.string.title_forum_chat_channels))
+                                }
+                            }
                             DropdownMenuItem(
                                 onClick = {
                                     shareForum(context, forumName)
@@ -587,58 +638,40 @@ fun ForumPage(
                     )
                 },
                 floatingActionButton = {
-                    if (context.appPreferences.forumFabFunction != "hide") {
-                        FloatingActionButton(
-                            onClick = {
-                                when (context.appPreferences.forumFabFunction) {
-                                    "refresh" -> {
-                                        coroutineScope.launch {
-                                            emitGlobalEventSuspend(
-                                                ForumThreadListUiEvent.BackToTop(
-                                                    currentPage == 1
-                                                )
-                                            )
-                                            emitGlobalEventSuspend(
-                                                ForumThreadListUiEvent.Refresh(
-                                                    currentPage == 1,
-                                                    getSortType(
-                                                        context,
-                                                        forumName
-                                                    )
-                                                )
-                                            )
-                                        }
-                                    }
-
-                                    "back_to_top" -> {
-                                        coroutineScope.launch {
-                                            emitGlobalEvent(
-                                                ForumThreadListUiEvent.BackToTop(
-                                                    currentPage == 1
-                                                )
-                                            )
-                                        }
-                                    }
-
-                                    else -> {
-                                        context.toastShort(R.string.toast_feature_unavailable)
-                                    }
-                                }
-                            },
-                            backgroundColor = ExtendedTheme.colors.windowBackground,
-                            contentColor = ExtendedTheme.colors.primary,
-                            modifier = Modifier.navigationBarsPadding()
-                        ) {
-                            Icon(
-                                imageVector = when (context.appPreferences.forumFabFunction) {
-                                    "refresh" -> Icons.Rounded.Refresh
-                                    "back_to_top" -> Icons.Rounded.VerticalAlignTop
-                                    else -> Icons.Rounded.Add
-                                },
-                                contentDescription = null
+                    ForumFabs(
+                        onPost = {
+                            val forum = forumInfo
+                            if (account == null) {
+                                context.toastShort(R.string.tip_login)
+                            } else if (forum != null) {
+                                navigator.navigate(
+                                    NewThreadPageDestination(
+                                        forumId = forum.get { id },
+                                        forumName = forum.get { name },
+                                        tbs = tbs ?: account.tbs
+                                    )
+                                )
+                            }
+                        },
+                        onRefresh = {
+                            coroutineScope.launch {
+                                emitGlobalEventSuspend(
+                                    ForumThreadListUiEvent.BackToTop(currentPage == 1)
+                                )
+                                emitGlobalEventSuspend(
+                                    ForumThreadListUiEvent.Refresh(
+                                        currentPage == 1,
+                                        getSortType(context, forumName)
+                                    )
+                                )
+                            }
+                        },
+                        onBackToTop = {
+                            coroutineScope.emitGlobalEvent(
+                                ForumThreadListUiEvent.BackToTop(currentPage == 1)
                             )
                         }
-                    }
+                    )
                 }
             ) { contentPadding ->
                 var isFakeLoading by remember { mutableStateOf(false) }
@@ -776,7 +809,11 @@ fun ForumPage(
                             )
 
                             ScrollableTabRow(
-                                selectedTabIndex = currentPage,
+                                // The saved page can be a section that is not there yet
+                                selectedTabIndex = min(
+                                    currentPage,
+                                    FIXED_TAB_COUNT + sections.orEmpty().size - 1
+                                ),
                                 indicator = { tabPositions ->
                                     PagerTabIndicator(
                                         pagerState = pagerState,
@@ -862,21 +899,63 @@ fun ForumPage(
                                         )
                                     }
                                 }
+                                sections.orEmpty().forEachIndexed { index, section ->
+                                    val page = FIXED_TAB_COUNT + index
+                                    ForumSectionTab(
+                                        section = section,
+                                        forumName = forumName,
+                                        selected = currentPage == page,
+                                        onClick = {
+                                            coroutineScope.launch {
+                                                pagerState.animateScrollToPage(page)
+                                            }
+                                        },
+                                        onSortChanged = {
+                                            coroutineScope.emitGlobalEvent(
+                                                ForumThreadListUiEvent.Refresh(false, it)
+                                            )
+                                        },
+                                        textStyle = tabTextStyle,
+                                        modifier = Modifier.graphicsLayer {
+                                            alpha = sectionTabsProgress
+                                            translationX =
+                                                (1f - sectionTabsProgress) * 24.dp.toPx()
+                                        }
+                                    )
+                                }
                             }
 
-                            if (forumInfo != null) {
+                            // Without the sections the pager would drop a saved section page
+                            val forumSections = sections
+                            if (forumInfo != null && forumSections != null) {
                                 HorizontalPager(
                                     state = pagerState,
                                     modifier = Modifier.fillMaxSize(),
-                                    key = { it },
+                                    key = {
+                                        val section =
+                                            forumSections.getOrNull(it - FIXED_TAB_COUNT)
+                                        if (section != null) "section_${section.id}" else it
+                                    },
                                     verticalAlignment = Alignment.Top,
                                     userScrollEnabled = true,
-                                ) {
-                                    ForumThreadListPage(
-                                        forumId = forumInfo!!.get { id },
-                                        forumName = forumInfo!!.get { name },
-                                        isGood = it == 1,
-                                    )
+                                ) { page ->
+                                    val section = forumSections.getOrNull(page - FIXED_TAB_COUNT)
+                                    // Sections that are only passed on the way to another tab
+                                    // are not loaded
+                                    val shouldLoad by remember(page, section) {
+                                        derivedStateOf {
+                                            section == null || pagerState.targetPage == page
+                                        }
+                                    }
+                                    ProvideShouldLoad(shouldLoad = shouldLoad) {
+                                        ForumThreadListPage(
+                                            forumId = forumInfo!!.get { id },
+                                            forumName = forumInfo!!.get { name },
+                                            isGood = page == 1,
+                                            section = section,
+                                            isCurrentPage = { pagerState.currentPage == page },
+                                        )
+                                    }
                                 }
                             }
                         }

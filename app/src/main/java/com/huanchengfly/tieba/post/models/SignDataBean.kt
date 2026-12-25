@@ -5,5 +5,5 @@ data class SignDataBean(
     val forumId: String,
     val userName: String,
     val tbs: String,
-    val canUseMSign: Boolean = false
+    val level: Int = 0
 )

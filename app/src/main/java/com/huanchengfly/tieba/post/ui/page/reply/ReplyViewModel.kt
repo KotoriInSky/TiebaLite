@@ -19,16 +19,18 @@ import com.huanchengfly.tieba.post.arch.UiIntent
 import com.huanchengfly.tieba.post.arch.UiState
 import com.huanchengfly.tieba.post.components.ImageUploader
 import com.huanchengfly.tieba.post.repository.AddPostRepository
-import com.huanchengfly.tieba.post.utils.FileUtil
+import com.huanchengfly.tieba.post.utils.PostImageFile
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.flatMapConcat
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
@@ -83,9 +85,12 @@ class ReplyViewModel @Inject constructor() :
         @OptIn(ExperimentalCoroutinesApi::class)
         override fun toPartialChangeFlow(intentFlow: Flow<ReplyUiIntent>): Flow<ReplyPartialChange> =
             merge(
+                // Without a buffer, a running request would hold back every other intent
                 intentFlow.filterIsInstance<ReplyUiIntent.UploadImages>()
+                    .buffer()
                     .flatMapConcat { it.producePartialChange() },
                 intentFlow.filterIsInstance<ReplyUiIntent.Send>()
+                    .buffer()
                     .flatMapConcat { it.producePartialChange() },
                 intentFlow.filterIsInstance<ReplyUiIntent.SwitchPanel>()
                     .flatMapConcat { it.producePartialChange() },
@@ -125,20 +130,19 @@ class ReplyViewModel @Inject constructor() :
                 }
         }
 
-        private fun ReplyUiIntent.UploadImages.producePartialChange() =
-            ImageUploader(forumName)
-                .uploadImages(
-                    imageUris.map {
-                        FileUtil.getRealPathFromUri(
-                            App.INSTANCE,
-                            Uri.parse(it)
-                        )
-                    },
-                    isOriginImage
-                )
-                .map<List<UploadPictureResultBean>, ReplyPartialChange.UploadImages> {
-                    ReplyPartialChange.UploadImages.Success(it)
+        private fun ReplyUiIntent.UploadImages.producePartialChange(): Flow<ReplyPartialChange.UploadImages> =
+            flow {
+                val results = mutableListOf<UploadPictureResultBean>()
+                uploadPictures(imageUris, uploads) { uploadImage(it) }.collect { step ->
+                    emit(ReplyPartialChange.UploadImages.Progress(step.image, step.upload))
+                    when (step.upload) {
+                        is ImageUpload.Done -> results += step.upload.result
+                        is ImageUpload.Failed -> throw step.upload.error
+                        ImageUpload.Uploading -> {}
+                    }
                 }
+                emit(ReplyPartialChange.UploadImages.Success(results))
+            }
                 .onStart { emit(ReplyPartialChange.UploadImages.Start) }
                 .catch {
                     it.printStackTrace()
@@ -149,6 +153,16 @@ class ReplyViewModel @Inject constructor() :
                         )
                     )
                 }
+
+        private suspend fun ReplyUiIntent.UploadImages.uploadImage(uri: String): UploadPictureResultBean {
+            val image = PostImageFile.create(App.INSTANCE, Uri.parse(uri), isOriginImage)
+            return try {
+                ImageUploader(forumName)
+                    .uploadSinglePicture(image.file.path, image.uploadAsOrigin)
+            } finally {
+                image.file.delete()
+            }
+        }
 
         private fun ReplyUiIntent.SwitchPanel.producePartialChange() =
             flowOf(ReplyPartialChange.SwitchPanel(panelType))
@@ -168,7 +182,9 @@ sealed interface ReplyUiIntent : UiIntent {
     data class UploadImages(
         val forumName: String,
         val imageUris: List<String>,
-        val isOriginImage: Boolean
+        val isOriginImage: Boolean,
+        /** The results of an earlier attempt. */
+        val uploads: ImageUploads = noImageUploads(),
     ) : ReplyUiIntent
 
     data class Send(
@@ -195,6 +211,7 @@ sealed interface ReplyPartialChange : PartialChange<ReplyUiState> {
     sealed class UploadImages : ReplyPartialChange {
         override fun reduce(oldState: ReplyUiState): ReplyUiState = when (this) {
             is Start -> oldState.copy(isUploading = true)
+            is Progress -> oldState.copy(uploads = oldState.uploads.put(image, upload))
             is Success -> oldState.copy(
                 isUploading = false,
                 uploadImageResultList = resultList.toImmutableList()
@@ -204,6 +221,8 @@ sealed interface ReplyPartialChange : PartialChange<ReplyUiState> {
         }
 
         object Start : UploadImages()
+
+        data class Progress(val image: String, val upload: ImageUpload) : UploadImages()
 
         data class Success(val resultList: List<UploadPictureResultBean>) : UploadImages()
 
@@ -243,17 +262,27 @@ sealed interface ReplyPartialChange : PartialChange<ReplyUiState> {
 
     data class AddImage(val imageUris: List<String>) : ReplyPartialChange {
         override fun reduce(oldState: ReplyUiState): ReplyUiState =
-            oldState.copy(selectedImageList = (oldState.selectedImageList + imageUris).toImmutableList())
+            oldState.copy(
+                selectedImageList = (oldState.selectedImageList + imageUris)
+                    .distinct()
+                    .take(ReplyUiState.MAX_IMAGES)
+                    .toImmutableList()
+            )
     }
 
     data class RemoveImage(val imageIndex: Int) : ReplyPartialChange {
         override fun reduce(oldState: ReplyUiState): ReplyUiState =
-            oldState.copy(selectedImageList = (oldState.selectedImageList - oldState.selectedImageList[imageIndex]).toImmutableList())
+            oldState.selectedImageList.getOrNull(imageIndex)?.let { image ->
+                oldState.copy(
+                    selectedImageList = (oldState.selectedImageList - image).toImmutableList(),
+                    uploads = oldState.uploads.remove(image)
+                )
+            } ?: oldState
     }
 
     data class ToggleIsOriginImage(val isOriginImage: Boolean) : ReplyPartialChange {
         override fun reduce(oldState: ReplyUiState): ReplyUiState =
-            oldState.copy(isOriginImage = isOriginImage)
+            oldState.copy(isOriginImage = isOriginImage, uploads = noImageUploads())
     }
 }
 
@@ -265,8 +294,13 @@ data class ReplyUiState(
     val isUploading: Boolean = false,
     val isOriginImage: Boolean = false,
     val selectedImageList: ImmutableList<String> = persistentListOf(),
+    val uploads: ImageUploads = noImageUploads(),
     val uploadImageResultList: ImmutableList<UploadPictureResultBean> = persistentListOf(),
-) : UiState
+) : UiState {
+    companion object {
+        const val MAX_IMAGES = 9
+    }
+}
 
 sealed interface ReplyUiEvent : UiEvent {
     data class UploadSuccess(val resultList: List<UploadPictureResultBean>) : ReplyUiEvent

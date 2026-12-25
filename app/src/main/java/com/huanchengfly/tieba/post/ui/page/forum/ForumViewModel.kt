@@ -15,8 +15,11 @@ import com.huanchengfly.tieba.post.arch.UiEvent
 import com.huanchengfly.tieba.post.arch.UiIntent
 import com.huanchengfly.tieba.post.arch.UiState
 import com.huanchengfly.tieba.post.arch.wrapImmutable
+import com.huanchengfly.tieba.post.repository.ForumSection
 import com.huanchengfly.tieba.post.repository.FrsPageRepository
+import com.huanchengfly.tieba.post.repository.toForumSections
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -87,7 +90,8 @@ class ForumViewModel @Inject constructor() :
                 .map {
                     if (it.data_?.forum != null) ForumPartialChange.Load.Success(
                         it.data_.forum,
-                        it.data_.anti?.tbs
+                        it.data_.anti?.tbs,
+                        it.data_.toForumSections()
                     )
                     else ForumPartialChange.Load.Failure(NullPointerException("未知错误"))
                 }
@@ -175,7 +179,8 @@ sealed interface ForumPartialChange : PartialChange<ForumUiState> {
                 isLoading = true,
                 isError = false,
                 forum = forum.wrapImmutable(),
-                tbs = tbs
+                tbs = tbs,
+                sections = sections
             )
 
             is Failure -> oldState.copy(isLoading = false, isError = true)
@@ -185,7 +190,8 @@ sealed interface ForumPartialChange : PartialChange<ForumUiState> {
 
         data class Success(
             val forum: ForumInfo,
-            val tbs: String?
+            val tbs: String?,
+            val sections: ImmutableList<ForumSection>
         ) : Load()
 
         data class Failure(
@@ -276,6 +282,8 @@ data class ForumUiState(
     val isError: Boolean = false,
     val forum: ImmutableHolder<ForumInfo>? = null,
     val tbs: String? = null,
+    /** Null until the forum has loaded. */
+    val sections: ImmutableList<ForumSection>? = null,
     val showForumHeader: Boolean = true
 ) : UiState
 

@@ -1,0 +1,65 @@
+syntax = "proto3";
+
+package tieba.channel;
+
+option java_package = "com.huanchengfly.tieba.post.api.models.protos.channel";
+
+// Describes one packet. The payload follows it.
+message RpcMeta {
+  RpcRequestMeta request = 1;
+  RpcResponseMeta response = 2;
+  // 1: gzip
+  int32 compressType = 3;
+  int64 correlationId = 4;
+  RpcNotifyMeta notify = 8;
+  int32 acceptCompressType = 9;
+}
+
+message RpcRequestMeta {
+  int64 serviceId = 1;
+  int64 methodId = 2;
+  int64 logId = 3;
+  int32 needCommon = 4;
+}
+
+message RpcResponseMeta {
+  int64 serviceId = 1;
+  int64 methodId = 2;
+  int64 logId = 3;
+  int32 errorCode = 4;
+  string errorText = 5;
+}
+
+message RpcNotifyMeta {
+  int64 serviceId = 1;
+  int64 methodId = 2;
+  int64 logId = 3;
+}
+
+// The payload of service 1, which looks after the connection itself.
+message RpcData {
+  LcmRequest lcmRequest = 1;
+  LcmResponse lcmResponse = 2;
+}
+
+message LcmRequest {
+  int64 logId = 1;
+  string token = 2;
+  LcmCommon common = 3;
+  int64 timestamp = 4;
+}
+
+message LcmCommon {
+  string cuid = 1;
+  string deviceType = 2;
+  string appId = 6;
+  string appVersion = 7;
+  string sdkVersion = 8;
+}
+
+message LcmResponse {
+  int64 logId = 1;
+  int32 errorCode = 2;
+  string errorMsg = 3;
+  int64 nextIntervalMs = 4;
+}

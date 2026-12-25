@@ -13,6 +13,7 @@ import "HotTWThreadInfo.proto";
 import "Media.proto";
 import "OriginThreadInfo.proto";
 import "PbContent.proto";
+import "PollInfo.proto";
 import "SimpleForum.proto";
 import "TiebaPlusAd.proto";
 import "User.proto";
@@ -37,6 +38,7 @@ message ThreadInfo {
   int32 commentNum = 20;
   repeated Abstract _abstract = 21;
   repeated Media media = 22;
+  int32 threadType = 26;
   int64 forumId = 27;
   string forumName = 28;
   int32 isNoTitle = 38;
@@ -49,6 +51,7 @@ message ThreadInfo {
   int64 authorId = 56;
   string pids = 61;
   ZhiBoInfoTW twzhibo_info = 72;
+  PollInfo poll_info = 74;
   optional VideoInfo videoInfo = 79;
   repeated PbContent richTitle = 111;
   repeated PbContent richAbstract = 112;

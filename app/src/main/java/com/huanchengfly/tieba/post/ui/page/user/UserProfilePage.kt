@@ -37,6 +37,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.MailOutline
 import androidx.compose.material.icons.rounded.NoAccounts
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.runtime.Composable
@@ -107,6 +108,9 @@ import com.huanchengfly.tieba.post.utils.BlockManager
 import com.huanchengfly.tieba.post.utils.StringUtil
 import com.huanchengfly.tieba.post.utils.StringUtil.getShortNumString
 import com.huanchengfly.tieba.post.utils.TiebaUtil
+import com.huanchengfly.tieba.post.ui.page.LocalNavigator
+import com.huanchengfly.tieba.post.ui.page.destinations.ChatPageDestination
+import com.huanchengfly.tieba.post.ui.widgets.compose.ActionItem
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 import kotlinx.collections.immutable.ImmutableList
@@ -242,6 +246,7 @@ private fun UserProfileToolbar(
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
+    val navigator = LocalNavigator.current
 
     Toolbar(
         title = {
@@ -258,6 +263,20 @@ private fun UserProfileToolbar(
         },
         actions = {
             user.takeUnless { isSelf }?.let {
+                if (LocalAccount.current != null) {
+                    ActionItem(
+                        icon = Icons.Rounded.MailOutline,
+                        contentDescription = stringResource(id = R.string.title_send_private_message)
+                    ) {
+                        navigator.navigate(
+                            ChatPageDestination(
+                                peerId = it.get { id },
+                                name = it.get { nameShow.ifEmpty { name } },
+                                portrait = it.get { portrait }
+                            )
+                        )
+                    }
+                }
                 ClickMenu(
                     menuContent = {
                         DropdownMenuItem(

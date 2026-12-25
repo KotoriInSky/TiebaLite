@@ -1,6 +1,11 @@
 package com.huanchengfly.tieba.post.ui.page.forum.threadlist
 
 import android.content.Context
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,9 +32,12 @@ import androidx.compose.material.Text
 import androidx.compose.material.pullrefresh.PullRefreshIndicator
 import androidx.compose.material.pullrefresh.rememberPullRefreshState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,6 +55,9 @@ import com.huanchengfly.tieba.post.arch.collectPartialAsState
 import com.huanchengfly.tieba.post.arch.onEvent
 import com.huanchengfly.tieba.post.arch.onGlobalEvent
 import com.huanchengfly.tieba.post.arch.pageViewModel
+import com.huanchengfly.tieba.post.repository.DeletionRepository
+import com.huanchengfly.tieba.post.repository.ForumSection
+import com.huanchengfly.tieba.post.repository.without
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
 import com.huanchengfly.tieba.post.ui.common.theme.compose.pullRefreshIndicator
 import com.huanchengfly.tieba.post.ui.common.windowsizeclass.WindowWidthSizeClass
@@ -55,6 +66,7 @@ import com.huanchengfly.tieba.post.ui.page.LocalNavigator
 import com.huanchengfly.tieba.post.ui.page.destinations.ForumRuleDetailPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.ThreadPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.UserProfilePageDestination
+import com.huanchengfly.tieba.post.ui.page.forum.getSectionSortType
 import com.huanchengfly.tieba.post.ui.page.forum.getSortType
 import com.huanchengfly.tieba.post.ui.widgets.compose.BlockTip
 import com.huanchengfly.tieba.post.ui.widgets.compose.BlockableContent
@@ -64,6 +76,7 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.LazyLoad
 import com.huanchengfly.tieba.post.ui.widgets.compose.LoadMoreLayout
 import com.huanchengfly.tieba.post.ui.widgets.compose.LocalSnackbarHostState
 import com.huanchengfly.tieba.post.ui.widgets.compose.MyLazyColumn
+import com.huanchengfly.tieba.post.ui.widgets.compose.TipScreen
 import com.huanchengfly.tieba.post.ui.widgets.compose.VerticalDivider
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
@@ -72,10 +85,22 @@ private fun getFirstLoadIntent(
     context: Context,
     forumName: String,
     isGood: Boolean = false,
+    section: ForumSection? = null,
 ): ForumThreadListUiIntent {
-    return if (isGood) ForumThreadListUiIntent.Refresh(forumName, -1, 0)
+    return if (section != null) getSectionRefreshIntent(context, forumName, section)
+    else if (isGood) ForumThreadListUiIntent.Refresh(forumName, -1, 0)
     else ForumThreadListUiIntent.FirstLoad(forumName, getSortType(context, forumName), null)
 }
+
+private fun getSectionRefreshIntent(
+    context: Context,
+    forumName: String,
+    section: ForumSection,
+) = ForumThreadListUiIntent.Refresh(
+    forumName,
+    getSectionSortType(context, forumName, section),
+    section = section
+)
 
 private fun getRefreshIntent(
     context: Context,
@@ -83,8 +108,10 @@ private fun getRefreshIntent(
     isGood: Boolean = false,
     sortType: Int = getSortType(context, forumName),
     goodClassifyId: Int? = if (isGood) 0 else null,
+    section: ForumSection? = null,
 ): ForumThreadListUiIntent {
-    return if (isGood) ForumThreadListUiIntent.Refresh(forumName, -1, goodClassifyId)
+    return if (section != null) getSectionRefreshIntent(context, forumName, section)
+    else if (isGood) ForumThreadListUiIntent.Refresh(forumName, -1, goodClassifyId)
     else ForumThreadListUiIntent.Refresh(forumName, sortType, null)
 }
 
@@ -95,8 +122,17 @@ private fun getLoadMoreIntent(
     page: Int,
     threadListIds: List<Long>,
     isGood: Boolean = false,
+    section: ForumSection? = null,
 ): ForumThreadListUiIntent {
-    return if (isGood) ForumThreadListUiIntent.LoadMore(forumId, forumName, page, threadListIds, 0)
+    return if (section != null) ForumThreadListUiIntent.LoadMore(
+        forumId,
+        forumName,
+        page,
+        threadListIds,
+        getSectionSortType(context, forumName, section),
+        section = section
+    )
+    else if (isGood) ForumThreadListUiIntent.LoadMore(forumId, forumName, page, threadListIds, 0)
     else ForumThreadListUiIntent.LoadMore(
         forumId,
         forumName,
@@ -261,7 +297,13 @@ fun ForumThreadListPage(
     forumId: Long,
     forumName: String,
     isGood: Boolean = false,
-    viewModel: ForumThreadListViewModel = if (isGood) pageViewModel<GoodThreadListViewModel>() else pageViewModel<LatestThreadListViewModel>()
+    section: ForumSection? = null,
+    isCurrentPage: () -> Boolean = { true },
+    viewModel: ForumThreadListViewModel = when {
+        section != null -> pageViewModel<SectionThreadListViewModel>(key = "section_${section.id}")
+        isGood -> pageViewModel<GoodThreadListViewModel>()
+        else -> pageViewModel<LatestThreadListViewModel>()
+    }
 ) {
     val context = LocalContext.current
     val navigator = LocalNavigator.current
@@ -270,16 +312,19 @@ fun ForumThreadListPage(
     val lazyListState = rememberLazyListState()
 
     LazyLoad(loaded = viewModel.initialized) {
-        viewModel.send(getFirstLoadIntent(context, forumName, isGood))
+        viewModel.send(getFirstLoadIntent(context, forumName, isGood, section))
         viewModel.initialized = true
     }
+    // The events only tell the good threads from the others, which include the sections
     onGlobalEvent<ForumThreadListUiEvent.Refresh>(
-        filter = { it.isGood == isGood },
+        filter = { it.isGood == isGood && isCurrentPage() },
     ) {
-        viewModel.send(getRefreshIntent(context, forumName, isGood, it.sortType))
+        viewModel.send(
+            getRefreshIntent(context, forumName, isGood, it.sortType, section = section)
+        )
     }
     onGlobalEvent<ForumThreadListUiEvent.BackToTop>(
-        filter = { it.isGood == isGood },
+        filter = { it.isGood == isGood && isCurrentPage() },
     ) {
         lazyListState.animateScrollToItem(0)
     }
@@ -327,6 +372,7 @@ fun ForumThreadListPage(
         prop1 = ForumThreadListUiState::threadList,
         initial = persistentListOf()
     )
+    val deletedThreadIds by DeletionRepository.threads.hiddenIds.collectAsState()
     val threadListIds by viewModel.uiState.collectPartialAsState(
         prop1 = ForumThreadListUiState::threadListIds,
         initial = persistentListOf()
@@ -339,9 +385,25 @@ fun ForumThreadListPage(
         prop1 = ForumThreadListUiState::goodClassifies,
         initial = persistentListOf()
     )
+    val isEmpty by viewModel.uiState.collectPartialAsState(
+        prop1 = ForumThreadListUiState::isEmpty,
+        initial = false
+    )
+    val hasThreads by viewModel.uiState.collectPartialAsState(
+        prop1 = ForumThreadListUiState::hasThreads,
+        initial = remember(viewModel) { viewModel.uiState.value.hasThreads }
+    )
+    // The threads of a section arrive while its page is already visible
+    val listAlpha by animateFloatAsState(
+        targetValue = if (section == null || hasThreads) 1f else 0f,
+        animationSpec = tween(durationMillis = 200),
+        label = "SectionListAlpha"
+    )
     val pullRefreshState = rememberPullRefreshState(
         refreshing = isRefreshing,
-        onRefresh = { viewModel.send(getRefreshIntent(context, forumName, isGood)) }
+        onRefresh = {
+            viewModel.send(getRefreshIntent(context, forumName, isGood, section = section))
+        }
     )
     Box(
         modifier = Modifier.fillMaxSize()
@@ -376,18 +438,23 @@ fun ForumThreadListPage(
                             forumName,
                             currentPage,
                             threadListIds,
-                            isGood
+                            isGood,
+                            section
                         )
                     )
                 },
                 loadEnd = !hasMore,
                 lazyListState = lazyListState,
                 isEmpty = threadList.isEmpty(),
-                modifier = Modifier.weight(1f)
+                modifier = Modifier
+                    .weight(1f)
+                    .graphicsLayer { alpha = listAlpha }
             ) {
                 ThreadList(
                     state = lazyListState,
-                    items = threadList,
+                    items = remember(threadList, deletedThreadIds) {
+                        threadList.without(deletedThreadIds) { it.thread.get { threadId } }
+                    },
                     onItemClicked = {
                         navigator.navigate(
                             ThreadPageDestination(
@@ -429,6 +496,15 @@ fun ForumThreadListPage(
                     }
                 ) { navigator.navigate(UserProfilePageDestination(it.id)) }
             }
+        }
+
+        AnimatedVisibility(
+            visible = section != null && isEmpty && !isRefreshing,
+            modifier = Modifier.align(Alignment.Center),
+            enter = fadeIn(animationSpec = tween(durationMillis = 200)),
+            exit = fadeOut(animationSpec = tween(durationMillis = 200))
+        ) {
+            TipScreen(title = { Text(text = stringResource(id = R.string.title_empty)) })
         }
 
         PullRefreshIndicator(

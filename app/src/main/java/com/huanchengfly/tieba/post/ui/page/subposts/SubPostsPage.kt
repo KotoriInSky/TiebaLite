@@ -28,6 +28,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,6 +53,7 @@ import com.huanchengfly.tieba.post.arch.collectPartialAsState
 import com.huanchengfly.tieba.post.arch.onEvent
 import com.huanchengfly.tieba.post.arch.pageViewModel
 import com.huanchengfly.tieba.post.arch.wrapImmutable
+import com.huanchengfly.tieba.post.repository.DeletionRepository
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
 import com.huanchengfly.tieba.post.ui.common.theme.compose.threadBottomBar
 import com.huanchengfly.tieba.post.ui.page.LocalNavigator
@@ -68,7 +70,9 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.Avatar
 import com.huanchengfly.tieba.post.ui.widgets.compose.BlockTip
 import com.huanchengfly.tieba.post.ui.widgets.compose.BlockableContent
 import com.huanchengfly.tieba.post.ui.widgets.compose.Card
+import com.huanchengfly.tieba.post.ui.widgets.compose.CollapsibleItem
 import com.huanchengfly.tieba.post.ui.widgets.compose.ConfirmDialog
+import com.huanchengfly.tieba.post.ui.widgets.compose.DeletionOverlay
 import com.huanchengfly.tieba.post.ui.widgets.compose.LazyLoad
 import com.huanchengfly.tieba.post.ui.widgets.compose.LoadMoreLayout
 import com.huanchengfly.tieba.post.ui.widgets.compose.LongClickMenu
@@ -219,6 +223,8 @@ internal fun SubPostsContent(
         initial = true
     )
 
+    val hiddenPostIds by DeletionRepository.posts.hiddenIds.collectAsState()
+
     val lazyListState = rememberLazyListState()
 
     viewModel.onEvent<SubPostsUiEvent.ScrollToSubPosts> {
@@ -233,29 +239,24 @@ internal fun SubPostsContent(
         onConfirm = {
             if (deleteSubPost == null) {
                 val isSelfPost = post?.get { resolvedAuthorId } == account?.uid?.toLongOrNull()
-                viewModel.send(
-                    SubPostsUiIntent.DeletePost(
-                        forumId = resolvedForumId,
-                        forumName = forum?.get { name }.orEmpty(),
-                        threadId = threadId,
-                        postId = resolvedPostId,
-                        deleteMyPost = isSelfPost,
-                        tbs = anti?.get { tbs }?.takeIf { it.isNotEmpty() } ?: account?.tbs,
-                    )
+                DeletionRepository.deletePost(
+                    forumId = resolvedForumId,
+                    forumName = forum?.get { name }.orEmpty(),
+                    threadId = threadId,
+                    postId = resolvedPostId,
+                    isMine = isSelfPost,
+                    tbs = anti?.get { tbs }?.takeIf { it.isNotEmpty() } ?: account?.tbs,
                 )
             } else {
                 val isSelfSubPost =
                     deleteSubPost!!.get { resolvedAuthorId } == account?.uid?.toLongOrNull()
-                viewModel.send(
-                    SubPostsUiIntent.DeletePost(
-                        forumId = resolvedForumId,
-                        forumName = forum?.get { name }.orEmpty(),
-                        threadId = threadId,
-                        postId = resolvedPostId,
-                        subPostId = deleteSubPost!!.get { id },
-                        deleteMyPost = isSelfSubPost,
-                        tbs = anti?.get { tbs }?.takeIf { it.isNotEmpty() } ?: account?.tbs,
-                    )
+                DeletionRepository.deletePost(
+                    forumId = resolvedForumId,
+                    forumName = forum?.get { name }.orEmpty(),
+                    threadId = threadId,
+                    postId = deleteSubPost!!.get { id },
+                    isMine = isSelfSubPost,
+                    tbs = anti?.get { tbs }?.takeIf { it.isNotEmpty() } ?: account?.tbs,
                 )
             }
         }
@@ -297,7 +298,7 @@ internal fun SubPostsContent(
 
     StateScreen(
         modifier = Modifier.fillMaxSize(),
-        isEmpty = subPosts.isEmpty(),
+        isEmpty = post == null && subPosts.isEmpty(),
         isError = false,
         isLoading = isRefreshing
     ) {
@@ -479,7 +480,7 @@ internal fun SubPostsContent(
                             Text(
                                 text = stringResource(
                                     id = R.string.title_sub_posts_header,
-                                    totalCount
+                                    totalCount - subPosts.count { it.id in hiddenPostIds }
                                 ),
                                 style = MaterialTheme.typography.subtitle1
                             )
@@ -489,53 +490,60 @@ internal fun SubPostsContent(
                         items = subPosts,
                         key = { _, subPost -> subPost.id }
                     ) { index, item ->
-                        SubPostItem(
-                            item = item,
-                            canDelete = { it.resolvedAuthorId == account?.uid?.toLongOrNull() },
-                            threadAuthorId = thread?.get { author?.id },
-                            onUserClick = {
-                                navigator.navigate(UserProfilePageDestination(it.id))
-                            },
-                            onAgree = {
-                                val hasAgreed = it.agree?.hasAgree != 0
-                                viewModel.send(
-                                    SubPostsUiIntent.Agree(
-                                        resolvedForumId,
-                                        threadId,
-                                        resolvedPostId,
-                                        subPostId = it.id,
-                                        agree = !hasAgreed
+                        CollapsibleItem(visible = item.id !in hiddenPostIds) {
+                            SubPostItem(
+                                item = item,
+                                canDelete = { it.resolvedAuthorId == account?.uid?.toLongOrNull() },
+                                threadAuthorId = thread?.get { author?.id },
+                                onUserClick = {
+                                    navigator.navigate(UserProfilePageDestination(it.id))
+                                },
+                                onAgree = {
+                                    val hasAgreed = it.agree?.hasAgree != 0
+                                    viewModel.send(
+                                        SubPostsUiIntent.Agree(
+                                            resolvedForumId,
+                                            threadId,
+                                            resolvedPostId,
+                                            subPostId = it.id,
+                                            agree = !hasAgreed
+                                        )
                                     )
-                                )
-                            },
-                            onReplyClick = {
-                                showReplyDialog(
-                                    ReplyArgs(
-                                        forumId = resolvedForumId,
-                                        forumName = forum?.get { name } ?: "",
-                                        threadId = threadId,
-                                        postId = resolvedPostId,
-                                        subPostId = it.id,
-                                        replyUserId = it.resolvedAuthorId,
-                                        replyUserName = it.author?.nameShow.takeIf { name -> !name.isNullOrEmpty() }
-                                            ?: it.author?.name,
-                                        replyUserPortrait = it.author?.portrait,
+                                },
+                                onReplyClick = {
+                                    showReplyDialog(
+                                        ReplyArgs(
+                                            forumId = resolvedForumId,
+                                            forumName = forum?.get { name } ?: "",
+                                            threadId = threadId,
+                                            postId = resolvedPostId,
+                                            subPostId = it.id,
+                                            replyUserId = it.resolvedAuthorId,
+                                            replyUserName = it.author?.nameShow.takeIf { name -> !name.isNullOrEmpty() }
+                                                ?: it.author?.name,
+                                            replyUserPortrait = it.author?.portrait,
+                                        )
                                     )
-                                )
-                            },
-                            onMenuCopyClick = {
-                                navigator.navigate(
-                                    CopyTextDialogPageDestination(it)
-                                )
+                                },
+                                onMenuCopyClick = {
+                                    navigator.navigate(
+                                        CopyTextDialogPageDestination(it)
+                                    )
 //                                TiebaUtil.copyText(context, it)
-                            },
-                            onMenuDeleteClick = {
-                                deleteSubPost = it.wrapImmutable()
-                                confirmDeleteDialogState.show()
-                            },
-                        )
+                                },
+                                onMenuDeleteClick = {
+                                    deleteSubPost = it.wrapImmutable()
+                                    confirmDeleteDialogState.show()
+                                },
+                            )
+                        }
                     }
                 }
+                DeletionOverlay(
+                    deletion = DeletionRepository.posts,
+                    id = resolvedPostId,
+                    onDeleted = onNavigateUp
+                )
             }
         }
     }

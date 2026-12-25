@@ -71,6 +71,7 @@ import com.huanchengfly.tieba.post.api.models.protos.ThreadInfo
 import com.huanchengfly.tieba.post.api.models.protos.User
 import com.huanchengfly.tieba.post.api.models.protos.VideoInfo
 import com.huanchengfly.tieba.post.api.models.protos.abstractText
+import com.huanchengfly.tieba.post.api.models.protos.poll
 import com.huanchengfly.tieba.post.api.models.protos.renders
 import com.huanchengfly.tieba.post.arch.BaseComposeActivity.Companion.LocalWindowSizeClass
 import com.huanchengfly.tieba.post.arch.ImmutableHolder
@@ -627,6 +628,8 @@ fun OriginThreadCard(
             medias = originThreadInfo.getImmutableList { media },
             videoInfo = originThreadInfo.get { video_info }?.wrapImmutable()
         )
+        remember(originThreadInfo) { originThreadInfo.getNullableImmutable { poll } }
+            ?.let { PollCard(poll = it) }
     }
 }
 
@@ -784,6 +787,8 @@ fun FeedCard(
                 item = item,
             )
 
+            remember(item) { item.getNullableImmutable { poll } }?.let { PollCard(poll = it) }
+
             item.getNullableImmutable { origin_thread_info }
                 .takeIf { item.get { is_share_thread } == 1 }?.let {
                     OriginThreadCard(
@@ -865,6 +870,8 @@ fun FeedCard(
                 medias = item.getImmutableList { media },
                 videoInfo = item.getNullableImmutable { video_info }
             )
+
+            remember(item) { item.getNullableImmutable { poll } }?.let { PollCard(poll = it) }
 
             item.getNullableImmutable { origin_thread_info }
                 .takeIf { item.get { is_share_thread } == 1 }?.let {

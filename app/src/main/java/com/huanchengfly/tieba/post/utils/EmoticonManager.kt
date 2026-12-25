@@ -58,68 +58,6 @@ data class Emoticon(
 )
 
 object EmoticonManager {
-    private val DEFAULT_EMOTICON_MAPPING: Map<String, String> = mapOf(
-        "呵呵" to "image_emoticon1",
-        "哈哈" to "image_emoticon2",
-        "吐舌" to "image_emoticon3",
-        "啊" to "image_emoticon4",
-        "酷" to "image_emoticon5",
-        "怒" to "image_emoticon6",
-        "开心" to "image_emoticon7",
-        "汗" to "image_emoticon8",
-        "泪" to "image_emoticon9",
-        "黑线" to "image_emoticon10",
-        "鄙视" to "image_emoticon11",
-        "不高兴" to "image_emoticon12",
-        "真棒" to "image_emoticon13",
-        "钱" to "image_emoticon14",
-        "疑问" to "image_emoticon15",
-        "阴险" to "image_emoticon16",
-        "吐" to "image_emoticon17",
-        "咦" to "image_emoticon18",
-        "委屈" to "image_emoticon19",
-        "花心" to "image_emoticon20",
-        "呼~" to "image_emoticon21",
-        "笑眼" to "image_emoticon22",
-        "冷" to "image_emoticon23",
-        "太开心" to "image_emoticon24",
-        "滑稽" to "image_emoticon25",
-        "勉强" to "image_emoticon26",
-        "狂汗" to "image_emoticon27",
-        "乖" to "image_emoticon28",
-        "睡觉" to "image_emoticon29",
-        "惊哭" to "image_emoticon30",
-        "生气" to "image_emoticon31",
-        "惊讶" to "image_emoticon32",
-        "喷" to "image_emoticon33",
-        "爱心" to "image_emoticon34",
-        "心碎" to "image_emoticon35",
-        "玫瑰" to "image_emoticon36",
-        "礼物" to "image_emoticon37",
-        "彩虹" to "image_emoticon38",
-        "星星月亮" to "image_emoticon39",
-        "太阳" to "image_emoticon40",
-        "钱币" to "image_emoticon41",
-        "灯泡" to "image_emoticon42",
-        "茶杯" to "image_emoticon43",
-        "蛋糕" to "image_emoticon44",
-        "音乐" to "image_emoticon45",
-        "haha" to "image_emoticon46",
-        "胜利" to "image_emoticon47",
-        "大拇指" to "image_emoticon48",
-        "弱" to "image_emoticon49",
-        "OK" to "image_emoticon50",
-        "生气" to "image_emoticon61",
-        "沙发" to "image_emoticon77",
-        "手纸" to "image_emoticon78",
-        "香蕉" to "image_emoticon79",
-        "便便" to "image_emoticon80",
-        "药丸" to "image_emoticon81",
-        "红领巾" to "image_emoticon82",
-        "蜡烛" to "image_emoticon83",
-        "三道杠" to "image_emoticon84",
-    )
-
     private lateinit var contextRef: WeakReference<Context>
     private val emoticonIds: MutableList<String> = mutableListOf()
     private val emoticonMapping: MutableMap<String, String> = mutableMapOf()
@@ -153,24 +91,9 @@ object EmoticonManager {
     fun init(context: Context) {
         contextRef = WeakReference(context)
         val emoticonCache = getEmoticonDataCache()
-        if (emoticonCache.ids.isEmpty()) {
-            for (i in 1..50) {
-                emoticonIds.add("image_emoticon$i")
-            }
-            for (i in 61..101) {
-                emoticonIds.add("image_emoticon$i")
-            }
-            for (i in 125..137) {
-                emoticonIds.add("image_emoticon$i")
-            }
-        } else {
-            emoticonIds.addAll(emoticonCache.ids)
-        }
-        if (emoticonCache.mapping.isEmpty()) {
-            emoticonMapping.putAll(DEFAULT_EMOTICON_MAPPING)
-        } else {
-            emoticonMapping.putAll(emoticonCache.mapping)
-        }
+        // The cache only adds what was seen in threads: it may come from an older version
+        emoticonIds.addAll((TiebaEmoticons.ids + emoticonCache.ids).distinct())
+        emoticonMapping.putAll(emoticonCache.mapping + TiebaEmoticons.idsByName)
         updateCache()
         coroutineScope.launch {
             withContext(Dispatchers.IO) {
@@ -216,15 +139,6 @@ object EmoticonManager {
 
     private fun getEmoticonFile(id: String): File {
         return File(getEmoticonCacheDir(), "$id.png")
-    }
-
-    fun getAllEmoticon(): List<Emoticon> {
-        return emoticonIds.map { id ->
-            Emoticon(
-                id = id,
-                name = getEmoticonNameById(id) ?: ""
-            )
-        }
     }
 
     fun getEmoticonIdByName(name: String): String? {
@@ -275,7 +189,7 @@ object EmoticonManager {
         }
         val emoticonFile = getEmoticonFile(id)
         if (!emoticonFile.exists()) {
-            return ""
+            return TiebaEmoticons.pictureUrl(id)
         }
         return newFileUri(emoticonFile)
     }
@@ -294,13 +208,13 @@ object EmoticonManager {
     }
 
     private suspend fun fetchEmoticons(context: Context) {
-        emoticonIds.forEach {
+        emoticonIds.toList().forEach {
             val resId = getEmoticonResId(context, it)
             val emoticonFile = getEmoticonFile(it)
             if (resId == 0 && !emoticonFile.exists()) {
                 val loadEmoticonResult = LoadRequest(
                     context,
-                    "http://static.tieba.baidu.com/tb/editor/images/client/$it.png"
+                    TiebaEmoticons.pictureUrl(it)
                 ).execute()
                 if (loadEmoticonResult is LoadResult.Success) {
                     ImageUtil.bitmapToFile(
