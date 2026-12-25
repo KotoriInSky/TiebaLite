@@ -253,4 +253,5 @@ dependencies {
     implementation(libs.xxpermissions)
 
     implementation(libs.ucrop)
+    implementation(libs.zxing.core)
 }

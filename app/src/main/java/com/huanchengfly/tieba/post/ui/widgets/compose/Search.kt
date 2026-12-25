@@ -58,14 +58,16 @@ import com.huanchengfly.tieba.post.arch.BaseComposeActivity
 import com.huanchengfly.tieba.post.ui.common.PbContentText
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
 import com.huanchengfly.tieba.post.ui.common.windowsizeclass.WindowWidthSizeClass
+import com.huanchengfly.tieba.post.ui.widgets.compose.share.ShareSheet
+import com.huanchengfly.tieba.post.ui.widgets.compose.share.toShareCard
 import com.huanchengfly.tieba.post.utils.DateTimeUtils
 import com.huanchengfly.tieba.post.utils.StringUtil
 import com.huanchengfly.tieba.post.utils.StringUtil.buildAnnotatedStringWithUser
 import com.huanchengfly.tieba.post.utils.appPreferences
+import kotlin.math.min
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
-import kotlin.math.min
 
 @Composable
 fun QuotePostCard(
@@ -233,6 +235,9 @@ fun SearchThreadItem(
     hideForum: Boolean = false,
     searchKeyword: String? = null,
 ) {
+    val shareState = rememberDialogState()
+    ShareSheet(shareState) { item.toShareCard() }
+
     Card(
         modifier = modifier,
         header = {
@@ -310,7 +315,7 @@ fun SearchThreadItem(
 
                 ThreadShareBtn(
                     shareNum = item.shareNum.parseCount(),
-                    onClick = {},
+                    onClick = { shareState.show() },
                     modifier = Modifier.weight(1f)
                 )
             }

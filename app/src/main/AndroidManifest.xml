@@ -43,6 +43,10 @@
                 android:host="unidispatch"
                 android:scheme="com.baidu.tieba" />
         </intent>
+        <intent>
+            <action android:name="android.intent.action.SEND" />
+            <data android:mimeType="image/jpeg" />
+        </intent>
     </queries>
 
     <application

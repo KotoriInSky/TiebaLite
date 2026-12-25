@@ -95,8 +95,7 @@ fun ForumFabs(
             visible = ForumFabFunctions.BACK_TO_TOP in functions,
             icon = Icons.Rounded.VerticalAlignTop,
             contentDescription = stringResource(id = R.string.btn_back_to_top),
-            onClick = onBackToTop,
-            appearDelay = 120
+            onClick = onBackToTop
         )
         FabItem(
             visible = ForumFabFunctions.REFRESH in functions,
@@ -109,7 +108,6 @@ fun ForumFabs(
                     rotation.animateTo(360f, tween(600, easing = FastOutSlowInEasing))
                 }
             },
-            appearDelay = 60,
             iconModifier = Modifier.graphicsLayer { rotationZ = rotation.value }
         )
         FabItem(
@@ -117,7 +115,6 @@ fun ForumFabs(
             icon = Icons.Rounded.Add,
             contentDescription = stringResource(id = R.string.btn_post),
             onClick = onPost,
-            appearDelay = 0,
             large = true
         )
     }
@@ -129,7 +126,6 @@ private fun FabItem(
     icon: ImageVector,
     contentDescription: String,
     onClick: () -> Unit,
-    appearDelay: Int,
     iconModifier: Modifier = Modifier,
     large: Boolean = false,
 ) {
@@ -139,9 +135,9 @@ private fun FabItem(
 
     AnimatedVisibility(
         visible = shown,
-        enter = expandVertically(tween(200, appearDelay), clip = false) +
-                fadeIn(tween(200, appearDelay)) +
-                scaleIn(tween(200, appearDelay), initialScale = 0.6f),
+        enter = expandVertically(tween(200), clip = false) +
+                fadeIn(tween(200)) +
+                scaleIn(tween(200), initialScale = 0.6f),
         exit = shrinkVertically(tween(150), clip = false) +
                 fadeOut(tween(150)) +
                 scaleOut(tween(150), targetScale = 0.6f)

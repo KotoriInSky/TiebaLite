@@ -662,4 +662,19 @@
     <string name="release_to_load_latest_posts">松开加载最新回复</string>
     <string name="pull_to_load_latest_posts">继续上拉加载最新回复</string>
     <string name="settings_home_page_show_history_forum">首页显示最近逛的吧</string>
+    <string name="share_to_wechat">微信</string>
+    <string name="share_to_moments">朋友圈</string>
+    <string name="share_to_qq">QQ</string>
+    <string name="share_to_weibo">微博</string>
+    <string name="share_more">更多</string>
+    <string name="share_save_picture">保存图片</string>
+    <string name="share_link">分享链接</string>
+    <string name="share_card_replies">%1$s 回复</string>
+    <string name="share_card_likes">%1$s 赞</string>
+    <string name="share_card_pictures">共 %1$d 张</string>
+    <string name="share_card_forum_numbers">关注 %1$s · 贴子 %2$s</string>
+    <string name="share_card_scan_thread">扫码查看原贴</string>
+    <string name="share_card_scan_forum">扫码进吧</string>
+    <string name="share_card_source">分享自贴吧 Lite</string>
+    <string name="toast_share_failed">分享失败，请重试</string>
 </resources>

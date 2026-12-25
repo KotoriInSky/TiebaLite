@@ -458,8 +458,11 @@ private fun GroupTitle(
 
 /** Whether the forum has channels. False until that is known. */
 @Composable
-fun rememberHasChannels(forumId: Long?, forumName: String): Boolean {
-    val hasChannels by produceState(initialValue = false, forumId) {
+fun rememberHasChannels(forumId: Long?, forumName: String): Boolean? {
+    val known = remember(forumId) {
+        forumId?.let { ChannelRepository.cachedForumChannels(it) }?.channels?.isNotEmpty()
+    }
+    val hasChannels by produceState(initialValue = known, forumId) {
         if (forumId != null) value = ChannelRepository.hasChannels(forumId, forumName)
     }
     return hasChannels

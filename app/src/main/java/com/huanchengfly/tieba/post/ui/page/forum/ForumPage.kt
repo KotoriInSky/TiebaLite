@@ -7,6 +7,10 @@ import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -40,9 +44,11 @@ import androidx.compose.material.Tab
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.rememberScaffoldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -125,24 +131,26 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.placeholder.fade
 import com.huanchengfly.tieba.post.ui.widgets.compose.placeholder.placeholder
 import com.huanchengfly.tieba.post.ui.widgets.compose.rememberDialogState
 import com.huanchengfly.tieba.post.ui.widgets.compose.rememberMenuState
+import com.huanchengfly.tieba.post.ui.widgets.compose.share.ForumShareCard
+import com.huanchengfly.tieba.post.ui.widgets.compose.share.ShareSheet
+import com.huanchengfly.tieba.post.ui.widgets.compose.share.toShareCard
 import com.huanchengfly.tieba.post.ui.widgets.compose.states.StateScreen
 import com.huanchengfly.tieba.post.utils.AccountUtil.LocalAccount
 import com.huanchengfly.tieba.post.utils.HistoryUtil
 import com.huanchengfly.tieba.post.utils.StringUtil.getShortNumString
-import com.huanchengfly.tieba.post.utils.TiebaUtil
 import com.huanchengfly.tieba.post.utils.appPreferences
 import com.huanchengfly.tieba.post.utils.requestPinShortcut
 import com.ramcosta.composedestinations.annotation.DeepLink
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
+import kotlin.math.absoluteValue
+import kotlin.math.max
+import kotlin.math.min
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import kotlin.math.absoluteValue
-import kotlin.math.max
-import kotlin.math.min
 
 
 private val LoadDistance = 70.dp
@@ -337,14 +345,6 @@ private fun ForumHeader(
     }
 }
 
-private fun shareForum(context: Context, forumName: String) {
-    TiebaUtil.shareText(
-        context,
-        "https://tieba.baidu.com/f?kw=$forumName",
-        context.getString(R.string.title_forum, forumName)
-    )
-}
-
 private suspend fun sendToDesktop(
     context: Context,
     forum: ForumInfo,
@@ -479,7 +479,19 @@ fun ForumPage(
     }
 
     val unlikeDialogState = rememberDialogState()
+    val shareState = rememberDialogState()
+    ShareSheet(shareState) {
+        forumInfo?.get { toShareCard() } ?: ForumShareCard(forumName)
+    }
+
     val hasChannels = rememberHasChannels(forumInfo?.get { id }, forumName)
+    // All of them at once, unless the channels keep everything waiting
+    var showToolbarActions by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(forumInfo != null, hasChannels != null) {
+        if (forumInfo == null) return@LaunchedEffect
+        if (hasChannels == null) delay(300)
+        showToolbarActions = true
+    }
 
     // Saved, so that coming back to the page does not repeat the animation
     var showSectionTabs by rememberSaveable { mutableStateOf(false) }
@@ -564,32 +576,19 @@ fun ForumPage(
                     ForumToolbar(
                         forumName = forumName,
                         showTitle = !isShowTopBarArea,
+                        showActions = showToolbarActions,
+                        onShare = { shareState.show() },
+                        onOpenChannels = forumInfo?.takeIf { hasChannels == true }?.let {
+                            {
+                                navigator.navigate(
+                                    ForumChannelsPageDestination(
+                                        forumId = it.get { id },
+                                        forumName = it.get { name }
+                                    )
+                                )
+                            }
+                        },
                         menuContent = {
-                            if (hasChannels) {
-                                DropdownMenuItem(
-                                    onClick = {
-                                        forumInfo?.let {
-                                            navigator.navigate(
-                                                ForumChannelsPageDestination(
-                                                    forumId = it.get { id },
-                                                    forumName = it.get { name }
-                                                )
-                                            )
-                                        }
-                                        dismiss()
-                                    }
-                                ) {
-                                    Text(text = stringResource(id = R.string.title_forum_chat_channels))
-                                }
-                            }
-                            DropdownMenuItem(
-                                onClick = {
-                                    shareForum(context, forumName)
-                                    dismiss()
-                                }
-                            ) {
-                                Text(text = stringResource(id = R.string.title_share))
-                            }
                             DropdownMenuItem(
                                 onClick = {
                                     if (forumInfo != null) {
@@ -970,8 +969,6 @@ fun ForumPage(
 fun LoadingPlaceholder(
     forumName: String
 ) {
-    val context = LocalContext.current
-
     MyScaffold(
         backgroundColor = Color.Transparent,
         modifier = Modifier
@@ -979,17 +976,7 @@ fun LoadingPlaceholder(
         topBar = {
             ForumToolbar(
                 forumName = forumName,
-                showTitle = false,
-                menuContent = {
-                    DropdownMenuItem(
-                        onClick = {
-                            shareForum(context, forumName)
-                            dismiss()
-                        }
-                    ) {
-                        Text(text = stringResource(id = R.string.title_share))
-                    }
-                }
+                showTitle = false
             )
         }
     ) { contentPadding ->
@@ -1050,6 +1037,9 @@ private fun BackNavigationIconPlaceholder() {
 private fun ForumToolbar(
     forumName: String,
     showTitle: Boolean,
+    showActions: Boolean = false,
+    onShare: () -> Unit = {},
+    onOpenChannels: (() -> Unit)? = null,
     menuContent: @Composable (MenuScope.() -> Unit)? = null,
     forumId: Long? = null,
 ) {
@@ -1060,15 +1050,28 @@ private fun ForumToolbar(
                 text = stringResource(
                     id = R.string.title_forum,
                     forumName
-                )
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         },
         navigationIcon = { BackNavigationIcon(onBackPressed = { navigator.navigateUp() }) },
         actions = {
-            if (forumId != null) {
+            // The first one, so that the others stay where they are if it comes later
+            ToolbarAction(visible = showActions && onOpenChannels != null) {
+                IconButton(onClick = { onOpenChannels?.invoke() }) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.Chat,
+                        contentDescription = stringResource(id = R.string.title_forum_chat_channels)
+                    )
+                }
+            }
+            ToolbarAction(visible = showActions && forumId != null) {
                 IconButton(
                     onClick = {
-                        navigator.navigate(ForumSearchPostPageDestination(forumName, forumId))
+                        forumId?.let {
+                            navigator.navigate(ForumSearchPostPageDestination(forumName, it))
+                        }
                     }
                 ) {
                     Icon(
@@ -1077,28 +1080,43 @@ private fun ForumToolbar(
                     )
                 }
             }
-            Box {
-                if (menuContent != null) {
-                    val menuState = rememberMenuState()
-                    ClickMenu(
-                        menuContent = menuContent,
-                        menuState = menuState,
-                        triggerShape = CircleShape
+            ToolbarAction(visible = showActions) {
+                IconButton(onClick = onShare) {
+                    Icon(
+                        imageVector = Icons.Rounded.Share,
+                        contentDescription = stringResource(id = R.string.title_share)
+                    )
+                }
+            }
+            ToolbarAction(visible = showActions && menuContent != null) {
+                ClickMenu(
+                    menuContent = menuContent ?: {},
+                    menuState = rememberMenuState(),
+                    triggerShape = CircleShape
+                ) {
+                    Box(
+                        modifier = Modifier.size(48.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Box(
-                            modifier = Modifier.size(48.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.MoreVert,
-                                contentDescription = stringResource(id = R.string.btn_more)
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Rounded.MoreVert,
+                            contentDescription = stringResource(id = R.string.btn_more)
+                        )
                     }
                 }
             }
         }
     )
+}
+
+/** Every action of the toolbar comes and goes like this, and like the floating buttons. */
+@Composable
+private fun ToolbarAction(visible: Boolean, content: @Composable () -> Unit) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(200)) + scaleIn(tween(200), initialScale = 0.6f),
+        exit = fadeOut(tween(150)) + scaleOut(tween(150), targetScale = 0.6f)
+    ) { content() }
 }
 
 @Composable

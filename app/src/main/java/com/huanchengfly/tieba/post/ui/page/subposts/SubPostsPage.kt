@@ -551,18 +551,6 @@ internal fun SubPostsContent(
     }
 }
 
-private fun getDescText(
-    time: Long?,
-    ipAddress: String?
-): String {
-    val texts = listOfNotNull(
-        time?.let { DateTimeUtils.getRelativeTimeString(App.INSTANCE, it) },
-        ipAddress?.let { App.INSTANCE.getString(R.string.text_ip_location, it) }
-    )
-    if (texts.isEmpty()) return ""
-    return texts.joinToString(" ")
-}
-
 @Composable
 private fun SubPostItem(
     item: SubPostItemData,
@@ -665,9 +653,10 @@ private fun SubPostItem(
                             },
                             desc = {
                                 Text(
-                                    text = getDescText(
-                                        subPost.get { time }.toLong(),
-                                        author.get { ip_address })
+                                    text = DateTimeUtils.getRelativeTimeString(
+                                        App.INSTANCE,
+                                        subPost.get { time }.toLong()
+                                    )
                                 )
                             },
                             onClick = {

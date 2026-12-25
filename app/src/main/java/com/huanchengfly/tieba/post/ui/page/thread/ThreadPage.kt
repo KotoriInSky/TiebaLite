@@ -106,8 +106,8 @@ import com.huanchengfly.tieba.post.api.models.protos.SubPostList
 import com.huanchengfly.tieba.post.api.models.protos.ThreadInfo
 import com.huanchengfly.tieba.post.api.models.protos.User
 import com.huanchengfly.tieba.post.api.models.protos.bawuType
-import com.huanchengfly.tieba.post.api.models.protos.plainText
 import com.huanchengfly.tieba.post.api.models.protos.isScoreThread
+import com.huanchengfly.tieba.post.api.models.protos.plainText
 import com.huanchengfly.tieba.post.api.models.protos.poll
 import com.huanchengfly.tieba.post.api.models.protos.resolvedAuthorId
 import com.huanchengfly.tieba.post.api.retrofit.exception.getErrorMessage
@@ -162,10 +162,10 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.MyLazyColumn
 import com.huanchengfly.tieba.post.ui.widgets.compose.MyScaffold
 import com.huanchengfly.tieba.post.ui.widgets.compose.OriginThreadCard
 import com.huanchengfly.tieba.post.ui.widgets.compose.PollCard
-import com.huanchengfly.tieba.post.ui.widgets.compose.ThreadScoreCard
 import com.huanchengfly.tieba.post.ui.widgets.compose.PromptDialog
 import com.huanchengfly.tieba.post.ui.widgets.compose.Sizes
 import com.huanchengfly.tieba.post.ui.widgets.compose.TextWithMinWidth
+import com.huanchengfly.tieba.post.ui.widgets.compose.ThreadScoreCard
 import com.huanchengfly.tieba.post.ui.widgets.compose.TipScreen
 import com.huanchengfly.tieba.post.ui.widgets.compose.TitleCentredToolbar
 import com.huanchengfly.tieba.post.ui.widgets.compose.UserHeader
@@ -174,6 +174,10 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.VerticalGrid
 import com.huanchengfly.tieba.post.ui.widgets.compose.buildChipInlineContent
 import com.huanchengfly.tieba.post.ui.widgets.compose.rememberDialogState
 import com.huanchengfly.tieba.post.ui.widgets.compose.rememberMenuState
+import com.huanchengfly.tieba.post.ui.widgets.compose.share.ShareAuthor
+import com.huanchengfly.tieba.post.ui.widgets.compose.share.ShareSheet
+import com.huanchengfly.tieba.post.ui.widgets.compose.share.ThreadShareCard
+import com.huanchengfly.tieba.post.ui.widgets.compose.share.withContent
 import com.huanchengfly.tieba.post.ui.widgets.compose.states.StateScreen
 import com.huanchengfly.tieba.post.utils.AccountUtil
 import com.huanchengfly.tieba.post.utils.DateTimeUtils.getRelativeTimeString
@@ -186,13 +190,13 @@ import com.huanchengfly.tieba.post.utils.appPreferences
 import com.ramcosta.composedestinations.annotation.DeepLink
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
+import kotlin.concurrent.thread
+import kotlin.math.max
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
-import kotlin.concurrent.thread
-import kotlin.math.max
 
 private fun getDescText(
     time: Long?,
@@ -666,6 +670,22 @@ fun ThreadPage(
     val curForumName = remember(forum) { forum?.get { name } }
     val curTbs = remember(anti) { anti?.get { tbs } }
     var waitLoadSuccessAndScrollToFirstReply by remember { mutableStateOf(scrollToReply) }
+
+    val shareState = rememberDialogState()
+    ShareSheet(shareState) {
+        ThreadShareCard(
+            threadId = threadId,
+            forumName = curForumName.orEmpty(),
+            forumAvatar = forum?.get { avatar },
+            title = threadTitle,
+            author = author?.get {
+                ShareAuthor(nameShow.ifBlank { name }, StringUtil.getAvatarUrl(portrait))
+            },
+            // The thread itself is counted, too
+            replyNum = thread?.get { replyNum - 1L } ?: 0L,
+            agreeNum = threadAgreeNum
+        ).withContent(firstPostContentRenders)
+    }
 
     val lazyListState = rememberLazyListState()
     val bottomSheetState = rememberModalBottomSheetState(
@@ -1272,11 +1292,8 @@ fun ThreadPage(
                                 jumpToPageDialogState.show()
                             },
                             onShareClick = {
-                                TiebaUtil.shareText(
-                                    context,
-                                    "https://tieba.baidu.com/p/$threadId",
-                                    threadTitle
-                                )
+                                closeBottomSheet()
+                                shareState.show()
                             },
                             onCopyLinkClick = {
                                 TiebaUtil.copyText(

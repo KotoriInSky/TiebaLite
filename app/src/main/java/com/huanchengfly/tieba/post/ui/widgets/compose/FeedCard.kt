@@ -86,6 +86,8 @@ import com.huanchengfly.tieba.post.ui.utils.rememberSystemUiController
 import com.huanchengfly.tieba.post.ui.widgets.compose.placeholder.PlaceholderHighlight
 import com.huanchengfly.tieba.post.ui.widgets.compose.placeholder.fade
 import com.huanchengfly.tieba.post.ui.widgets.compose.placeholder.placeholder
+import com.huanchengfly.tieba.post.ui.widgets.compose.share.ShareSheet
+import com.huanchengfly.tieba.post.ui.widgets.compose.share.toShareCard
 import com.huanchengfly.tieba.post.ui.widgets.compose.video.DefaultVideoPlayerController
 import com.huanchengfly.tieba.post.ui.widgets.compose.video.OnFullScreenModeChangedListener
 import com.huanchengfly.tieba.post.ui.widgets.compose.video.VideoPlayerSource
@@ -96,10 +98,10 @@ import com.huanchengfly.tieba.post.utils.ImageUtil
 import com.huanchengfly.tieba.post.utils.StringUtil
 import com.huanchengfly.tieba.post.utils.StringUtil.getShortNumString
 import com.huanchengfly.tieba.post.utils.appPreferences
-import kotlinx.collections.immutable.ImmutableList
-import kotlinx.collections.immutable.persistentListOf
 import kotlin.math.max
 import kotlin.math.min
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
 
 private val ImmutableHolder<Media>.url: String
     get() = ImageUtil.getUrl(
@@ -760,6 +762,9 @@ fun FeedCard(
     onClickOriginThread: (OriginThreadInfo) -> Unit = {},
     dislikeAction: @Composable () -> Unit = {},
 ) {
+    val shareState = rememberDialogState()
+    ShareSheet(shareState) { item.get().toShareCard() }
+
     Card(
         header = {
             val author = remember(item) { item.getNullableImmutable { author } }
@@ -809,7 +814,7 @@ fun FeedCard(
             Row(modifier = Modifier.fillMaxWidth()) {
                 ThreadShareBtn(
                     shareNum = item.get { shareNum },
-                    onClick = {},
+                    onClick = { shareState.show() },
                     modifier = Modifier.weight(1f)
                 )
 
@@ -843,6 +848,9 @@ fun FeedCard(
     onClickForum: (name: String) -> Unit = {},
     onClickOriginThread: (OriginThreadInfo) -> Unit = {},
 ) {
+    val shareState = rememberDialogState()
+    ShareSheet(shareState) { item.get().toShareCard() }
+
     Card(
         header = {
             UserHeader(
@@ -897,7 +905,7 @@ fun FeedCard(
             Row(modifier = Modifier.fillMaxWidth()) {
                 ThreadShareBtn(
                     shareNum = item.get { share_num }.toLong(),
-                    onClick = {},
+                    onClick = { shareState.show() },
                     modifier = Modifier.weight(1f)
                 )
 
