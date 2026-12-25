@@ -3,6 +3,7 @@ package com.huanchengfly.tieba.post.ui.page.subposts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeightIn
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,10 +35,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -48,9 +53,11 @@ import com.huanchengfly.tieba.post.api.models.protos.SubPostList
 import com.huanchengfly.tieba.post.api.models.protos.User
 import com.huanchengfly.tieba.post.api.models.protos.bawuType
 import com.huanchengfly.tieba.post.api.models.protos.resolvedAuthorId
+import com.huanchengfly.tieba.post.arch.GlobalEvent
 import com.huanchengfly.tieba.post.arch.ImmutableHolder
 import com.huanchengfly.tieba.post.arch.collectPartialAsState
 import com.huanchengfly.tieba.post.arch.onEvent
+import com.huanchengfly.tieba.post.arch.onGlobalEvent
 import com.huanchengfly.tieba.post.arch.pageViewModel
 import com.huanchengfly.tieba.post.arch.wrapImmutable
 import com.huanchengfly.tieba.post.repository.DeletionRepository
@@ -82,8 +89,13 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.Sizes
 import com.huanchengfly.tieba.post.ui.widgets.compose.TitleCentredToolbar
 import com.huanchengfly.tieba.post.ui.widgets.compose.UserHeader
 import com.huanchengfly.tieba.post.ui.widgets.compose.VerticalDivider
+import com.huanchengfly.tieba.post.ui.widgets.compose.editor.EditorSheetStyle
+import com.huanchengfly.tieba.post.ui.widgets.compose.editor.HalfHeightEditorSheet
+import com.huanchengfly.tieba.post.ui.widgets.compose.editor.rememberEditorSheetState
+import com.huanchengfly.tieba.post.ui.widgets.compose.editor.rememberSheetScrollConnection
 import com.huanchengfly.tieba.post.ui.widgets.compose.rememberDialogState
 import com.huanchengfly.tieba.post.ui.widgets.compose.rememberMenuState
+import com.huanchengfly.tieba.post.ui.widgets.compose.smoothScrollToItem
 import com.huanchengfly.tieba.post.ui.widgets.compose.states.StateScreen
 import com.huanchengfly.tieba.post.utils.AccountUtil.LocalAccount
 import com.huanchengfly.tieba.post.utils.DateTimeUtils
@@ -92,7 +104,6 @@ import com.huanchengfly.tieba.post.utils.TiebaUtil
 import com.huanchengfly.tieba.post.utils.appPreferences
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
-import com.ramcosta.composedestinations.spec.DestinationStyleBottomSheet
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -121,9 +132,7 @@ fun SubPostsPage(
     }
 }
 
-@Destination(
-    style = DestinationStyleBottomSheet::class
-)
+@Destination(style = EditorSheetStyle::class)
 @Composable
 fun SubPostsSheetPage(
     navigator: DestinationsNavigator,
@@ -134,16 +143,84 @@ fun SubPostsSheetPage(
     loadFromSubPost: Boolean = false,
     viewModel: SubPostsViewModel = pageViewModel()
 ) {
+    val sheetState = rememberEditorSheetState()
+    val scrollConnection = rememberSheetScrollConnection(sheetState)
+    val lazyListState = rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
+    val post by viewModel.uiState.collectPartialAsState(
+        prop1 = SubPostsUiState::post,
+        initial = null
+    )
+
     ProvideNavigator(navigator) {
-        SubPostsContent(
-            viewModel = viewModel,
-            forumId = forumId,
-            threadId = threadId,
-            postId = postId,
-            subPostId = subPostId,
-            loadFromSubPost = loadFromSubPost,
-            isSheet = true,
-            onNavigateUp = { navigator.navigateUp() }
+        HalfHeightEditorSheet(
+            state = sheetState,
+            canClose = true,
+            onBack = { sheetState.close() },
+            onClosed = { navigator.navigateUp() }
+        ) { dragModifier ->
+            // What does not scroll, like the bottom bar, can be used to drag the sheet
+            Column(
+                modifier = dragModifier
+                    .weight(1f)
+                    .nestedScroll(scrollConnection)
+            ) {
+                // Outside of the content, so that it is there while the replies load
+                SubPostsSheetHeader(
+                    title = subPostsTitle(post?.get { floor }),
+                    onClose = { sheetState.close() },
+                    onDoubleTap = {
+                        coroutineScope.launch { lazyListState.smoothScrollToItem(0) }
+                    }
+                )
+                SubPostsContent(
+                    viewModel = viewModel,
+                    forumId = forumId,
+                    threadId = threadId,
+                    postId = postId,
+                    subPostId = subPostId,
+                    loadFromSubPost = loadFromSubPost,
+                    isSheet = true,
+                    lazyListState = lazyListState,
+                    onNavigateUp = { sheetState.close() }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun subPostsTitle(floor: Int?): String =
+    if (floor != null) {
+        stringResource(id = R.string.title_sub_posts, floor)
+    } else {
+        stringResource(id = R.string.title_sub_posts_default)
+    }
+
+@Composable
+private fun SubPostsSheetHeader(
+    title: String,
+    onClose: () -> Unit,
+    onDoubleTap: () -> Unit,
+) {
+    val currentOnDoubleTap by rememberUpdatedState(onDoubleTap)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .pointerInput(Unit) { detectTapGestures(onDoubleTap = { currentOnDoubleTap() }) }
+            .padding(horizontal = 4.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        IconButton(onClick = onClose, modifier = Modifier.align(Alignment.CenterStart)) {
+            Icon(
+                imageVector = Icons.Rounded.Close,
+                contentDescription = stringResource(id = R.string.btn_close)
+            )
+        }
+        Text(
+            text = title,
+            style = MaterialTheme.typography.subtitle1,
+            fontWeight = FontWeight.Bold
         )
     }
 }
@@ -158,6 +235,7 @@ internal fun SubPostsContent(
     subPostId: Long = 0L,
     loadFromSubPost: Boolean = false,
     isSheet: Boolean = false,
+    lazyListState: LazyListState = rememberLazyListState(),
     onNavigateUp: () -> Unit = {},
 ) {
     val navigator = LocalNavigator.current
@@ -225,13 +303,20 @@ internal fun SubPostsContent(
 
     val hiddenPostIds by DeletionRepository.posts.hiddenIds.collectAsState()
 
-    val lazyListState = rememberLazyListState()
-
     viewModel.onEvent<SubPostsUiEvent.ScrollToSubPosts> {
         delay(20)
         // It can also be the floor itself, which is at the top
         if (subPostId != 0L && post?.get { id } == subPostId) return@onEvent
-        lazyListState.scrollToItem(2 + subPosts.indexOfFirst { it.id == subPostId })
+        val index = subPosts.indexOfFirst { it.id == subPostId }
+        // At half height the floor would be out of sight, although nobody asked for a reply
+        if (isSheet && index < 0) return@onEvent
+        lazyListState.scrollToItem(2 + index)
+    }
+    viewModel.onEvent<SubPostsUiEvent.ScrollToMyReply> { event ->
+        delay(20)
+        val index = subPosts.indexOfFirst { it.id == event.replyId }
+        // The entry before it goes to the top, where the header covers it
+        if (index >= 0) lazyListState.smoothScrollToItem(1 + index)
     }
 
     val confirmDeleteDialogState = rememberDialogState()
@@ -280,18 +365,15 @@ internal fun SubPostsContent(
         ReplyDialog(args = currentReplyArgs!!, state = replyDialogState)
     }
 
-//    onGlobalEvent<GlobalEvent.ReplySuccess>(
-//        filter = { it.threadId == threadId && it.postId == postId }
-//    ) { event ->
-//        viewModel.send(
-//            SubPostsUiIntent.Load(
-//                forumId,
-//                threadId,
-//                postId,
-//                subPostId.takeIf { loadFromSubPost } ?: 0L
-//            )
-//        )
-//    }
+    onGlobalEvent<GlobalEvent.ReplySuccess>(
+        filter = { it.threadId == threadId && it.postId == resolvedPostId }
+    ) { event ->
+        event.newSubPostId?.let {
+            viewModel.send(
+                SubPostsUiIntent.LoadMyReply(resolvedForumId, threadId, resolvedPostId, it)
+            )
+        }
+    }
 
     fun showReplyDialog(args: ReplyArgs) {
         currentReplyArgs = args
@@ -307,39 +389,35 @@ internal fun SubPostsContent(
         MyScaffold(
             modifier = Modifier.fillMaxSize(),
             topBar = {
-                TitleCentredToolbar(
+                // The sheet has its own header
+                if (!isSheet) TitleCentredToolbar(
                     title = {
-                        Text(text = post?.let {
-                            stringResource(
-                                id = R.string.title_sub_posts,
-                                it.get { floor })
-                        } ?: stringResource(id = R.string.title_sub_posts_default),
+                        Text(
+                            text = subPostsTitle(post?.get { floor }),
                             fontWeight = FontWeight.Bold, style = MaterialTheme.typography.h6)
                     },
                     navigationIcon = {
                         IconButton(onClick = onNavigateUp) {
                             Icon(
-                                imageVector = if (isSheet) Icons.Rounded.Close else Icons.AutoMirrored.Rounded.ArrowBack,
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                                 contentDescription = stringResource(id = R.string.btn_close)
                             )
                         }
                     },
                     actions = {
-                        if (!isSheet) {
-                            IconButton(onClick = {
-                                navigator.navigate(
-                                    ThreadPageDestination(
-                                        forumId = resolvedForumId,
-                                        threadId = threadId,
-                                        postId = postId
-                                    )
+                        IconButton(onClick = {
+                            navigator.navigate(
+                                ThreadPageDestination(
+                                    forumId = resolvedForumId,
+                                    threadId = threadId,
+                                    postId = postId
                                 )
-                            }) {
-                                Icon(
-                                    imageVector = Icons.Rounded.OpenInBrowser,
-                                    contentDescription = stringResource(id = R.string.btn_open_origin_thread)
-                                )
-                            }
+                            )
+                        }) {
+                            Icon(
+                                imageVector = Icons.Rounded.OpenInBrowser,
+                                contentDescription = stringResource(id = R.string.btn_open_origin_thread)
+                            )
                         }
                     }
                 )
@@ -492,7 +570,13 @@ internal fun SubPostsContent(
                         items = subPosts,
                         key = { _, subPost -> subPost.id }
                     ) { index, item ->
-                        CollapsibleItem(visible = item.id !in hiddenPostIds) {
+                        CollapsibleItem(
+                            visible = item.id !in hiddenPostIds,
+                            modifier = Modifier.animateItem(
+                                placementSpec = null,
+                                fadeOutSpec = null
+                            )
+                        ) {
                             SubPostItem(
                                 item = item,
                                 canDelete = { it.resolvedAuthorId == account?.uid?.toLongOrNull() },
@@ -647,6 +731,7 @@ private fun SubPostItem(
                                         author.get { nameShow }
                                     ),
                                     userLevel = author.get { level_id },
+                                    levelName = author.get { level_name },
                                     isLz = author.get { id } == threadAuthorId,
                                     bawuType = author.get { bawuType },
                                 )

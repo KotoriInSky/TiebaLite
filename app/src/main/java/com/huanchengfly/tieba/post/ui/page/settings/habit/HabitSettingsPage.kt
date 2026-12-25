@@ -1,5 +1,6 @@
 package com.huanchengfly.tieba.post.ui.page.settings.habit
 
+import android.os.Build
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.ExperimentalMaterialApi
@@ -11,11 +12,13 @@ import androidx.compose.material.icons.automirrored.outlined.ExitToApp
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.outlined.CalendarViewDay
 import androidx.compose.material.icons.outlined.ImageSearch
+import androidx.compose.material.icons.outlined.MilitaryTech
 import androidx.compose.material.icons.outlined.NightsStay
 import androidx.compose.material.icons.outlined.PhotoSizeSelectActual
 import androidx.compose.material.icons.outlined.SecurityUpdateWarning
 import androidx.compose.material.icons.outlined.SpeakerNotesOff
 import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material.icons.outlined.Swipe
 import androidx.compose.material.icons.outlined.Verified
 import androidx.compose.material.icons.outlined.WatchLater
 import androidx.compose.runtime.Composable
@@ -43,6 +46,7 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.BackNavigationIcon
 import com.huanchengfly.tieba.post.ui.widgets.compose.MyScaffold
 import com.huanchengfly.tieba.post.ui.widgets.compose.Sizes
 import com.huanchengfly.tieba.post.ui.widgets.compose.TitleCentredToolbar
+import com.huanchengfly.tieba.post.utils.AppPreferencesUtils.Companion.PREDICTIVE_BACK_KEY
 import com.huanchengfly.tieba.post.utils.isPhotoPickerAvailable
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
@@ -265,6 +269,43 @@ fun HabitSettingsPage(
                             contentDescription = null,
                         )
                     }
+                }
+            }
+            prefsItem {
+                SwitchPref(
+                    key = "show_level_name",
+                    title = stringResource(id = R.string.title_show_level_name),
+                    defaultChecked = true,
+                    leadingIcon = {
+                        LeadingIcon {
+                            AvatarIcon(
+                                icon = Icons.Outlined.MilitaryTech,
+                                size = Sizes.Small,
+                                contentDescription = null,
+                            )
+                        }
+                    },
+                    summary = stringResource(id = R.string.summary_show_level_name)
+                )
+            }
+            // Older systems do not tell apps about a gesture before it is done
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                prefsItem {
+                    SwitchPref(
+                        key = PREDICTIVE_BACK_KEY,
+                        title = stringResource(id = R.string.title_predictive_back),
+                        defaultChecked = true,
+                        leadingIcon = {
+                            LeadingIcon {
+                                AvatarIcon(
+                                    icon = Icons.Outlined.Swipe,
+                                    size = Sizes.Small,
+                                    contentDescription = null,
+                                )
+                            }
+                        },
+                        summary = stringResource(id = R.string.summary_predictive_back)
+                    )
                 }
             }
             prefsItem {

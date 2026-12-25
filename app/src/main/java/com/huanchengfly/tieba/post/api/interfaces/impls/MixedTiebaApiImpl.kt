@@ -25,6 +25,7 @@ import com.huanchengfly.tieba.post.api.models.CollectDataBean
 import com.huanchengfly.tieba.post.api.models.CommonResponse
 import com.huanchengfly.tieba.post.api.models.FollowBean
 import com.huanchengfly.tieba.post.api.models.ForumGuideBean
+import com.huanchengfly.tieba.post.api.models.ForumHeadBean
 import com.huanchengfly.tieba.post.api.models.ForumPageBean
 import com.huanchengfly.tieba.post.api.models.ForumRecommend
 import com.huanchengfly.tieba.post.api.models.GetForumListBean
@@ -1677,6 +1678,9 @@ object MixedTiebaApiImpl : ITiebaApi {
 
     override fun channelForumsFlow(): Flow<ChannelListBean> =
         RetrofitTiebaApi.OFFICIAL_TIEBA_API.channelForumsFlow()
+
+    override fun forumHeadFlow(forumName: String): Flow<ForumHeadBean> =
+        RetrofitTiebaApi.OFFICIAL_TIEBA_API.forumHeadFlow(forumName)
 
     override fun forumChannelsFlow(forumId: Long): Flow<ChannelListBean> =
         RetrofitTiebaApi.OFFICIAL_TIEBA_API.forumChannelsFlow(forumId)

@@ -34,7 +34,7 @@ fun MyLazyColumn(
     content: LazyListScope.() -> Unit,
 ) {
     onGlobalEvent<GlobalEvent.ScrollToTop> {
-        state.animateScrollToItem(0)
+        state.smoothScrollToItem(0)
     }
 
     LazyColumn(
@@ -65,7 +65,7 @@ fun MyLazyVerticalGrid(
     content: LazyGridScope.() -> Unit,
 ) {
     onGlobalEvent<GlobalEvent.ScrollToTop> {
-        state.animateScrollToItem(0)
+        state.smoothScrollToItem(0)
     }
 
     LazyVerticalGrid(

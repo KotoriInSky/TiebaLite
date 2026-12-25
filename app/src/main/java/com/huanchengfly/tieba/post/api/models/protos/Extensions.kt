@@ -17,6 +17,7 @@ import com.huanchengfly.tieba.post.ui.common.PicContentRender
 import com.huanchengfly.tieba.post.ui.common.TextContentRender.Companion.appendText
 import com.huanchengfly.tieba.post.ui.common.VideoContentRender
 import com.huanchengfly.tieba.post.ui.common.VoiceContentRender
+import com.huanchengfly.tieba.post.ui.common.withThumbnails
 import com.huanchengfly.tieba.post.ui.common.theme.utils.ThemeUtils
 import com.huanchengfly.tieba.post.ui.page.thread.SubPostItemData
 import com.huanchengfly.tieba.post.ui.utils.getPhotoViewData
@@ -229,6 +230,16 @@ private val PbContent.picUrl: String
             src
         )
 
+/** @return the size in [bsize], which looks like "560,420", or else the given one */
+internal fun picSize(bsize: String, width: Int, height: Int): Pair<Int, Int> {
+    val size = bsize.split(",").mapNotNull { it.trim().toIntOrNull() }.filter { it > 0 }
+    return when {
+        size.size == 2 -> size[0] to size[1]
+        width > 0 && height > 0 -> width to height
+        else -> 1 to 1
+    }
+}
+
 val List<PbContent>.plainText: String
     get() = renders.joinToString("\n") { it.toString() }
 
@@ -275,15 +286,16 @@ val List<PbContent>.renders: ImmutableList<PbContentRender>
                 }
 
                 3 -> {
-                    val width = it.bsize.split(",")[0].toInt()
-                    val height = it.bsize.split(",")[1].toInt()
+                    val (width, height) = picSize(it.bsize, it.width, it.height)
+                    // Not every picture of a sub post comes with its original
+                    val originUrl = it.originSrc.ifEmpty { it.bigCdnSrc.ifEmpty { it.picUrl } }
                     renders.add(
                         PicContentRender(
                             picUrl = it.picUrl,
-                            originUrl = it.originSrc,
+                            originUrl = originUrl,
                             showOriginBtn = it.showOriginalBtn == 1,
                             originSize = it.originSize,
-                            picId = ImageUtil.getPicId(it.originSrc),
+                            picId = ImageUtil.getPicId(originUrl),
                             width = width,
                             height = height
                         )
@@ -390,6 +402,9 @@ val Post.contentRenders: ImmutableList<PbContentRender>
             } else it
         }.toImmutableList()
     }
+
+val SubPostList.contentRenders: ImmutableList<PbContentRender>
+    get() = content.renders.withThumbnails(id)
 
 val User.bawuType: String?
     get() = if (is_bawu == 1) {

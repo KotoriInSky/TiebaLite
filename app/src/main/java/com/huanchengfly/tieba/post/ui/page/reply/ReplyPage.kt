@@ -138,6 +138,26 @@ data class ReplyArgs(
     val tbs: String? = null,
 )
 
+/**
+ * The content of a reply as the server expects it. Pictures come after the text, and a reply to a
+ * sub post begins with whom it is for.
+ */
+internal fun buildReplyContent(
+    text: String,
+    imageTags: List<String> = emptyList(),
+    subPostId: Long? = null,
+    replyUserName: String? = null,
+    replyUserPortrait: String? = null,
+): String {
+    val content = (listOf(text) + imageTags).joinToString("\n")
+    val isToSubPost = subPostId != null && subPostId != 0L
+    return if (!isToSubPost || replyUserName == null || replyUserPortrait == null) {
+        content
+    } else {
+        "回复 #(reply, ${replyUserPortrait}, ${replyUserName}) :$content"
+    }
+}
+
 /** Reserved right from the start, so that the sheet opens at its final position. */
 @Composable
 private fun rememberReplyKeyboardSpace(): KeyboardSpace {
@@ -154,6 +174,8 @@ fun ReplyDialog(
     state: DialogState = rememberDialogState(),
 ) {
     if (!state.show) return
+    // Without a new one each time, the next reply would start with the pictures of the last one
+    val viewModelKey = remember { "reply_${UUID.randomUUID()}" }
     val sheetState = rememberEditorSheetState()
     PlatformDialog(
         onDismissRequest = { sheetState.close() },
@@ -167,7 +189,7 @@ fun ReplyDialog(
             onClosed = { state.show = false }
         ) { dragModifier, fillHeight ->
             ReplyPageContent(
-                viewModel = pageViewModel(),
+                viewModel = pageViewModel<ReplyViewModel>(key = viewModelKey),
                 onBack = { sheetState.close() },
                 forumId = args.forumId,
                 forumName = args.forumName,
@@ -256,6 +278,14 @@ internal fun ReplyPageContent(
         return editTextView?.text?.toString().orEmpty()
     }
 
+    fun getReplyContent(imageTags: List<String> = emptyList()): String = buildReplyContent(
+        text = getText(),
+        imageTags = imageTags,
+        subPostId = subPostId,
+        replyUserName = replyUserName,
+        replyUserPortrait = replyUserPortrait
+    )
+
     fun setText(text: String) {
         if (editTextView != null) {
             editTextView?.setText(StringUtil.getEmoticonContent(editTextView!!, text))
@@ -314,11 +344,9 @@ internal fun ReplyPageContent(
     viewModel.onEvent<ReplyUiEvent.UploadSuccess> {
         if (waitUploadSuccessToSend) {
             waitUploadSuccessToSend = false
-            val imageContent = it.resultList
-                .joinToString("\n") { image -> image.toContentTag() }
             viewModel.send(
                 ReplyUiIntent.Send(
-                    "${getText()}\n$imageContent",
+                    getReplyContent(it.resultList.map { image -> image.toContentTag() }),
                     forumId,
                     forumName,
                     threadId,
@@ -494,32 +522,30 @@ internal fun ReplyPageContent(
                     modifier = Modifier.size(24.dp)
                 )
             }
-            if (postId == null || postId == 0L) {
-                IconButton(
-                    onClick = { switchToPanel(IMAGE) },
-                    modifier = Modifier.size(24.dp)
-                ) {
-                    BadgedBox(
-                        badge = {
-                            if (selectedImageList.isNotEmpty()) {
-                                Badge(
-                                    backgroundColor = ExtendedTheme.colors.accent,
-                                    contentColor = ExtendedTheme.colors.background,
-                                ) {
-                                    Text(
-                                        text = "${selectedImageList.size}",
-                                        style = MaterialTheme.typography.caption
-                                    )
-                                }
+            IconButton(
+                onClick = { switchToPanel(IMAGE) },
+                modifier = Modifier.size(24.dp)
+            ) {
+                BadgedBox(
+                    badge = {
+                        if (selectedImageList.isNotEmpty()) {
+                            Badge(
+                                backgroundColor = ExtendedTheme.colors.accent,
+                                contentColor = ExtendedTheme.colors.background,
+                            ) {
+                                Text(
+                                    text = "${selectedImageList.size}",
+                                    style = MaterialTheme.typography.caption
+                                )
                             }
                         }
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.InsertPhoto,
-                            contentDescription = stringResource(id = R.string.insert_photo),
-                            modifier = Modifier.size(24.dp)
-                        )
                     }
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.InsertPhoto,
+                        contentDescription = stringResource(id = R.string.insert_photo),
+                        modifier = Modifier.size(24.dp)
+                    )
                 }
             }
 //            IconButton(
@@ -542,15 +568,10 @@ internal fun ReplyPageContent(
             } else {
                 IconButton(
                     onClick = {
-                        val replyContent = if (subPostId == null || subPostId == 0L) {
-                            getText()
-                        } else {
-                            "回复 #(reply, ${replyUserPortrait}, ${replyUserName}) :${getText()}"
-                        }
                         if (selectedImageList.isEmpty()) {
                             viewModel.send(
                                 ReplyUiIntent.Send(
-                                    content = replyContent,
+                                    content = getReplyContent(),
                                     forumId = forumId,
                                     forumName = forumName,
                                     threadId = threadId,

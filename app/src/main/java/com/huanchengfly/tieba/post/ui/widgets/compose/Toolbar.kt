@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -61,6 +62,9 @@ import com.huanchengfly.tieba.post.utils.AccountUtil
 import com.huanchengfly.tieba.post.utils.AccountUtil.LocalAccount
 import com.huanchengfly.tieba.post.utils.StringUtil
 import com.huanchengfly.tieba.post.utils.compose.calcStatusBarColor
+
+/** Without the status bar */
+val ToolbarHeight = 56.dp
 
 @Composable
 fun accountNavIconIfCompact(): (@Composable () -> Unit)? =
@@ -175,8 +179,11 @@ fun ActionItem(
 }
 
 @Composable
-fun BackNavigationIcon(onBackPressed: () -> Unit) {
-    ProvideContentColor(color = ExtendedTheme.colors.onTopBar) {
+fun BackNavigationIcon(
+    color: Color = ExtendedTheme.colors.onTopBar,
+    onBackPressed: () -> Unit,
+) {
+    ProvideContentColor(color = color) {
         IconButton(onClick = onBackPressed) {
             Icon(
                 imageVector = ImageVector.vectorResource(id = R.drawable.ic_round_arrow_back),
@@ -300,9 +307,11 @@ fun Toolbar(
     actions: @Composable RowScope.() -> Unit = {},
     backgroundColor: Color = ExtendedTheme.colors.topBar,
     contentColor: Color = ExtendedTheme.colors.onTopBar,
+    statusBarColor: Color = ExtendedTheme.colors.topBar.calcStatusBarColor(),
     content: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     TopAppBarContainer(
+        statusBarColor = statusBarColor,
         topBar = {
             TopAppBar(
                 title = {
@@ -322,7 +331,8 @@ fun Toolbar(
                 }).takeIf { navigationIcon != null },
                 backgroundColor = backgroundColor,
                 contentColor = contentColor,
-                elevation = 0.dp
+                elevation = 0.dp,
+                modifier = Modifier.height(ToolbarHeight)
             )
         },
         content = content
@@ -336,6 +346,7 @@ fun TopAppBarContainer(
     topBar: @Composable ColumnScope.() -> Unit,
     modifier: Modifier = Modifier,
     insets: Boolean = true,
+    statusBarColor: Color = ExtendedTheme.colors.topBar.calcStatusBarColor(),
     content: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     val statusBarModifier = if (insets) {
@@ -348,7 +359,7 @@ fun TopAppBarContainer(
         Spacer(
             modifier = statusBarModifier
                 .fillMaxWidth()
-                .background(color = ExtendedTheme.colors.topBar.calcStatusBarColor())
+                .background(color = statusBarColor)
         )
         Column(
             modifier = Modifier

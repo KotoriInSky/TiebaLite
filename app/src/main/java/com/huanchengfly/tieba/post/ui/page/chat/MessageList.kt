@@ -45,16 +45,17 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.HideImage
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -66,6 +67,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
@@ -87,6 +89,7 @@ import com.huanchengfly.tieba.post.ui.page.destinations.ForumPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.ThreadPageDestination
 import com.huanchengfly.tieba.post.ui.page.photoview.PhotoViewActivity
 import com.huanchengfly.tieba.post.ui.widgets.compose.EmoticonText
+import com.huanchengfly.tieba.post.ui.widgets.compose.smoothScrollToItem
 import com.huanchengfly.tieba.post.utils.DateTimeUtils
 import com.huanchengfly.tieba.post.utils.EmoticonUtil.emoticonString
 import com.huanchengfly.tieba.post.utils.TiebaUtil
@@ -97,7 +100,7 @@ import javax.net.ssl.SSLException
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.isActive
 
 /**
  * A conversation that grows at the bottom. The [messages] start with the newest.
@@ -109,30 +112,55 @@ internal fun <T> MessageList(
     messages: ImmutableList<T>,
     key: (T) -> Long,
     timeSeconds: (T) -> Long,
+    /** Whether the message is just being sent from here. The list goes there from anywhere. */
     isOwn: (T) -> Boolean,
+    /** False while messages may arrive that were missed. They are simply there. */
+    isCaughtUp: Boolean,
     modifier: Modifier = Modifier,
     state: LazyListState = rememberLazyListState(),
     /** Shown above the oldest message */
     olderContent: LazyListScope.() -> Unit = {},
     messageContent: @Composable (T) -> Unit,
 ) {
-    val coroutineScope = rememberCoroutineScope()
     val arrivals = remember { MessageArrivals() }
     var unseenCount by rememberSaveable { mutableIntStateOf(0) }
+    var hintClicks by remember { mutableIntStateOf(0) }
+    val tolerance = with(LocalDensity.current) { BottomTolerance.roundToPx() }
     // Before the list is laid out: it keeps its place, so afterwards it is no longer at the bottom
     remember(messages) {
-        val isAtBottom = Snapshot.withoutReadObservation { state.isAtBottom }
-        val isNewestOwn = messages.firstOrNull()?.let(isOwn) ?: false
-        arrivals.update(messages.map(key), isFollowing = isAtBottom || isNewestOwn)
+        Snapshot.withoutReadObservation {
+            val isResting = state.isAtBottom(tolerance) && !state.isScrollInProgress
+            arrivals.update(
+                keys = messages.map(key),
+                isFollowing = isResting || arrivals.isMoving,
+                isCaughtUp = isCaughtUp,
+                hasSpace = !state.canScrollForward && !state.canScrollBackward,
+                isOwn = { arrived -> messages.any { key(it) == arrived && isOwn(it) } }
+            )
+        }
     }
 
-    LaunchedEffect(messages.firstOrNull()?.let(key)) {
-        val count = arrivals.takeCount()
-        if (count == 0) return@LaunchedEffect
-        if (arrivals.isFollowing) state.scrollToItem(0) else unseenCount += count
+    DisposableEffect(arrivals.revision) {
+        // Takes part in the next layout, so that no frame shows the list in another place
+        if (arrivals.staysAtBottom) state.requestScrollToItem(0)
+        onDispose {}
     }
-    LaunchedEffect(state) {
-        snapshotFlow { state.isAtBottom }.filter { it }.collect { unseenCount = 0 }
+    LaunchedEffect(arrivals.revision, hintClicks) {
+        // The new messages have to be laid out before the list can go there
+        withFrameNanos {}
+        try {
+            if (arrivals.isMoving) state.smoothScrollToItem(0)
+        } finally {
+            // Otherwise it goes on because of the next arrival
+            if (isActive) {
+                arrivals.isMoving = false
+                val count = arrivals.takeCount()
+                if (!state.isAtBottom(tolerance)) unseenCount += count
+            }
+        }
+    }
+    LaunchedEffect(state, tolerance) {
+        snapshotFlow { state.isAtBottom(tolerance) }.filter { it }.collect { unseenCount = 0 }
     }
 
     Box(modifier = modifier) {
@@ -144,8 +172,8 @@ internal fun <T> MessageList(
         ) {
             itemsIndexed(items = messages, key = { _, it -> key(it) }) { index, message ->
                 val previousTime = messages.getOrNull(index + 1)?.let(timeSeconds) ?: 0
-                val isArriving = remember { arrivals.takeAnimation(key(message)) }
-                AppearingMessage(animated = isArriving) {
+                val isGrowing = remember { arrivals.takeGrowth(key(message)) }
+                AppearingMessage(animated = isGrowing) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         if (timeSeconds(message) - previousTime > TIME_GAP_SECONDS) {
                             MessageTime(timeSeconds(message))
@@ -159,13 +187,8 @@ internal fun <T> MessageList(
         NewMessagesHint(
             count = unseenCount,
             onClick = {
-                coroutineScope.launch {
-                    // Nobody wants to watch hundreds of messages pass by
-                    if (state.firstVisibleItemIndex > MAX_ANIMATED_SCROLL) {
-                        state.scrollToItem(MAX_ANIMATED_SCROLL)
-                    }
-                    state.animateScrollToItem(0)
-                }
+                arrivals.isMoving = true
+                hintClicks++
             },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -174,40 +197,80 @@ internal fun <T> MessageList(
     }
 }
 
-private val LazyListState.isAtBottom: Boolean
-    get() = firstVisibleItemIndex <= 1
+private fun LazyListState.isAtBottom(tolerance: Int): Boolean =
+    firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset <= tolerance
 
-/** Finds out which messages are new, as opposed to loaded from the past. */
+/** Finds out which messages are new, as opposed to loaded from the past, and what to do then. */
 internal class MessageArrivals {
+    private enum class Response {
+        /** The list stays where the user has put it */
+        Mention,
+
+        /** They are there at once, at the bottom */
+        Show,
+
+        /** They push the others up while the list stays at the bottom */
+        Grow,
+
+        /** The list moves down to them */
+        Follow,
+    }
+
     private var knownKeys = emptySet<Long>()
     private var count = 0
-    private val toAnimate = HashSet<Long>()
+    private val toGrow = HashSet<Long>()
+    private var response = Response.Mention
 
-    /** Whether the list should move to the messages that arrived last */
-    var isFollowing = false
+    /** Changes with every arrival */
+    var revision = 0
         private set
 
+    /** The list is on its way to the newest message, so it follows although it is not there yet */
+    var isMoving = false
+
+    /** Whether the bottom of the list shows the last arrival without a movement of the list */
+    val staysAtBottom: Boolean
+        get() = response == Response.Show || response == Response.Grow
+
     /** The [keys] start with the newest message. Returns whether there are new ones. */
-    fun update(keys: List<Long>, isFollowing: Boolean): Boolean {
-        val arrived = keys.takeWhile { it !in knownKeys }
+    fun update(
+        keys: List<Long>,
+        isFollowing: Boolean,
+        isCaughtUp: Boolean = true,
+        hasSpace: Boolean = false,
+        isOwn: (key: Long) -> Boolean = { false },
+    ): Boolean {
+        // What comes after the last known message is older. Without any this is another list.
+        val lastKnown = keys.indexOfLast { it in knownKeys }
+        val arrived = keys.take(lastKnown.coerceAtLeast(0)).filter { it !in knownKeys }
         knownKeys = keys.toHashSet()
-        // Without any known message this is another list, not an addition
-        if (arrived.isEmpty() || arrived.size == keys.size) return false
-        this.isFollowing = isFollowing
+        if (arrived.isEmpty()) return false
+        val hasOwn = arrived.any(isOwn)
+        // Above an unsent message there is nothing to scroll to
+        val isInBetween = arrived != keys.take(arrived.size)
+        response = when {
+            !isFollowing && !hasOwn -> Response.Mention
+            !isCaughtUp && !hasOwn -> Response.Show
+            !hasSpace && !(isFollowing && isInBetween) -> Response.Follow
+            arrived.size <= MAX_GROWING_MESSAGES -> Response.Grow
+            else -> Response.Show
+        }
+        isMoving = response == Response.Follow
+        toGrow.clear()
+        if (response == Response.Grow) toGrow += arrived
         count += arrived.size
-        toAnimate.clear()
-        if (isFollowing && arrived.size <= MAX_ANIMATED_MESSAGES) toAnimate += arrived
+        revision++
         return true
     }
 
     /** How many messages arrived since the last call */
     fun takeCount(): Int = count.also { count = 0 }
 
-    /** True once for every message that should appear with an animation */
-    fun takeAnimation(key: Long): Boolean = toAnimate.remove(key)
+    /** True once for every message that should push the others up */
+    fun takeGrowth(key: Long): Boolean = toGrow.remove(key)
 }
 
-/** Pushes the messages above out of the way while it appears. */
+/** Pushes the messages above out of the way, which looks the same as if the list moved. */
 @Composable
 private fun AppearingMessage(animated: Boolean, content: @Composable () -> Unit) {
     if (!animated) {
@@ -217,8 +280,7 @@ private fun AppearingMessage(animated: Boolean, content: @Composable () -> Unit)
     val visibility = remember { MutableTransitionState(false).apply { targetState = true } }
     AnimatedVisibility(
         visibleState = visibility,
-        enter = expandVertically(tween(MESSAGE_ANIMATION_MILLIS), expandFrom = Alignment.Top) +
-                fadeIn(tween(MESSAGE_ANIMATION_MILLIS)),
+        enter = expandVertically(tween(MESSAGE_ANIMATION_MILLIS), expandFrom = Alignment.Top),
         label = "Message"
     ) {
         content()
@@ -554,8 +616,11 @@ private fun ChatContent.Picture.toPhotoViewData() = PhotoViewData(
 )
 
 internal const val MESSAGE_ANIMATION_MILLIS = 200
-private const val MAX_ANIMATED_MESSAGES = 5
-private const val MAX_ANIMATED_SCROLL = 15
+private const val MAX_GROWING_MESSAGES = 5
 private const val TIME_GAP_SECONDS = 5 * 60
+
+/** So little is not worth a mention */
+private val BottomTolerance = 16.dp
+
 private val PictureWidth = 180.dp
 private val MaxBubbleWidth = 280.dp

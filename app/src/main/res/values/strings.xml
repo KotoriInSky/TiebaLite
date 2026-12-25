@@ -247,6 +247,10 @@
     <string name="title_share_pic">分享图片</string>
     <string name="tip_permission_storage_download">用于下载文件</string>
     <string name="title_show_both_username_and_nickname">同时显示用户名和昵称</string>
+    <string name="title_predictive_back">预测性返回</string>
+    <string name="summary_predictive_back">返回手势滑动时预览上一页，松手后才返回</string>
+    <string name="title_show_level_name">显示吧称号</string>
+    <string name="summary_show_level_name">在贴子的用户等级旁显示本吧的等级头衔</string>
     <string name="title_dialog_clip_board_tieba_url">是否要打开剪贴板中的链接</string>
     <string name="subtitle_quick_preview_thread">来自%1$s吧，共 %2$s 条回复</string>
     <string name="subtitle_link">网页链接</string>
@@ -677,4 +681,10 @@
     <string name="share_card_scan_forum">扫码进吧</string>
     <string name="share_card_source">分享自贴吧 Lite</string>
     <string name="toast_share_failed">分享失败，请重试</string>
+    <string name="title_bawu_team">吧务团队</string>
+    <string name="text_bawu_group">%1$s · %2$d 人</string>
+    <string name="text_bawu_level">Lv.%1$d</string>
+    <string name="btn_bawu_expand">展开全部 %1$d 人</string>
+    <string name="btn_bawu_collapse">收起</string>
+    <string name="tip_bawu_team_failed">吧务团队加载失败，点击重试</string>
 </resources>

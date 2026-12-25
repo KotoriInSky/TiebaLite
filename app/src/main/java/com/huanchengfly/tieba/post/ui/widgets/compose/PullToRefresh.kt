@@ -19,6 +19,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -37,19 +38,9 @@ fun PullToRefreshLayout(
     refreshing: Boolean,
     onRefresh: () -> Unit,
     indicator: @Composable BoxScope.(isRefreshing: Boolean, willLoad: Boolean) -> Unit = { isRefreshing, willLoad ->
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-        ) {
-            Text(
-                text = if (isRefreshing || willLoad)
-                    stringResource(id = R.string.release_to_refresh)
-                else stringResource(id = R.string.pull_down_to_refresh),
-                modifier = Modifier.align(Alignment.Center),
-                style = MaterialTheme.typography.caption,
-            )
-        }
+        PullToRefreshIndicator(isRefreshing, willLoad, Modifier.align(Alignment.TopCenter))
     },
+    background: @Composable (offsetY: () -> Int) -> Unit = {},
     refreshDistance: Dp = PullToRefreshDefaults.RefreshDistance,
     refreshingOffset: Dp = PullToRefreshDefaults.RefreshingOffset,
     threshold: Float = 0.75f,
@@ -81,6 +72,9 @@ fun PullToRefreshLayout(
         }
     }
     Box {
+        // Stays where it is, but knows how far the content has been pulled down
+        background { layoutOffsetY.toInt() }
+
         Box(
             modifier = Modifier
                 .nestedScroll(swipeableState.LoadPreUpPostDownNestedScrollConnection)
@@ -115,6 +109,23 @@ fun PullToRefreshLayout(
             indicator(refreshing, swipeableState.targetValue)
         }
     }
+}
+
+@Composable
+fun PullToRefreshIndicator(
+    isRefreshing: Boolean,
+    willLoad: Boolean,
+    modifier: Modifier = Modifier,
+    color: Color = Color.Unspecified,
+) {
+    Text(
+        text = if (isRefreshing || willLoad)
+            stringResource(id = R.string.release_to_refresh)
+        else stringResource(id = R.string.pull_down_to_refresh),
+        modifier = modifier,
+        color = color,
+        style = MaterialTheme.typography.caption,
+    )
 }
 
 object PullToRefreshDefaults {

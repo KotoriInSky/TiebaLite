@@ -5,7 +5,9 @@ import android.net.Uri
 import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import com.huanchengfly.tieba.post.utils.PickMediasRequest
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -95,8 +97,14 @@ inline fun <reified Event : UiEvent> onGlobalEvent(
     noinline filter: (Event) -> Boolean = { true },
     noinline listener: suspend (Event) -> Unit,
 ) {
-    DisposableEffect(filter, listener) {
-        val job = coroutineScope.onGlobalEvent(filter, listener)
+    // A recomposition must not cut off what a listener is doing, like scrolling
+    val currentFilter by rememberUpdatedState(filter)
+    val currentListener by rememberUpdatedState(listener)
+    DisposableEffect(coroutineScope) {
+        val job = coroutineScope.onGlobalEvent<Event>(
+            filter = { currentFilter(it) },
+            listener = { currentListener(it) }
+        )
         onDispose {
             job.cancel()
         }

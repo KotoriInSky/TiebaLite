@@ -7,8 +7,12 @@ import okhttp3.Interceptor
 import okhttp3.Response
 
 object ProtoFailureResponseInterceptor : Interceptor {
+    /** These have their data where all the others have the error: it would be taken for one. */
+    private val DATA_BEFORE_ERROR = setOf("/c/f/forum/getBawuInfo")
+
     override fun intercept(chain: Interceptor.Chain): Response {
         val response = chain.proceed(chain.request())
+        if (chain.request().url.encodedPath in DATA_BEFORE_ERROR) return response
         val body = response.body
         if (!response.isSuccessful || body == null || body.contentLength() == 0L) return response
 

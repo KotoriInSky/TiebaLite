@@ -29,6 +29,8 @@ import kotlin.reflect.KProperty
 
 open class AppPreferencesUtils private constructor(ctx: Context) {
     companion object {
+        const val PREDICTIVE_BACK_KEY = "predictive_back"
+
         private var instance: AppPreferencesUtils? = null
 
         fun getInstance(context: Context): AppPreferencesUtils {
@@ -169,6 +171,16 @@ open class AppPreferencesUtils private constructor(ctx: Context) {
     var showBothUsernameAndNickname by DataStoreDelegates.boolean(
         defaultValue = false,
         key = "show_both_username_and_nickname"
+    )
+
+    var predictiveBack by DataStoreDelegates.boolean(
+        defaultValue = true,
+        key = PREDICTIVE_BACK_KEY
+    )
+
+    var showLevelName by DataStoreDelegates.boolean(
+        defaultValue = true,
+        key = "show_level_name"
     )
 
     var showExperimentalFeatures by DataStoreDelegates.boolean(defaultValue = false)

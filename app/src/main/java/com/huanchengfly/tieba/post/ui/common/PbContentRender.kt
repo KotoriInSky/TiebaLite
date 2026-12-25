@@ -5,9 +5,13 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.material.LocalTextStyle
@@ -33,13 +37,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.fastForEach
 import com.github.panpf.sketch.compose.AsyncImage
 import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.arch.BaseComposeActivity.Companion.LocalWindowSizeClass
 import com.huanchengfly.tieba.post.models.PhotoViewData
+import com.huanchengfly.tieba.post.models.PicItem
 import com.huanchengfly.tieba.post.ui.common.windowsizeclass.WindowWidthSizeClass
 import com.huanchengfly.tieba.post.ui.page.LocalNavigator
 import com.huanchengfly.tieba.post.ui.page.destinations.UserProfilePageDestination
@@ -50,6 +57,9 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.VoicePlayer
 import com.huanchengfly.tieba.post.utils.EmoticonUtil.emoticonString
 import com.huanchengfly.tieba.post.utils.appPreferences
 import com.huanchengfly.tieba.post.utils.launchUrl
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
 
 @Stable
 interface PbContentRender {
@@ -150,6 +160,114 @@ data class PicContentRender(
     override fun toString(): String {
         return "[图片]"
     }
+
+    override fun toAnnotationString(): AnnotatedString = AnnotatedString(toString())
+}
+
+/** The pictures of a sub post, small enough to stay next to its text. */
+@Stable
+data class ThumbnailsContentRender(
+    val pics: ImmutableList<PicContentRender>,
+) : PbContentRender {
+    @OptIn(ExperimentalLayoutApi::class)
+    @Composable
+    override fun Render() {
+        val shape = RoundedCornerShape(LocalContext.current.appPreferences.radius.dp)
+
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            pics.fastForEach { pic ->
+                NetworkImage(
+                    imageUri = pic.picUrl,
+                    contentDescription = stringResource(id = R.string.desc_image),
+                    modifier = Modifier
+                        .clip(shape)
+                        .size(
+                            if (pics.size == 1) {
+                                thumbnailSize(pic.width, pic.height)
+                            } else {
+                                DpSize(ThumbnailCellSize, ThumbnailCellSize)
+                            }
+                        ),
+                    photoViewData = pic.photoViewData,
+                    contentScale = ContentScale.Crop
+                )
+            }
+        }
+    }
+
+    override fun toString(): String = pics.joinToString("\n")
+
+    override fun toAnnotationString(): AnnotatedString =
+        AnnotatedString(pics.joinToString(""))
+}
+
+private val ThumbnailCellSize = 96.dp
+private val MaxThumbnailWidth = 160.dp
+private val MaxThumbnailHeight = 200.dp
+private val MinThumbnailSide = 48.dp
+
+/**
+ * Fits a picture of [width] x [height] into the space of a thumbnail without enlarging it.
+ * Only the ends of a very long picture are cut off.
+ */
+internal fun thumbnailSize(width: Int, height: Int): DpSize {
+    val scale = minOf(1f, MaxThumbnailWidth.value / width, MaxThumbnailHeight.value / height)
+    return DpSize(
+        width = (width * scale).dp.coerceAtLeast(MinThumbnailSide),
+        height = (height * scale).dp.coerceAtLeast(MinThumbnailSide)
+    )
+}
+
+/**
+ * Shows the pictures as thumbnails. A tap on one opens all pictures of the sub post.
+ */
+internal fun List<PbContentRender>.withThumbnails(subPostId: Long): ImmutableList<PbContentRender> {
+    // The pager of the viewer needs every picture to be different
+    val pics = filterIsInstance<PicContentRender>().distinctBy { it.picId }
+    if (pics.isEmpty()) return toImmutableList()
+
+    val picItems = pics.mapIndexed { index, pic ->
+        PicItem(
+            picId = pic.picId,
+            picIndex = index + 1,
+            url = pic.picUrl,
+            originUrl = pic.originUrl,
+            showOriginBtn = pic.showOriginBtn,
+            originSize = pic.originSize,
+            postId = subPostId
+        )
+    }.toImmutableList()
+
+    val renders = mutableListOf<PbContentRender>()
+    forEach { render ->
+        val last = renders.lastOrNull()
+        when {
+            render is PicContentRender -> {
+                // Without data for loading more: the server does not list pictures of sub posts
+                val pic = render.copy(
+                    photoViewData = PhotoViewData(
+                        picItems = picItems,
+                        index = pics.indexOfFirst { it.picId == render.picId }
+                    )
+                )
+                if (last is ThumbnailsContentRender) {
+                    renders[renders.lastIndex] =
+                        ThumbnailsContentRender((last.pics + pic).toImmutableList())
+                } else {
+                    renders += ThumbnailsContentRender(persistentListOf(pic))
+                }
+            }
+
+            // The server puts a space between two pictures
+            render is TextContentRender && render.text.isBlank() -> {}
+
+            else -> renders += render
+        }
+    }
+    return renders.toImmutableList()
 }
 
 @Stable

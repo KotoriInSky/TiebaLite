@@ -34,8 +34,10 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -54,8 +56,11 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.huanchengfly.tieba.post.R
@@ -82,6 +87,8 @@ import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -164,12 +171,14 @@ fun ChatPage(
                 onDecline = { navigator.navigateUp() },
                 modifier = Modifier.padding(paddingValues)
             ) { connection ->
+                val isCaughtUp by rememberIsCaughtUp(connection == ChatConnection.Online)
                 Column(modifier = Modifier.fillMaxSize()) {
                     MessageList(
                         messages = messages,
                         key = { it.id },
                         timeSeconds = { it.timeSeconds },
-                        isOwn = { it.outgoing },
+                        isOwn = { it.outgoing && it.status != PrivateMessage.STATUS_SENT },
+                        isCaughtUp = isCaughtUp,
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
@@ -190,6 +199,27 @@ fun ChatPage(
         }
     }
 }
+
+/** Whether the messages that were missed are on the screen. */
+@Composable
+private fun rememberIsCaughtUp(isOnline: Boolean): State<Boolean> {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    return produceState(initialValue = false, isOnline, lifecycleOwner) {
+        if (!isOnline) return@produceState
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            try {
+                // They were fetched before it went online, but have yet to be read from the device
+                delay(READ_MISSED_MILLIS)
+                value = true
+                awaitCancellation()
+            } finally {
+                value = false
+            }
+        }
+    }
+}
+
+private const val READ_MISSED_MILLIS = 1_000L
 
 /** The arrow turns until the refresh is done, and always finishes its last turn. */
 @Composable

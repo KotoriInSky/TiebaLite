@@ -93,8 +93,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel as KotlinChannel
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -113,6 +114,8 @@ data class ChannelUiState(
     val olderError: Throwable? = null,
     /** List keys of the messages that were written here, by [ChannelMessage.key] */
     val localIds: ImmutableMap<String, Long> = persistentMapOf(),
+    /** Whether everything is here that was written before the user came to watch */
+    val isCaughtUp: Boolean = false,
 )
 
 /** What the user sees below the messages */
@@ -170,10 +173,17 @@ class ChannelViewModel(private val channelId: Long) : ViewModel() {
         private set
 
     /** Written here and not in the history yet, the latest first */
-    internal val outgoing = outbox.messages.map { messages ->
+    internal val outgoing = outbox.messages.map(::ownOutgoing)
+        // Known from the start, or they would look like new ones whenever the page is opened
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), ownOutgoing(outbox.messages.value))
+
+    private fun ownOutgoing(
+        messages: List<OutgoingChannelMessage>,
+    ): ImmutableList<OutgoingChannelMessage> {
         val account = AccountUtil.getUid()?.toLongOrNull()
-        messages.filter { it.channelId == channelId && it.author.uid == account }.toImmutableList()
-    }.distinctUntilChanged()
+        return messages.filter { it.channelId == channelId && it.author.uid == account }
+            .toImmutableList()
+    }
 
     /** Keeps asking for new messages until it is cancelled. */
     suspend fun watch() = coroutineScope {
@@ -187,8 +197,11 @@ class ChannelViewModel(private val channelId: Long) : ViewModel() {
                 state = state.updated(error)
                 outbox.confirm(state.localIds.keys)
                 withTimeoutOrNull(pollDelayMillis(failures)) { retries.receive() }
+                // Not together with the messages above, those were missed
+                state = state.copy(isCaughtUp = error == null)
             }
         } finally {
+            state = state.copy(isCaughtUp = false)
             if (history.newestId != 0L) ChannelRepository.markRead(channelId, history.newestId)
         }
     }
@@ -311,7 +324,7 @@ fun ChannelPage(
                                 navigator.navigate(ForumPageDestination(forumName))
                             }
                         ) {
-                            Text(text = name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            ChannelName(name = name)
                             if (forumName.isNotEmpty()) {
                                 Text(
                                     text = stringResource(id = R.string.title_forum, forumName),
@@ -343,8 +356,7 @@ fun ChannelPage(
                     .fillMaxSize()
             ) {
                 val state = viewModel.state
-                val outgoing by viewModel.outgoing
-                    .collectAsStateWithLifecycle(initialValue = persistentListOf())
+                val outgoing by viewModel.outgoing.collectAsStateWithLifecycle()
                 val entries = remember(state.messages, state.localIds, outgoing) {
                     state.withOutgoing(outgoing)
                 }
@@ -512,7 +524,9 @@ private fun ChannelMessages(
     val isNearOldest by remember(listState) {
         derivedStateOf {
             val layout = listState.layoutInfo
-            (layout.visibleItemsInfo.lastOrNull()?.index ?: 0) >= layout.totalItemsCount - LOAD_AHEAD
+            // Nothing is visible before the first layout
+            val oldest = layout.visibleItemsInfo.lastOrNull()
+            oldest != null && oldest.index >= layout.totalItemsCount - LOAD_AHEAD
         }
     }
     // Loading one more page may not be enough to fill the screen
@@ -523,7 +537,8 @@ private fun ChannelMessages(
         messages = entries,
         key = { it.id },
         timeSeconds = { it.message.timeSeconds },
-        isOwn = { ownId != 0L && it.message.sender?.uid == ownId },
+        isOwn = { it.outgoing != null },
+        isCaughtUp = state.isCaughtUp,
         modifier = Modifier.fillMaxSize(),
         state = listState,
         olderContent = {

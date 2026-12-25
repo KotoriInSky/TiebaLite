@@ -1,7 +1,12 @@
 package com.huanchengfly.tieba.post.ui.page.forum.detail
 
 import android.graphics.Typeface
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -41,6 +47,7 @@ import com.huanchengfly.tieba.post.arch.pageViewModel
 import com.huanchengfly.tieba.post.arch.wrapImmutable
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
 import com.huanchengfly.tieba.post.ui.common.theme.compose.TiebaLiteTheme
+import com.huanchengfly.tieba.post.ui.page.destinations.UserProfilePageDestination
 import com.huanchengfly.tieba.post.ui.widgets.compose.Avatar
 import com.huanchengfly.tieba.post.ui.widgets.compose.BackNavigationIcon
 import com.huanchengfly.tieba.post.ui.widgets.compose.Chip
@@ -55,6 +62,7 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.states.StateScreen
 import com.huanchengfly.tieba.post.utils.StringUtil.getShortNumString
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
+import kotlinx.collections.immutable.ImmutableList
 
 @Destination
 @Composable
@@ -79,6 +87,15 @@ fun ForumDetailPage(
     val forumInfo by viewModel.uiState.collectPartialAsState(
         prop1 = ForumDetailUiState::forumInfo,
         initial = null
+    )
+
+    val team by viewModel.uiState.collectPartialAsState(
+        prop1 = ForumDetailUiState::team,
+        initial = null
+    )
+    val isTeamError by viewModel.uiState.collectPartialAsState(
+        prop1 = ForumDetailUiState::isTeamError,
+        initial = false
     )
 
     val isEmpty by remember {
@@ -118,6 +135,10 @@ fun ForumDetailPage(
                 forumInfo?.let {
                     ForumDetailContent(
                         forumInfo = it,
+                        team = team,
+                        isTeamError = isTeamError,
+                        onReloadTeam = { viewModel.send(ForumDetailUiIntent.LoadTeam(forumId)) },
+                        onUserClick = { uid -> navigator.navigate(UserProfilePageDestination(uid)) },
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -130,6 +151,10 @@ fun ForumDetailPage(
 private fun ForumDetailContent(
     forumInfo: ImmutableHolder<RecommendForumInfo>,
     modifier: Modifier = Modifier,
+    team: ImmutableList<BawuGroup>? = null,
+    isTeamError: Boolean = false,
+    onReloadTeam: () -> Unit = {},
+    onUserClick: (uid: Long) -> Unit = {},
 ) {
     val intro = remember(forumInfo) {
         forumInfo.get { content.plainText }
@@ -180,6 +205,28 @@ private fun ForumDetailContent(
                 Text(text = intro, style = MaterialTheme.typography.body1)
             }
         }
+        AnimatedVisibility(
+            visible = isTeamError || !team.isNullOrEmpty(),
+            enter = fadeIn(tween(250)) + expandVertically(tween(250), expandFrom = Alignment.Top)
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Chip(text = stringResource(id = R.string.title_bawu_team))
+                if (team != null) {
+                    BawuTeamList(groups = team, onUserClick = onUserClick)
+                } else if (isTeamError) {
+                    Text(
+                        text = stringResource(id = R.string.tip_bawu_team_failed),
+                        style = MaterialTheme.typography.body1,
+                        color = ExtendedTheme.colors.textSecondary,
+                        modifier = Modifier.clickable(onClick = onReloadTeam)
+                    )
+                }
+            }
+        }
+        Spacer(modifier = Modifier.navigationBarsPadding())
     }
 }
 

@@ -172,12 +172,14 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.UserHeader
 import com.huanchengfly.tieba.post.ui.widgets.compose.VerticalDivider
 import com.huanchengfly.tieba.post.ui.widgets.compose.VerticalGrid
 import com.huanchengfly.tieba.post.ui.widgets.compose.buildChipInlineContent
+import com.huanchengfly.tieba.post.ui.widgets.compose.buildLevelChipInlineContent
 import com.huanchengfly.tieba.post.ui.widgets.compose.rememberDialogState
 import com.huanchengfly.tieba.post.ui.widgets.compose.rememberMenuState
 import com.huanchengfly.tieba.post.ui.widgets.compose.share.ShareAuthor
 import com.huanchengfly.tieba.post.ui.widgets.compose.share.ShareSheet
 import com.huanchengfly.tieba.post.ui.widgets.compose.share.ThreadShareCard
 import com.huanchengfly.tieba.post.ui.widgets.compose.share.withContent
+import com.huanchengfly.tieba.post.ui.widgets.compose.smoothScrollToItem
 import com.huanchengfly.tieba.post.ui.widgets.compose.states.StateScreen
 import com.huanchengfly.tieba.post.utils.AccountUtil
 import com.huanchengfly.tieba.post.utils.DateTimeUtils.getRelativeTimeString
@@ -734,19 +736,19 @@ fun ThreadPage(
     }
 
     viewModel.onEvent<ThreadUiEvent.ScrollToFirstReply> {
-        lazyListState.animateScrollToItem(1)
+        lazyListState.smoothScrollToItem(1)
     }
     viewModel.onEvent<ThreadUiEvent.ScrollToLatestReply> {
         if (curSortType != ThreadSortType.SORT_TYPE_DESC) {
-            lazyListState.animateScrollToItem(2 + data.size)
+            lazyListState.smoothScrollToItem(2 + data.size)
         } else {
-            lazyListState.animateScrollToItem(1)
+            lazyListState.smoothScrollToItem(1)
         }
     }
     viewModel.onEvent<ThreadUiEvent.LoadSuccess> {
         if (it.page > 1 || waitLoadSuccessAndScrollToFirstReply) {
             waitLoadSuccessAndScrollToFirstReply = false
-            lazyListState.animateScrollToItem(1)
+            lazyListState.smoothScrollToItem(1)
         }
     }
     viewModel.onEvent<ThreadUiEvent.AddFavoriteSuccess> {
@@ -1728,7 +1730,7 @@ private fun TopBar(
             }
         },
         navigationIcon = {
-            BackNavigationIcon(onBack)
+            BackNavigationIcon(onBackPressed = onBack)
         },
         modifier = modifier
     )
@@ -1954,6 +1956,7 @@ fun PostCard(
                                         author.nameShow
                                     ),
                                     userLevel = author.level_id,
+                                    levelName = author.level_name,
                                     isLz = author.id == threadAuthorId,
                                     bawuType = author.bawuType,
                                 )
@@ -2152,6 +2155,18 @@ private fun SubPostItem(
     }
 }
 
+/** The title of a level as the chip shows it, or null without one. */
+internal fun shortLevelName(name: String?): String? {
+    val title = name?.trim().orEmpty()
+    if (title.isEmpty()) return null
+    // Forums choose their titles, and at large font sizes a long one would not fit in a line
+    if (title.codePointCount(0, title.length) <= MaxLevelNameLength) return title
+    return title.substring(0, title.offsetByCodePoints(0, MaxLevelNameLength - 1)) + "…"
+}
+
+private const val MaxLevelNameLength = 5
+
+/** @param levelName the title that the forum gives to the level, shown if the user wants it */
 @Composable
 fun UserNameText(
     userName: AnnotatedString,
@@ -2159,11 +2174,22 @@ fun UserNameText(
     modifier: Modifier = Modifier,
     isLz: Boolean = false,
     bawuType: String? = null,
+    levelName: String? = null,
 ) {
+    val levelTitle = shortLevelName(levelName)
+        .takeIf { LocalContext.current.appPreferences.showLevelName }
+    val levelColor = Color(getIconColorByLevel("$userLevel"))
     val text = buildAnnotatedString {
         append(userName)
         append(" ")
-        if (userLevel > 0) appendInlineContent("Level", alternateText = "$userLevel")
+        if (userLevel > 0) {
+            if (levelTitle == null) {
+                appendInlineContent("Level", alternateText = "$userLevel")
+            } else {
+                // A single character, because a line could end within a longer text
+                appendInlineContent("Level")
+            }
+        }
         if (!bawuType.isNullOrBlank()) {
             append(" ")
             appendInlineContent("Bawu", alternateText = bawuType)
@@ -2176,11 +2202,15 @@ fun UserNameText(
     Text(
         text = text,
         inlineContent = mapOf(
-            "Level" to buildChipInlineContent(
-                "18",
-                color = Color(getIconColorByLevel("$userLevel")),
-                backgroundColor = Color(getIconColorByLevel("$userLevel")).copy(alpha = 0.25f)
-            ),
+            "Level" to if (levelTitle == null) {
+                buildChipInlineContent(
+                    "18",
+                    color = levelColor,
+                    backgroundColor = levelColor.copy(alpha = 0.25f)
+                )
+            } else {
+                buildLevelChipInlineContent("$userLevel", levelTitle, levelColor)
+            },
             "Bawu" to buildChipInlineContent(
                 bawuType ?: "",
                 color = ExtendedTheme.colors.primary,

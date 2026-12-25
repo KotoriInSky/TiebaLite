@@ -2,6 +2,7 @@ syntax = "proto3";
 import "FrsPage/SignInfo.proto";
 import "FrsPage/Manager.proto";
 import "FrsPage/Classify.proto";
+import "ThemeColorInfo.proto";
 
 package tieba.frsPage;
 
@@ -28,6 +29,7 @@ message ForumInfo {
   repeated Classify good_classify = 21;
   string avatar = 24;
   string slogan = 25;
+  ThemeColorInfo theme_color = 73;
   string f_share_img = 78;
   string forum_share_link = 79;
 }

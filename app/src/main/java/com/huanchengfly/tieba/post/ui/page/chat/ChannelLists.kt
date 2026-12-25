@@ -512,11 +512,11 @@ private fun ChannelItem(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Text(
-                text = channel.name,
-                fontWeight = if (hasNews) FontWeight.Bold else FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+            ChannelName(
+                name = channel.name,
+                // Otherwise the sign is in the place of the picture
+                showSign = showForum,
+                fontWeight = if (hasNews) FontWeight.Bold else FontWeight.Medium
             )
             val description = channel.lastMessage?.takeIf { it.text.isNotEmpty() }?.preview()
                 ?: channel.forumName.takeIf { showForum && it.isNotEmpty() }
@@ -548,6 +548,29 @@ private fun ChannelItem(
             }
             NewsDot(visible = hasNews)
         }
+    }
+}
+
+/** The sign tells a channel from a forum. */
+@Composable
+internal fun ChannelName(name: String, showSign: Boolean = true, fontWeight: FontWeight? = null) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (showSign) {
+            Icon(
+                imageVector = Icons.Rounded.Tag,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+        Text(
+            text = name,
+            fontWeight = fontWeight,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 

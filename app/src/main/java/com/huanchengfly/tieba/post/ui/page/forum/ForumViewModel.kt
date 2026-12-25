@@ -1,8 +1,10 @@
 package com.huanchengfly.tieba.post.ui.page.forum
 
+import android.util.Log
 import androidx.compose.runtime.Stable
 import com.huanchengfly.tieba.post.api.TiebaApi
 import com.huanchengfly.tieba.post.api.models.CommonResponse
+import com.huanchengfly.tieba.post.api.models.ForumHeadBean
 import com.huanchengfly.tieba.post.api.models.LikeForumResultBean
 import com.huanchengfly.tieba.post.api.models.protos.frsPage.ForumInfo
 import com.huanchengfly.tieba.post.api.retrofit.exception.getErrorCode
@@ -19,6 +21,7 @@ import com.huanchengfly.tieba.post.repository.ForumSection
 import com.huanchengfly.tieba.post.repository.FrsPageRepository
 import com.huanchengfly.tieba.post.repository.toForumSections
 import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -29,7 +32,6 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onStart
-import javax.inject.Inject
 
 @Stable
 @HiltViewModel
@@ -75,6 +77,8 @@ class ForumViewModel @Inject constructor() :
             merge(
                 intentFlow.filterIsInstance<ForumUiIntent.Load>()
                     .flatMapConcat { it.produceLoadPartialChange() },
+                intentFlow.filterIsInstance<ForumUiIntent.Load>()
+                    .flatMapConcat { it.producePicturePartialChange() },
                 intentFlow.filterIsInstance<ForumUiIntent.SignIn>()
                     .flatMapConcat { it.produceLoadPartialChange() },
                 intentFlow.filterIsInstance<ForumUiIntent.Like>()
@@ -91,12 +95,21 @@ class ForumViewModel @Inject constructor() :
                     if (it.data_?.forum != null) ForumPartialChange.Load.Success(
                         it.data_.forum,
                         it.data_.anti?.tbs,
-                        it.data_.toForumSections()
+                        it.data_.toForumSections(),
+                        it.data_.forum.toForumCover()
                     )
                     else ForumPartialChange.Load.Failure(NullPointerException("未知错误"))
                 }
                 .onStart { emit(ForumPartialChange.Load.Start) }
                 .catch { emit(ForumPartialChange.Load.Failure(it)) }
+
+        /** On its own: without the picture there are still the colors. */
+        private fun ForumUiIntent.Load.producePicturePartialChange(): Flow<ForumPartialChange> =
+            TiebaApi.getInstance().forumHeadFlow(forumName)
+                .map<ForumHeadBean, ForumPartialChange> {
+                    ForumPartialChange.LoadPicture(it.ownPicture())
+                }
+                .catch { Log.w("ForumViewModel", "No picture of the forum", it) }
 
         private fun ForumUiIntent.SignIn.produceLoadPartialChange() =
             TiebaApi.getInstance().signFlow("$forumId", forumName, tbs)
@@ -180,7 +193,8 @@ sealed interface ForumPartialChange : PartialChange<ForumUiState> {
                 isError = false,
                 forum = forum.wrapImmutable(),
                 tbs = tbs,
-                sections = sections
+                sections = sections,
+                cover = cover
             )
 
             is Failure -> oldState.copy(isLoading = false, isError = true)
@@ -191,7 +205,8 @@ sealed interface ForumPartialChange : PartialChange<ForumUiState> {
         data class Success(
             val forum: ForumInfo,
             val tbs: String?,
-            val sections: ImmutableList<ForumSection>
+            val sections: ImmutableList<ForumSection>,
+            val cover: ForumCover?
         ) : Load()
 
         data class Failure(
@@ -271,6 +286,11 @@ sealed interface ForumPartialChange : PartialChange<ForumUiState> {
         data class Failure(val error: Throwable) : Unlike()
     }
 
+    data class LoadPicture(val picture: String?) : ForumPartialChange {
+        override fun reduce(oldState: ForumUiState): ForumUiState =
+            oldState.copy(picture = picture)
+    }
+
     data class ToggleShowHeader(val showHeader: Boolean) : ForumPartialChange {
         override fun reduce(oldState: ForumUiState): ForumUiState =
             oldState.copy(showForumHeader = showHeader)
@@ -284,6 +304,8 @@ data class ForumUiState(
     val tbs: String? = null,
     /** Null until the forum has loaded. */
     val sections: ImmutableList<ForumSection>? = null,
+    val cover: ForumCover? = null,
+    val picture: String? = null,
     val showForumHeader: Boolean = true
 ) : UiState
 

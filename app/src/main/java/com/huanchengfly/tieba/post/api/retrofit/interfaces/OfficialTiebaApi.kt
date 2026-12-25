@@ -9,6 +9,7 @@ import com.huanchengfly.tieba.post.api.Param
 import com.huanchengfly.tieba.post.api.getScreenHeight
 import com.huanchengfly.tieba.post.api.getScreenWidth
 import com.huanchengfly.tieba.post.api.models.*
+import com.huanchengfly.tieba.post.api.models.ForumHeadBean
 import com.huanchengfly.tieba.post.api.retrofit.ApiResult
 import com.huanchengfly.tieba.post.api.retrofit.body.MyMultipartBody
 import com.huanchengfly.tieba.post.utils.AccountUtil
@@ -604,6 +605,15 @@ interface OfficialTiebaApi {
         // Forums recommended earlier, which the server would repeat
         @Field("fids") forumIds: String = "",
     ): Flow<ChannelListBean>
+
+    // Has nothing to do with the account. For Android phones (2) the picture is often an ad.
+    @Headers("${Header.NO_COMMON_PARAMS}: ${Param.BDUSS},${Param.STOKEN}")
+    @POST("/c/f/frs/frsBottom")
+    @FormUrlEncoded
+    fun forumHeadFlow(
+        @Field("kw") forumName: String,
+        @Field(Param.CLIENT_TYPE) clientType: String = "4",
+    ): Flow<ForumHeadBean>
 
     @POST("/c/f/chat/getRoomListByFid")
     @FormUrlEncoded

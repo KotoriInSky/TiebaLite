@@ -7,6 +7,8 @@ import android.os.Build
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 import androidx.activity.findViewTreeOnBackPressedDispatcherOwner
 import androidx.activity.setViewTreeOnBackPressedDispatcherOwner
 import androidx.compose.runtime.Composable
@@ -112,11 +114,39 @@ private class FullScreenLayout(
         windowManager.addView(this, params)
     }
 
+    // This window gets no key events for back gestures since the app supports previews of them
+    private val backCallback: Any? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            OnBackInvokedCallback { handleBack() }
+        } else {
+            null
+        }
+
+    private fun handleBack() {
+        findViewTreeOnBackPressedDispatcherOwner()?.onBackPressedDispatcher?.onBackPressed()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            findOnBackInvokedDispatcher()?.registerOnBackInvokedCallback(
+                OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                backCallback as OnBackInvokedCallback
+            )
+        }
+    }
+
+    override fun onDetachedFromWindow() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            findOnBackInvokedDispatcher()
+                ?.unregisterOnBackInvokedCallback(backCallback as OnBackInvokedCallback)
+        }
+        super.onDetachedFromWindow()
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent?): Boolean {
         if (event?.keyCode == KeyEvent.KEYCODE_BACK) {
-            if (event.action == KeyEvent.ACTION_DOWN) {
-                findViewTreeOnBackPressedDispatcherOwner()?.onBackPressedDispatcher?.onBackPressed()
-            }
+            if (event.action == KeyEvent.ACTION_DOWN) handleBack()
             return true
         }
         return super.dispatchKeyEvent(event)

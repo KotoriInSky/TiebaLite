@@ -5,6 +5,8 @@ import android.content.Intent
 import android.graphics.Typeface
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -21,12 +23,15 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.pager.HorizontalPager
@@ -44,11 +49,11 @@ import androidx.compose.material.Tab
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material.rememberScaffoldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -69,6 +74,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -79,6 +85,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastForEach
@@ -86,11 +93,13 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.api.models.protos.frsPage.ForumInfo
+import com.huanchengfly.tieba.post.arch.GlobalEvent
 import com.huanchengfly.tieba.post.arch.ImmutableHolder
 import com.huanchengfly.tieba.post.arch.collectPartialAsState
 import com.huanchengfly.tieba.post.arch.emitGlobalEvent
 import com.huanchengfly.tieba.post.arch.emitGlobalEventSuspend
 import com.huanchengfly.tieba.post.arch.onEvent
+import com.huanchengfly.tieba.post.arch.onGlobalEvent
 import com.huanchengfly.tieba.post.arch.pageViewModel
 import com.huanchengfly.tieba.post.dataStore
 import com.huanchengfly.tieba.post.getInt
@@ -108,6 +117,7 @@ import com.huanchengfly.tieba.post.ui.page.destinations.ForumSearchPostPageDesti
 import com.huanchengfly.tieba.post.ui.page.destinations.NewThreadPageDestination
 import com.huanchengfly.tieba.post.ui.page.forum.threadlist.ForumThreadListPage
 import com.huanchengfly.tieba.post.ui.page.forum.threadlist.ForumThreadListUiEvent
+import com.huanchengfly.tieba.post.ui.utils.LightStatusBarIcons
 import com.huanchengfly.tieba.post.ui.widgets.compose.Avatar
 import com.huanchengfly.tieba.post.ui.widgets.compose.AvatarPlaceholder
 import com.huanchengfly.tieba.post.ui.widgets.compose.BackNavigationIcon
@@ -120,11 +130,13 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.MenuScope
 import com.huanchengfly.tieba.post.ui.widgets.compose.MyScaffold
 import com.huanchengfly.tieba.post.ui.widgets.compose.PagerTabIndicator
 import com.huanchengfly.tieba.post.ui.widgets.compose.ProvideShouldLoad
+import com.huanchengfly.tieba.post.ui.widgets.compose.PullToRefreshIndicator
 import com.huanchengfly.tieba.post.ui.widgets.compose.PullToRefreshLayout
 import com.huanchengfly.tieba.post.ui.widgets.compose.ScrollableTabRow
 import com.huanchengfly.tieba.post.ui.widgets.compose.Sizes
 import com.huanchengfly.tieba.post.ui.widgets.compose.TabClickMenu
 import com.huanchengfly.tieba.post.ui.widgets.compose.Toolbar
+import com.huanchengfly.tieba.post.ui.widgets.compose.ToolbarHeight
 import com.huanchengfly.tieba.post.ui.widgets.compose.picker.ListSinglePicker
 import com.huanchengfly.tieba.post.ui.widgets.compose.placeholder.PlaceholderHighlight
 import com.huanchengfly.tieba.post.ui.widgets.compose.placeholder.fade
@@ -139,6 +151,7 @@ import com.huanchengfly.tieba.post.utils.AccountUtil.LocalAccount
 import com.huanchengfly.tieba.post.utils.HistoryUtil
 import com.huanchengfly.tieba.post.utils.StringUtil.getShortNumString
 import com.huanchengfly.tieba.post.utils.appPreferences
+import com.huanchengfly.tieba.post.utils.compose.calcStatusBarColor
 import com.huanchengfly.tieba.post.utils.requestPinShortcut
 import com.ramcosta.composedestinations.annotation.DeepLink
 import com.ramcosta.composedestinations.annotation.Destination
@@ -146,7 +159,9 @@ import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 import kotlin.math.absoluteValue
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
@@ -224,102 +239,138 @@ private fun ForumHeader(
     onOpenForumInfo: () -> Unit,
     onBtnClick: () -> Unit,
     modifier: Modifier = Modifier,
+    cover: ForumCover? = null,
+    coverSpace: Dp = 0.dp,
 ) {
     val (forum) = forumInfoImmutableHolder
-    Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalAlignment = Alignment.CenterVertically
+    val isNight = ExtendedTheme.colors.isNightMode
+    // The cover is not in here, because it goes on behind the bar
+    Box(contentAlignment = Alignment.BottomCenter) {
+        Column(
+            modifier = modifier.padding(top = coverSpace),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Avatar(
-                data = forum.avatar,
-                size = Sizes.Large,
-                contentDescription = null
-            )
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier.clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onOpenForumInfo
-                    )
+                Avatar(
+                    data = forum.avatar,
+                    size = Sizes.Large,
+                    contentDescription = null
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Text(
-                        text = stringResource(id = R.string.title_forum, forum.name),
-                        style = MaterialTheme.typography.h6,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = onOpenForumInfo
+                        )
+                    ) {
+                        Text(
+                            text = stringResource(id = R.string.title_forum, forum.name),
+                            style = MaterialTheme.typography.h6,
+                            color = if (cover != null) Color.White else ExtendedTheme.colors.text,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
 //                    Icon(
 //                        imageVector = Icons.Rounded.KeyboardArrowRight,
 //                        contentDescription = null,
 //                        modifier = Modifier.size(16.dp)
 //                    )
-                }
-                AnimatedVisibility(visible = forum.is_like == 1) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        LinearProgressIndicator(
-                            progress = max(
-                                0F,
-                                min(
-                                    1F,
-                                    forum.cur_score * 1.0F / (max(1.0F, forum.levelup_score * 1.0F))
+                    }
+                    AnimatedVisibility(visible = forum.is_like == 1) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            val levelColor =
+                                if (cover != null) Color.White else ExtendedTheme.colors.primary
+                            LinearProgressIndicator(
+                                progress = max(
+                                    0F,
+                                    min(
+                                        1F,
+                                        forum.cur_score * 1.0F / (max(1.0F, forum.levelup_score * 1.0F))
+                                    )
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(100))
+                                    .height(8.dp),
+                                color = levelColor,
+                                backgroundColor = levelColor.copy(alpha = 0.25f)
+                            )
+                            val levelTextColor =
+                                if (cover != null) Color.White.copy(alpha = 0.85f)
+                                else ExtendedTheme.colors.textSecondary
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(
+                                        id = R.string.tip_forum_header_liked,
+                                        forum.user_level.toString(),
+                                        forum.level_name
+                                    ),
+                                    style = MaterialTheme.typography.caption,
+                                    color = levelTextColor,
+                                    fontSize = 10.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
                                 )
-                            ),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(100))
-                                .height(8.dp),
-                            color = ExtendedTheme.colors.primary,
-                            backgroundColor = ExtendedTheme.colors.primary.copy(alpha = 0.25f)
-                        )
-                        Text(
-                            text = stringResource(
-                                id = R.string.tip_forum_header_liked,
-                                forum.user_level.toString(),
-                                forum.level_name
-                            ),
-                            style = MaterialTheme.typography.caption,
-                            color = ExtendedTheme.colors.textSecondary,
-                            fontSize = 10.sp,
-                        )
+                                Text(
+                                    text = levelScoreText(forum.cur_score, forum.levelup_score),
+                                    style = MaterialTheme.typography.caption,
+                                    color = levelTextColor,
+                                    fontSize = 10.sp,
+                                    maxLines = 1
+                                )
+                            }
+                        }
                     }
                 }
-            }
-            val btnEnabled =
-                (forum.is_like != 1) || (forum.sign_in_info?.user_info?.is_sign_in != 1)
-            if (LocalAccount.current != null) {
-                Button(
-                    onClick = onBtnClick,
-                    elevation = null,
-                    shape = RoundedCornerShape(100),
-                    colors = ButtonDefaults.buttonColors(
-                        backgroundColor = ExtendedTheme.colors.primary,
-                        contentColor = ExtendedTheme.colors.onAccent
-                    ),
-                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 6.dp),
-                    enabled = btnEnabled
-                ) {
-                    val text = when {
-                        forum.is_like != 1 -> stringResource(id = R.string.button_follow)
-                        forum.sign_in_info?.user_info?.is_sign_in == 1 -> stringResource(
-                            id = R.string.button_signed_in,
-                            forum.sign_in_info.user_info.cont_sign_num
-                        )
+                val btnEnabled =
+                    (forum.is_like != 1) || (forum.sign_in_info?.user_info?.is_sign_in != 1)
+                if (LocalAccount.current != null) {
+                    Button(
+                        onClick = onBtnClick,
+                        elevation = null,
+                        shape = RoundedCornerShape(100),
+                        colors = when {
+                            cover == null -> ButtonDefaults.buttonColors(
+                                backgroundColor = ExtendedTheme.colors.primary,
+                                contentColor = ExtendedTheme.colors.onAccent
+                            )
 
-                        else -> stringResource(id = R.string.button_sign_in)
+                            else -> ButtonDefaults.buttonColors(
+                                backgroundColor = if (isNight) Color.White.copy(alpha = 0.25f) else Color.White,
+                                contentColor = if (isNight) Color.White else cover.day.accent,
+                                disabledBackgroundColor = Color.White.copy(alpha = 0.2f),
+                                disabledContentColor = Color.White.copy(alpha = 0.85f)
+                            )
+                        },
+                        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 6.dp),
+                        enabled = btnEnabled
+                    ) {
+                        val text = when {
+                            forum.is_like != 1 -> stringResource(id = R.string.button_follow)
+                            forum.sign_in_info?.user_info?.is_sign_in == 1 -> stringResource(
+                                id = R.string.button_signed_in,
+                                forum.sign_in_info.user_info.cont_sign_num
+                            )
+
+                            else -> stringResource(id = R.string.button_sign_in)
+                        }
+                        Text(text = text, fontSize = 13.sp)
                     }
-                    Text(text = text, fontSize = 13.sp)
                 }
             }
-        }
 //        Row(
 //            modifier = Modifier
 //                .clip(RoundedCornerShape(8.dp))
@@ -342,8 +393,16 @@ private fun ForumHeader(
 //                statText = stringResource(id = R.string.title_stat_posts_num)
 //            )
 //        }
+        }
     }
 }
+
+/** The points in the forum and those needed for the next level, which can be missing. */
+internal fun levelScoreText(score: Int, nextLevelScore: Int): String =
+    if (nextLevelScore > 0) "$score/$nextLevelScore" else "$score"
+
+/** Above the name, so that more of a picture can be seen. */
+private val CoverPictureSpace = 56.dp
 
 private suspend fun sendToDesktop(
     context: Context,
@@ -439,6 +498,14 @@ fun ForumPage(
         prop1 = ForumUiState::isError,
         initial = false
     )
+    val picture by viewModel.uiState.collectPartialAsState(
+        prop1 = ForumUiState::picture,
+        initial = null
+    )
+    val cover by viewModel.uiState.collectPartialAsState(
+        prop1 = ForumUiState::cover,
+        initial = null
+    )
     val forumInfo by viewModel.uiState.collectPartialAsState(
         prop1 = ForumUiState::forum,
         initial = null
@@ -472,11 +539,28 @@ fun ForumPage(
         )
     }
 
-    val isShowTopBarArea by remember {
-        derivedStateOf {
-            heightOffset.absoluteValue < headerHeight
+    val headerProgress by remember {
+        derivedStateOf { coverBarProgress(heightOffset.absoluteValue / headerHeight) }
+    }
+    // Without a cover it always is a normal bar
+    val barProgress by remember {
+        derivedStateOf { if (cover == null) 1f else headerProgress }
+    }
+
+    // The list only moves itself, but at the top the header belongs to it
+    fun expandHeader() = coroutineScope.launch {
+        var expected = heightOffset
+        animate(heightOffset, 0f, animationSpec = tween(450)) { offset, _ ->
+            // Scrolled by hand meanwhile
+            if (heightOffset != expected) this@launch.cancel()
+            else {
+                heightOffset = offset
+                expected = offset
+            }
         }
     }
+    onGlobalEvent<ForumThreadListUiEvent.BackToTop> { expandHeader() }
+    onGlobalEvent<GlobalEvent.ScrollToTop> { expandHeader() }
 
     val unlikeDialogState = rememberDialogState()
     val shareState = rememberDialogState()
@@ -568,6 +652,8 @@ fun ForumPage(
                 LoadingPlaceholder(forumName)
             }
         ) {
+            LightStatusBarIcons(enabled = coverIconProgress(barProgress) < 0.5f)
+
             MyScaffold(
                 scaffoldState = scaffoldState,
                 backgroundColor = Color.Transparent,
@@ -575,7 +661,8 @@ fun ForumPage(
                 topBar = {
                     ForumToolbar(
                         forumName = forumName,
-                        showTitle = !isShowTopBarArea,
+                        titleAlpha = { barNameAlpha(headerProgress) },
+                        barProgress = { barProgress },
                         showActions = showToolbarActions,
                         onShare = { shareState.show() },
                         onOpenChannels = forumInfo?.takeIf { hasChannels == true }?.let {
@@ -682,8 +769,40 @@ fun ForumPage(
                     }
                 }
 
+                // The content begins below the bar, and is not told how high that is
+                val topBarHeight = ToolbarHeight +
+                        WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+                val topBarHeightPx = with(density) { topBarHeight.roundToPx() }
+                // Would be visible through a translucent bar
+                val isTopBarTranslucent = ExtendedTheme.colors.topBar.alpha < 1f
+
                 PullToRefreshLayout(
                     refreshing = isFakeLoading,
+                    indicator = { isRefreshing, willLoad ->
+                        PullToRefreshIndicator(
+                            isRefreshing = isRefreshing,
+                            willLoad = willLoad,
+                            color = if (cover != null) Color.White else Color.Unspecified,
+                            modifier = Modifier.align(Alignment.TopCenter)
+                        )
+                    },
+                    background = { pullOffset ->
+                        cover?.let {
+                            ForumCoverBackdrop(
+                                cover = it,
+                                picture = picture,
+                                isNight = ExtendedTheme.colors.isNightMode,
+                                topBarHeight = topBarHeight,
+                                fullHeight = { topBarHeightPx + headerHeight.roundToInt() },
+                                collapsedHeight = { -heightOffset.roundToInt() },
+                                pullOffset = pullOffset,
+                                barProgress = { barProgress },
+                                modifier = Modifier.graphicsLayer {
+                                    if (isTopBarTranslucent) alpha = 1f - barProgress
+                                }
+                            )
+                        }
+                    },
                     onRefresh = {
                         coroutineScope.emitGlobalEvent(
                             ForumThreadListUiEvent.Refresh(
@@ -747,10 +866,20 @@ fun ForumPage(
                                     }
                                 }
                             }
+                            val coverSpace by animateDpAsState(
+                                targetValue =
+                                    if (cover != null && picture != null) CoverPictureSpace else 0.dp,
+                                animationSpec = tween(250),
+                                label = "CoverSpace"
+                            )
                             Box(
                                 modifier = Modifier
                                     .height(containerHeight)
                                     .clipToBounds()
+                                    .dissolveUnderBar(
+                                        collapsedHeight = { -heightOffset },
+                                        alpha = { headerNameAlpha(headerProgress) }
+                                    )
                             ) {
                                 Box(
                                     modifier = Modifier
@@ -759,12 +888,17 @@ fun ForumPage(
                                             unbounded = true
                                         )
                                         .onSizeChanged {
+                                            // Stays closed when the picture arrives late
+                                            val isClosed = heightOffset <= -headerHeight
                                             headerHeight = it.height.toFloat()
+                                            if (isClosed) heightOffset = -headerHeight
                                         }
                                 ) {
                                     forumInfo?.let { holder ->
                                         ForumHeader(
                                             forumInfoImmutableHolder = holder,
+                                            cover = cover,
+                                            coverSpace = coverSpace,
                                             onOpenForumInfo = {
                                                 navigator.navigate(
                                                     ForumDetailPageDestination(
@@ -976,7 +1110,7 @@ fun LoadingPlaceholder(
         topBar = {
             ForumToolbar(
                 forumName = forumName,
-                showTitle = false
+                titleAlpha = { 0f }
             )
         }
     ) { contentPadding ->
@@ -1036,32 +1170,50 @@ private fun BackNavigationIconPlaceholder() {
 @Composable
 private fun ForumToolbar(
     forumName: String,
-    showTitle: Boolean,
+    titleAlpha: () -> Float,
     showActions: Boolean = false,
     onShare: () -> Unit = {},
     onOpenChannels: (() -> Unit)? = null,
     menuContent: @Composable (MenuScope.() -> Unit)? = null,
     forumId: Long? = null,
+    /** See [coverBarProgress] */
+    barProgress: () -> Float = { 1f },
 ) {
     val navigator = LocalNavigator.current
+    val progress = barProgress()
+    val barColor = ExtendedTheme.colors.topBar
+    val statusBarColor = barColor.calcStatusBarColor()
+    val iconColor =
+        lerp(Color.White, ExtendedTheme.colors.onTopBar, coverIconProgress(progress))
     Toolbar(
+        backgroundColor = barColor.copy(alpha = barColor.alpha * progress),
+        statusBarColor = statusBarColor.copy(alpha = statusBarColor.alpha * progress),
+        contentColor = iconColor,
         title = {
-            if (showTitle) Text(
+            val isTitleVisible by remember(titleAlpha) { derivedStateOf { titleAlpha() > 0f } }
+            if (isTitleVisible) Text(
                 text = stringResource(
                     id = R.string.title_forum,
                     forumName
                 ),
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.graphicsLayer {
+                    alpha = titleAlpha()
+                    // Comes from below, where the name in the header went
+                    translationY = (1f - alpha) * 12.dp.toPx()
+                }
             )
         },
-        navigationIcon = { BackNavigationIcon(onBackPressed = { navigator.navigateUp() }) },
+        navigationIcon = {
+            BackNavigationIcon(color = iconColor, onBackPressed = { navigator.navigateUp() })
+        },
         actions = {
             // The first one, so that the others stay where they are if it comes later
             ToolbarAction(visible = showActions && onOpenChannels != null) {
                 IconButton(onClick = { onOpenChannels?.invoke() }) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.Chat,
+                        imageVector = Icons.Rounded.Tag,
                         contentDescription = stringResource(id = R.string.title_forum_chat_channels)
                     )
                 }

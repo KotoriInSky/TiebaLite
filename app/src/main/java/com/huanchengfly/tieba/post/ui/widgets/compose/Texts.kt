@@ -2,14 +2,19 @@ package com.huanchengfly.tieba.post.ui.widgets.compose
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.material.Icon
@@ -27,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -525,5 +531,93 @@ fun HighlightText(
         inlineContent = inlineContent,
         onTextLayout = onTextLayout,
         style = style,
+    )
+}
+
+/**
+ * A chip of two parts: the [level] on solid [color], and next to it the [title] it stands for.
+ * The title has the color of normal text, because many level colors are too light for reading.
+ */
+@Composable
+fun buildLevelChipInlineContent(
+    level: String,
+    title: String,
+    color: Color,
+    textStyle: TextStyle = LocalTextStyle.current,
+): InlineTextContent {
+    val verticalPadding = 2.dp
+    val innerPadding = 4.dp
+    // More room at the round ends
+    val outerPadding = 6.dp
+
+    val levelBackground = lerp(color, Color.Black, 0.2f)
+
+    val fontSizePx = textStyle.fontSize.value.spToPxFloat() - 3.dp.value.dpToPxFloat()
+    val fontSize = fontSizePx.pxToSpFloat().sp
+    val chipTextStyle = textStyle.copy(
+        fontSize = fontSize,
+        lineHeight = fontSize,
+        lineHeightStyle = LineHeightStyle(
+            alignment = LineHeightStyle.Alignment.Center,
+            trim = LineHeightStyle.Trim.Both
+        )
+    )
+    val textMeasurer = rememberTextMeasurer()
+    val lineHeightPx = remember(textStyle) { textMeasurer.measure(level, textStyle).size.height }
+    val textWidthPx = remember(level, title, chipTextStyle) {
+        textMeasurer.measure(level, chipTextStyle.copy(fontWeight = FontWeight.Bold)).size.width +
+                textMeasurer.measure(title, chipTextStyle).size.width
+    }
+    // The size is rounded on its way through sp, so it needs a bit more than that
+    val widthPx = textWidthPx + ((innerPadding + outerPadding) * 2 + 1.dp).value.dpToPxFloat()
+
+    return InlineTextContent(
+        placeholder = Placeholder(
+            width = widthPx.pxToSpFloat().sp,
+            height = lineHeightPx.pxToSpFloat().sp,
+            placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter
+        ),
+        children = {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min)
+                        .clip(RoundedCornerShape(100))
+                        .background(color.copy(alpha = 0.2f))
+                ) {
+                    Text(
+                        text = level,
+                        style = chipTextStyle,
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .background(levelBackground)
+                            .padding(start = outerPadding, end = innerPadding)
+                            .wrapContentHeight()
+                    )
+                    Text(
+                        text = title,
+                        style = chipTextStyle,
+                        color = ExtendedTheme.colors.text,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(
+                            start = innerPadding,
+                            end = outerPadding,
+                            top = verticalPadding,
+                            bottom = verticalPadding
+                        )
+                    )
+                }
+            }
+        }
     )
 }

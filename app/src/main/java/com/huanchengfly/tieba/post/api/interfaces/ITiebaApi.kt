@@ -4,6 +4,7 @@ import com.huanchengfly.tieba.post.api.ForumSortType
 import com.huanchengfly.tieba.post.api.SearchThreadFilter
 import com.huanchengfly.tieba.post.api.SearchThreadOrder
 import com.huanchengfly.tieba.post.api.models.*
+import com.huanchengfly.tieba.post.api.models.ForumHeadBean
 import com.huanchengfly.tieba.post.api.models.protos.addPollPost.AddPollPostResponse
 import com.huanchengfly.tieba.post.api.models.protos.addPost.AddPostResponse
 import com.huanchengfly.tieba.post.api.models.protos.addThread.AddThreadResponse
@@ -35,10 +36,10 @@ import com.huanchengfly.tieba.post.api.retrofit.ApiResult
 import com.huanchengfly.tieba.post.models.DislikeBean
 import com.huanchengfly.tieba.post.models.MyInfoBean
 import com.huanchengfly.tieba.post.models.PhotoInfoBean
+import java.io.File
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.flow.Flow
 import retrofit2.Call
-import java.io.File
 
 interface ITiebaApi {
     /**
@@ -1637,6 +1638,11 @@ interface ITiebaApi {
      * 获取有聊天频道的吧（需登录）
      */
     fun channelForumsFlow(): Flow<ChannelListBean>
+
+    /**
+     * 获取吧头图（无需登录）
+     */
+    fun forumHeadFlow(forumName: String): Flow<ForumHeadBean>
 
     /**
      * 获取吧内的聊天频道（无需登录）

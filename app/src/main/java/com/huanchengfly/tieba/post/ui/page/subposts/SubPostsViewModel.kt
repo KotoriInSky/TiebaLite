@@ -12,7 +12,6 @@ import com.huanchengfly.tieba.post.api.models.protos.ThreadInfo
 import com.huanchengfly.tieba.post.api.models.protos.User
 import com.huanchengfly.tieba.post.api.models.protos.contentRenders
 import com.huanchengfly.tieba.post.api.models.protos.pbFloor.PbFloorResponse
-import com.huanchengfly.tieba.post.api.models.protos.renders
 import com.huanchengfly.tieba.post.api.models.protos.updateAgreeStatus
 import com.huanchengfly.tieba.post.arch.BaseViewModel
 import com.huanchengfly.tieba.post.arch.ImmutableHolder
@@ -49,6 +48,11 @@ class SubPostsViewModel @Inject constructor() :
     override fun dispatchEvent(partialChange: SubPostsPartialChange): UiEvent? =
         when (partialChange) {
             is SubPostsPartialChange.Load.Success -> SubPostsUiEvent.ScrollToSubPosts
+
+            is SubPostsPartialChange.LoadMyReply.Success -> SubPostsUiEvent.ScrollToMyReply(
+                partialChange.replyId
+            ).takeIf { partialChange.subPosts.any { it.id == partialChange.replyId } }
+
             else -> null
         }
 
@@ -60,6 +64,8 @@ class SubPostsViewModel @Inject constructor() :
                 intentFlow.filterIsInstance<SubPostsUiIntent.Load>()
                     .flatMapConcat { it.producePartialChange() },
                 intentFlow.filterIsInstance<SubPostsUiIntent.LoadMore>()
+                    .flatMapConcat { it.producePartialChange() },
+                intentFlow.filterIsInstance<SubPostsUiIntent.LoadMyReply>()
                     .flatMapConcat { it.producePartialChange() },
                 intentFlow.filterIsInstance<SubPostsUiIntent.Agree>()
                     .flatMapConcat { it.producePartialChange() },
@@ -77,7 +83,7 @@ class SubPostsViewModel @Inject constructor() :
                     val subPosts = response.data_?.subpost_list.orEmpty().map {
                         SubPostItemData(
                             it.wrapImmutable(),
-                            it.content.renders.toImmutableList(),
+                            it.contentRenders,
                         )
                     }.toImmutableList()
                     SubPostsPartialChange.Load.Success(
@@ -104,7 +110,7 @@ class SubPostsViewModel @Inject constructor() :
                     val subPosts = response.data_?.subpost_list.orEmpty().map {
                         SubPostItemData(
                             it.wrapImmutable(),
-                            it.content.renders.toImmutableList(),
+                            it.contentRenders,
                         )
                     }.toImmutableList()
                     SubPostsPartialChange.LoadMore.Success(
@@ -117,6 +123,25 @@ class SubPostsViewModel @Inject constructor() :
                 }
                 .onStart { emit(SubPostsPartialChange.LoadMore.Start) }
                 .catch { emit(SubPostsPartialChange.LoadMore.Failure(it)) }
+
+        private fun SubPostsUiIntent.LoadMyReply.producePartialChange(): Flow<SubPostsPartialChange.LoadMyReply> =
+            TiebaApi.getInstance()
+                // Answers with the page that contains the reply
+                .pbFloorFlow(threadId, postId, forumId, 1, replyId)
+                .map<PbFloorResponse, SubPostsPartialChange.LoadMyReply> { response ->
+                    val page = checkNotNull(response.data_?.page)
+                    SubPostsPartialChange.LoadMyReply.Success(
+                        replyId,
+                        response.data_?.subpost_list.orEmpty()
+                            .map { SubPostItemData(it) }
+                            .toImmutableList(),
+                        page.current_page < page.total_page,
+                        page.current_page,
+                        page.total_page,
+                        page.total_count,
+                    )
+                }
+                .catch { emit(SubPostsPartialChange.LoadMyReply.Failure(it)) }
 
         private fun SubPostsUiIntent.Agree.producePartialChange(): Flow<SubPostsPartialChange.Agree> =
             TiebaApi.getInstance()
@@ -150,6 +175,14 @@ sealed interface SubPostsUiIntent : UiIntent {
         val postId: Long,
         val subPostId: Long = 0L,
         val page: Int = 1,
+    ) : SubPostsUiIntent
+
+    /** Adds the reply that was just sent. */
+    data class LoadMyReply(
+        val forumId: Long,
+        val threadId: Long,
+        val postId: Long,
+        val replyId: Long,
     ) : SubPostsUiIntent
 
     data class Agree(
@@ -218,7 +251,7 @@ sealed interface SubPostsPartialChange : PartialChange<SubPostsUiState> {
                     currentPage = currentPage,
                     totalPage = totalPage,
                     totalCount = totalCount,
-                    subPosts = (oldState.subPosts + subPosts).toImmutableList(),
+                    subPosts = oldState.subPosts.withPage(subPosts),
                 )
 
                 is Failure -> oldState.copy(
@@ -237,6 +270,45 @@ sealed interface SubPostsPartialChange : PartialChange<SubPostsUiState> {
         ) : LoadMore()
 
         data class Failure(val throwable: Throwable) : LoadMore()
+    }
+
+    sealed class LoadMyReply : SubPostsPartialChange {
+        override fun reduce(oldState: SubPostsUiState): SubPostsUiState =
+            when (this) {
+                is Success -> if (currentPage in oldState.currentPage..oldState.currentPage + 1) {
+                    oldState.copy(
+                        hasMore = hasMore,
+                        currentPage = currentPage,
+                        totalPage = totalPage,
+                        totalCount = totalCount,
+                        subPosts = oldState.subPosts.withPage(subPosts),
+                    )
+                } else {
+                    // Pages are missing in between, so the reply waits at the top until its
+                    // own page is loaded
+                    val myReply = subPosts.filter { it.id == replyId }
+                    oldState.copy(
+                        totalPage = totalPage,
+                        totalCount = totalCount,
+                        subPosts = (myReply + oldState.subPosts.filter { it.id != replyId })
+                            .toImmutableList(),
+                    )
+                }
+
+                // It was sent nevertheless, and is there after the next refresh
+                is Failure -> oldState
+            }
+
+        data class Success(
+            val replyId: Long,
+            val subPosts: ImmutableList<SubPostItemData>,
+            val hasMore: Boolean,
+            val currentPage: Int,
+            val totalPage: Int,
+            val totalCount: Int,
+        ) : LoadMyReply()
+
+        data class Failure(val throwable: Throwable) : LoadMyReply()
     }
 
     sealed class Agree : SubPostsPartialChange {
@@ -316,7 +388,7 @@ data class SubPostItemData(
         subPost: SubPostList,
     ) : this(
         subPost.wrapImmutable(),
-        subPost.content.renders.toImmutableList(),
+        subPost.contentRenders,
         subPost.shouldBlock()
     )
 
@@ -325,6 +397,14 @@ data class SubPostItemData(
 
     val author: ImmutableHolder<User>?
         get() = subPost.get { author }?.wrapImmutable()
+}
+
+/** Replies that are there already move to where the [page] has them. */
+private fun List<SubPostItemData>.withPage(
+    page: List<SubPostItemData>,
+): ImmutableList<SubPostItemData> {
+    val pageIds = page.mapTo(HashSet()) { it.id }
+    return (filter { it.id !in pageIds } + page).toImmutableList()
 }
 
 private fun SubPostItemData.updateAgreeStatus(hasAgreed: Int): SubPostItemData =
@@ -349,4 +429,6 @@ data class SubPostsUiState(
 
 sealed interface SubPostsUiEvent : UiEvent {
     data object ScrollToSubPosts : SubPostsUiEvent
+
+    data class ScrollToMyReply(val replyId: Long) : SubPostsUiEvent
 }
