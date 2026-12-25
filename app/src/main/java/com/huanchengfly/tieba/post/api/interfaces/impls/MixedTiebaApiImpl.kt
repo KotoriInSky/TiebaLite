@@ -17,7 +17,6 @@ import com.huanchengfly.tieba.post.api.getScreenHeight
 import com.huanchengfly.tieba.post.api.getScreenWidth
 import com.huanchengfly.tieba.post.api.interfaces.ITiebaApi
 import com.huanchengfly.tieba.post.api.models.AddScoreBean
-import com.huanchengfly.tieba.post.api.models.ThreadScoreListBean
 import com.huanchengfly.tieba.post.api.models.AgreeBean
 import com.huanchengfly.tieba.post.api.models.ChannelDetailBean
 import com.huanchengfly.tieba.post.api.models.ChannelListBean
@@ -25,8 +24,8 @@ import com.huanchengfly.tieba.post.api.models.CheckReportBean
 import com.huanchengfly.tieba.post.api.models.CollectDataBean
 import com.huanchengfly.tieba.post.api.models.CommonResponse
 import com.huanchengfly.tieba.post.api.models.FollowBean
-import com.huanchengfly.tieba.post.api.models.ForumPageBean
 import com.huanchengfly.tieba.post.api.models.ForumGuideBean
+import com.huanchengfly.tieba.post.api.models.ForumPageBean
 import com.huanchengfly.tieba.post.api.models.ForumRecommend
 import com.huanchengfly.tieba.post.api.models.GetForumListBean
 import com.huanchengfly.tieba.post.api.models.InitNickNameBean
@@ -48,6 +47,7 @@ import com.huanchengfly.tieba.post.api.models.SignResultBean
 import com.huanchengfly.tieba.post.api.models.SubFloorListBean
 import com.huanchengfly.tieba.post.api.models.Sync
 import com.huanchengfly.tieba.post.api.models.ThreadContentBean
+import com.huanchengfly.tieba.post.api.models.ThreadScoreListBean
 import com.huanchengfly.tieba.post.api.models.ThreadStoreBean
 import com.huanchengfly.tieba.post.api.models.UserLikeForumBean
 import com.huanchengfly.tieba.post.api.models.UserPostBean
@@ -129,9 +129,11 @@ import com.huanchengfly.tieba.post.api.models.protos.userPost.UserPostResponse
 import com.huanchengfly.tieba.post.api.models.web.ForumBean
 import com.huanchengfly.tieba.post.api.models.web.ForumHome
 import com.huanchengfly.tieba.post.api.models.web.HotMessageListBean
+import com.huanchengfly.tieba.post.api.preferNew
 import com.huanchengfly.tieba.post.api.retrofit.ApiResult
 import com.huanchengfly.tieba.post.api.retrofit.RetrofitTiebaApi
 import com.huanchengfly.tieba.post.api.retrofit.body.MyMultipartBody
+import com.huanchengfly.tieba.post.api.retrofit.interfaces.OfficialProtobufTiebaApi
 import com.huanchengfly.tieba.post.api.urlEncode
 import com.huanchengfly.tieba.post.models.DislikeBean
 import com.huanchengfly.tieba.post.models.MyInfoBean
@@ -140,16 +142,16 @@ import com.huanchengfly.tieba.post.toJson
 import com.huanchengfly.tieba.post.utils.AccountUtil
 import com.huanchengfly.tieba.post.utils.CuidUtils
 import com.huanchengfly.tieba.post.utils.ImageUtil
+import java.io.File
+import java.io.FileInputStream
+import java.io.IOException
+import java.net.URLEncoder
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import okhttp3.RequestBody.Companion.asRequestBody
 import retrofit2.Call
-import java.io.File
-import java.io.FileInputStream
-import java.io.IOException
-import java.net.URLEncoder
 
 object MixedTiebaApiImpl : ITiebaApi {
     private const val FORUM_GUIDE_PAGE_SIZE = 50
@@ -492,9 +494,14 @@ object MixedTiebaApiImpl : ITiebaApi {
         )
 
     override fun threadStoreFlow(page: Int, pageSize: Int): Flow<ThreadStoreBean> =
-        RetrofitTiebaApi.OFFICIAL_TIEBA_API.threadStoreFlow(
-            pageSize,
-            pageSize * page
+        preferNew(
+            new = RetrofitTiebaApi.OFFICIAL_TIEBA_API.threadStoreFlow(
+                pageSize,
+                pageSize * page,
+                client_version = ClientVersion.TIEBA_V12.version
+            ),
+            old = RetrofitTiebaApi.OFFICIAL_TIEBA_API.threadStoreFlow(pageSize, pageSize * page),
+            isUsable = { it.storeThread != null }
         )
 
     override fun removeStore(threadId: String, tbs: String): Call<CommonResponse> =
@@ -556,15 +563,22 @@ object MixedTiebaApiImpl : ITiebaApi {
     override fun replyMeAsync(page: Int): Deferred<ApiResult<MessageListBean>> =
         RetrofitTiebaApi.NEW_TIEBA_API.replyMeAsync(page)
 
-    override fun replyMeFlow(page: Int): Flow<MessageListBean> =
-        RetrofitTiebaApi.NEW_TIEBA_API.replyMeFlow(page)
+    override fun replyMeFlow(page: Int): Flow<MessageListBean> = preferNew(
+        new = RetrofitTiebaApi.NEW_TIEBA_API.replyMeFlow(page, ClientVersion.TIEBA_V12.version),
+        old = RetrofitTiebaApi.NEW_TIEBA_API.replyMeFlow(page),
+        isUsable = { it.replyList.isUsable() }
+    )
 
     override fun atMe(page: Int): Call<MessageListBean> = RetrofitTiebaApi.NEW_TIEBA_API.atMe(page)
 
     override fun atMeAsync(page: Int): Deferred<ApiResult<MessageListBean>> =
         RetrofitTiebaApi.NEW_TIEBA_API.atMeAsync(page)
 
-    override fun atMeFlow(page: Int): Flow<MessageListBean> = RetrofitTiebaApi.NEW_TIEBA_API.atMeFlow(page)
+    override fun atMeFlow(page: Int): Flow<MessageListBean> = preferNew(
+        new = RetrofitTiebaApi.NEW_TIEBA_API.atMeFlow(page, ClientVersion.TIEBA_V12.version),
+        old = RetrofitTiebaApi.NEW_TIEBA_API.atMeFlow(page),
+        isUsable = { it.atList.isUsable() }
+    )
 
     override fun agreeMe(page: Int): Call<MessageListBean> =
         RetrofitTiebaApi.NEW_TIEBA_API.agreeMe(page)
@@ -1011,31 +1025,38 @@ object MixedTiebaApiImpl : ITiebaApi {
         lastRequestUnix: Long,
         loadType: Int
     ): Flow<UserLikeResponse> {
-        return RetrofitTiebaApi.OFFICIAL_PROTOBUF_TIEBA_API.userLikeFlow(
+        fun request(api: OfficialProtobufTiebaApi, clientVersion: ClientVersion) = api.userLikeFlow(
             buildProtobufRequestBody(
                 UserLikeRequest(
                     UserLikeRequestData(
-                        common = buildCommonRequest(),
+                        common = buildCommonRequest(clientVersion = clientVersion),
                         pageTag = pageTag,
                         lastRequestUnix = lastRequestUnix,
                         followType = 1,
                         loadType = loadType
                     )
-                )
+                ),
+                clientVersion = clientVersion
             )
+        )
+        return preferNew(
+            new = request(RetrofitTiebaApi.OFFICIAL_PROTOBUF_TIEBA_V12_API, ClientVersion.TIEBA_V12),
+            old = request(RetrofitTiebaApi.OFFICIAL_PROTOBUF_TIEBA_API, ClientVersion.TIEBA_V11),
+            isUsable = { !it.data_?.threadInfo.isNullOrEmpty() }
         )
     }
 
     override fun hotThreadListFlow(tabCode: String): Flow<HotThreadListResponse> {
-        return RetrofitTiebaApi.OFFICIAL_PROTOBUF_TIEBA_API.hotThreadListFlow(
+        return RetrofitTiebaApi.OFFICIAL_PROTOBUF_TIEBA_V12_API.hotThreadListFlow(
             buildProtobufRequestBody(
                 HotThreadListRequest(
                     HotThreadListRequestData(
-                        common = buildCommonRequest(),
+                        common = buildCommonRequest(clientVersion = ClientVersion.TIEBA_V12),
                         tabCode = tabCode,
                         tabId = "1"
                     )
-                )
+                ),
+                clientVersion = ClientVersion.TIEBA_V12
             )
         )
     }
@@ -1654,6 +1675,9 @@ object MixedTiebaApiImpl : ITiebaApi {
     ): Flow<AddScoreBean> =
         RetrofitTiebaApi.OFFICIAL_TIEBA_API.addScoreFlow(threadId, forumId, itemId, score)
 
+    override fun channelForumsFlow(): Flow<ChannelListBean> =
+        RetrofitTiebaApi.OFFICIAL_TIEBA_API.channelForumsFlow()
+
     override fun forumChannelsFlow(forumId: Long): Flow<ChannelListBean> =
         RetrofitTiebaApi.OFFICIAL_TIEBA_API.forumChannelsFlow(forumId)
 
@@ -1663,3 +1687,7 @@ object MixedTiebaApiImpl : ITiebaApi {
     override fun channelDetailFlow(channelId: Long): Flow<ChannelDetailBean> =
         RetrofitTiebaApi.OFFICIAL_TIEBA_API.channelDetailFlow(channelId)
 }
+
+/** The pages can't do without these. */
+private fun List<MessageListBean.MessageInfoBean>?.isUsable(): Boolean =
+    this != null && all { it.threadId != null && it.postId != null && it.time != null }

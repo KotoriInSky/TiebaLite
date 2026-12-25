@@ -35,14 +35,20 @@ data class PrivateChatPeer(
     val uid: Long = 0,
     val name: String = "",
     val portrait: String = "",
+    /** One of the accounts Tieba itself writes with. They do not read answers. */
+    val official: Boolean = false,
+    /** The user name of the Baidu account. Missing in what older versions saved. */
+    val userName: String? = null,
 ) : LitePalSupport() {
     val id: Long = 0L
 }
 
-/** The last message an [account] fetched from the server. */
+/** The last message an [account] fetched from one of its mailboxes. */
 data class PrivateChatPosition(
     val account: String = "",
     val messageId: Long = 0,
+    /** 0 in what older versions saved. They skipped messages when they fetched the first time. */
+    val mailboxType: Int = 0,
 ) : LitePalSupport() {
     val id: Long = 0L
 }

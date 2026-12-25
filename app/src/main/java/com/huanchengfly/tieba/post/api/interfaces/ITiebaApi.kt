@@ -1634,6 +1634,11 @@ interface ITiebaApi {
     ): Flow<AddScoreBean>
 
     /**
+     * 获取有聊天频道的吧（需登录）
+     */
+    fun channelForumsFlow(): Flow<ChannelListBean>
+
+    /**
      * 获取吧内的聊天频道（无需登录）
      */
     fun forumChannelsFlow(forumId: Long): Flow<ChannelListBean>

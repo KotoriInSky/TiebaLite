@@ -26,6 +26,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.huanchengfly.tieba.post.R
+import com.huanchengfly.tieba.post.api.models.MessageListBean
 import com.huanchengfly.tieba.post.arch.collectPartialAsState
 import com.huanchengfly.tieba.post.arch.pageViewModel
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
@@ -44,6 +45,7 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.LoadMoreLayout
 import com.huanchengfly.tieba.post.ui.widgets.compose.MyLazyColumn
 import com.huanchengfly.tieba.post.ui.widgets.compose.Sizes
 import com.huanchengfly.tieba.post.ui.widgets.compose.UserHeader
+import com.huanchengfly.tieba.post.ui.widgets.compose.userNameString
 import com.huanchengfly.tieba.post.utils.DateTimeUtils
 import com.huanchengfly.tieba.post.utils.StringUtil
 import kotlinx.collections.immutable.persistentListOf
@@ -152,8 +154,10 @@ fun NotificationsListPage(
                                         },
                                         name = {
                                             Text(
-                                                text = info.replyer.nameShow ?: info.replyer.name
-                                                ?: ""
+                                                text = userNameString(
+                                                    info.replyer.name,
+                                                    info.replyer.nameShow
+                                                )
                                             )
                                         },
                                         onClick = {
@@ -189,13 +193,13 @@ fun NotificationsListPage(
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(6.dp))
                                             .clickable {
-                                                if ("1" == info.isFloor && info.quotePid != null) {
-                                                    // quote_pid may point to either the floor or a sub-post,
-                                                    // so let pb/floor resolve it as a sub-post id
+                                                val quotedPostId = info.quotedPostId(type)
+                                                if (quotedPostId != null) {
                                                     navigator.navigate(
                                                         SubPostsPageDestination(
                                                             threadId = info.threadId!!.toLong(),
-                                                            subPostId = info.quotePid.toLong(),
+                                                            postId = quotedPostId,
+                                                            subPostId = quotedPostId,
                                                             loadFromSubPost = true,
                                                         )
                                                     )
@@ -230,5 +234,18 @@ fun NotificationsListPage(
             backgroundColor = ExtendedTheme.colors.pullRefreshIndicator,
             contentColor = ExtendedTheme.colors.primary,
         )
+    }
+}
+
+/**
+ * What the quote on the card shows: a floor, a reply in a floor, or null for the thread.
+ *
+ * Nobody says which of the first two it is. The server finds both as a post ID, but only replies
+ * as a sub-post ID.
+ */
+internal fun MessageListBean.MessageInfoBean.quotedPostId(type: NotificationsType): Long? {
+    if (type != NotificationsType.ReplyMe || isFloor != "1") return null
+    return listOf(quotePid, postId).firstNotNullOfOrNull { id ->
+        id?.toLongOrNull()?.takeIf { it > 0 }
     }
 }

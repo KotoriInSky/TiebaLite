@@ -73,7 +73,9 @@ interface NewTiebaApi {
     @POST("/c/u/feed/replyme")
     @FormUrlEncoded
     fun replyMeFlow(
-        @Field("pn") page: Int = 0
+        @Field("pn") page: Int = 0,
+        @Field("_client_version") clientVersion: String = "8.2.2",
+        @retrofit2.http.Header(Header.USER_AGENT) userAgent: String = "bdtb for Android $clientVersion",
     ): Flow<MessageListBean>
 
     @Headers("${Header.FORCE_LOGIN}: ${Header.FORCE_LOGIN_TRUE}")
@@ -94,7 +96,9 @@ interface NewTiebaApi {
     @POST("/c/u/feed/atme")
     @FormUrlEncoded
     fun atMeFlow(
-        @Field("pn") page: Int = 0
+        @Field("pn") page: Int = 0,
+        @Field("_client_version") clientVersion: String = "8.2.2",
+        @retrofit2.http.Header(Header.USER_AGENT) userAgent: String = "bdtb for Android $clientVersion",
     ): Flow<MessageListBean>
 
     @Headers("${Header.FORCE_LOGIN}: ${Header.FORCE_LOGIN_TRUE}")

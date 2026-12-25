@@ -13,7 +13,9 @@ import kotlinx.serialization.json.contentOrNull
 sealed interface ChatContent {
     data class Text(val text: String) : ChatContent
 
-    /** Width and height are 0 if unknown. */
+    /**
+     * Width and height are 0 if unknown. The [url] is empty if the server took the picture away.
+     */
     data class Picture(
         val url: String,
         val originUrl: String,
@@ -64,8 +66,8 @@ sealed interface ChatContent {
             } ?: Unsupported
         }
 
-        private fun JsonObject.toPicture(): Picture? {
-            val url = text("src", "big_src") ?: return null
+        private fun JsonObject.toPicture(): Picture {
+            val url = text("src", "big_src").orEmpty()
             val size = text("bsize")?.split(',')?.mapNotNull { it.trim().toIntOrNull() }.orEmpty()
             return Picture(
                 url = url,

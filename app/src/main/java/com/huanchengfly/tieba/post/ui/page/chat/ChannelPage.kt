@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -466,10 +467,19 @@ private fun ChannelInput(
                 )
             }
 
+            // In the place of the input field, until it is known whether the user may talk
+            current !is ChannelInputState.Known -> SkeletonShape(
+                shape = RoundedCornerShape(20.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .height(40.dp)
+            )
+
             else -> Text(
-                text = (current as? ChannelInputState.Known)?.access
-                    ?.let { it.reason.ifEmpty { stringResource(id = R.string.text_channel_cannot_talk) } }
-                    ?: stringResource(id = R.string.text_channel_access_loading),
+                text = current.access.reason
+                    .ifEmpty { stringResource(id = R.string.text_channel_cannot_talk) },
                 color = ExtendedTheme.colors.textSecondary,
                 style = MaterialTheme.typography.caption,
                 textAlign = TextAlign.Center,

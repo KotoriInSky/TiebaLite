@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import com.huanchengfly.tieba.post.App
 import com.huanchengfly.tieba.post.R
+import com.huanchengfly.tieba.post.api.TiebaApi
 import com.huanchengfly.tieba.post.api.im.ImServerException
 import com.huanchengfly.tieba.post.api.im.ImSession
 import com.huanchengfly.tieba.post.api.retrofit.exception.getErrorMessage
@@ -14,6 +15,8 @@ import com.huanchengfly.tieba.post.models.database.Account
 import com.huanchengfly.tieba.post.models.database.PrivateChatPeer
 import com.huanchengfly.tieba.post.models.database.PrivateMessage
 import com.huanchengfly.tieba.post.utils.AccountUtil
+import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -32,6 +35,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -40,7 +44,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.io.IOException
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 @Immutable
 data class Conversation(
@@ -67,6 +72,10 @@ object PrivateMessageRepository {
     private val activeSession = MutableStateFlow<ActiveSession?>(null)
     private val reconnects = MutableStateFlow(0)
     private val disconnects = MutableStateFlow(0)
+
+    /** Counts the attempts to get new messages, whether they worked or not. */
+    private val finishedFetches = MutableStateFlow(0)
+    private val askedUserNames = ConcurrentHashMap.newKeySet<Long>()
     private val mutableSendErrors = MutableSharedFlow<String>(extraBufferCapacity = 1)
 
     private val account: Flow<Account?> =
@@ -123,8 +132,35 @@ object PrivateMessageRepository {
 
     fun reconnect() = reconnects.update { it + 1 }
 
+    /** Asks for new messages and returns once there is an answer. Only works while connected. */
+    suspend fun refresh() {
+        val before = finishedFetches.value
+        val session = activeSession.value?.session
+        when {
+            session != null -> session.wake()
+            connection.value is ChatConnection.Offline -> reconnect()
+        }
+        withTimeoutOrNull(REFRESH_TIMEOUT_MILLIS) { finishedFetches.first { it > before } }
+    }
+
     /** Closes the connection as soon as nothing collects it, without the usual delay. */
     fun disconnect() = disconnects.update { it + 1 }
+
+    /** Asks for the user names that were not saved, a few each time. */
+    suspend fun loadUserNames(peers: List<PrivateChatPeer>) {
+        peers.asSequence()
+            .filter { !it.official && it.userName == null && askedUserNames.add(it.uid) }
+            .take(USER_NAMES_AT_ONCE)
+            .toList()
+            .forEach { peer ->
+                runCatchingExceptions {
+                    val user = TiebaApi.getInstance().userProfileFlow(peer.uid).first().data_?.user
+                    if (user != null) withContext(Dispatchers.IO) {
+                        PrivateMessageStore.setUserName(peer.account, peer.uid, user.name)
+                    }
+                }
+            }
+    }
 
     fun markRead(peerId: Long) {
         val account = AccountUtil.currentAccount?.uid ?: return
@@ -172,10 +208,12 @@ object PrivateMessageRepository {
                     fetchNew(session, account.uid)
                     activeSession.value = ActiveSession(account.uid, session)
                     failures = 0
+                    finishedFetches.update { it + 1 }
                     emit(ChatConnection.Online)
                     while (true) {
                         session.awaitNotice(POLL_MILLIS)
                         fetchNew(session, account.uid)
+                        finishedFetches.update { it + 1 }
                     }
                     @Suppress("UNREACHABLE_CODE")
                     null
@@ -187,6 +225,7 @@ object PrivateMessageRepository {
             }
             // Every attempt exposes the login, so they must not go on forever
             val willRetry = ++failures <= MAX_RETRIES
+            finishedFetches.update { it + 1 }
             emit(ChatConnection.Offline(error?.getErrorMessage().orEmpty(), willRetry))
             if (!willRetry) return@flow
             delay(FIRST_RETRY_MILLIS shl (failures - 1))
@@ -194,42 +233,41 @@ object PrivateMessageRepository {
     }.catch {
         // The server refused the login; trying again would not change that
         if (it !is ImServerException) throw it
+        finishedFetches.update { count -> count + 1 }
         emit(ChatConnection.Offline(it.getErrorMessage(), willRetry = false))
     }
 
     private suspend fun fetchNew(session: ImSession, account: String) {
-        val mailbox = session.mailbox ?: return
-        val savedPosition = PrivateMessageStore.position(account)
-        var position = savedPosition ?: 0L
-        repeat(MAX_PAGES) { page ->
-            var fetched = session.fetch(mailbox.groupId, position)
-            if (fetched.msgList.isEmpty() && savedPosition == null && page == 0) {
-                // Not every server version accepts a start at the very beginning
-                position = (mailbox.lastMsgId - FIRST_FETCH_SIZE).coerceAtLeast(0)
-                fetched = session.fetch(mailbox.groupId, position)
-            }
-            val lastId = fetched.msgList.lastOrNull()?.msgId ?: return
-            if (lastId <= position) return
-            position = lastId
-            PrivateMessageStore.saveFetched(
-                account = account,
-                // What was there before this device is not news
-                messages = fetched.msgList.mapNotNull {
-                    it.toPrivateMessage(account, unread = savedPosition != null)
-                },
-                peers = fetched.msgList.mapNotNull { it.peer(account) },
-                position = position
+        session.mailboxes.forEach { mailbox ->
+            val savedPosition = PrivateMessageStore.position(account, mailbox.groupType)
+            // What was there before this device is not news
+            val readPosition = savedPosition ?: PrivateMessageStore.oldPosition(account)
+            val isOfficial = mailbox.groupType == ImSession.GROUP_TYPE_OFFICIAL
+            fetchFollowing(
+                savedPosition = savedPosition,
+                fetch = { session.fetch(mailbox.groupId, it) },
+                save = { messages, position ->
+                    PrivateMessageStore.saveFetched(
+                        account = account,
+                        mailboxType = mailbox.groupType,
+                        messages = messages.mapNotNull {
+                            val isNews = readPosition != null && it.msgId > readPosition
+                            it.toPrivateMessage(account, unread = isNews)
+                        },
+                        peers = messages.mapNotNull { it.peer(account, isOfficial) },
+                        position = position
+                    )
+                }
             )
-            if (fetched.hasMore == 0 && position >= mailbox.lastMsgId) return
         }
     }
 
     private const val LINGER_MILLIS = 3_000L
     private const val POLL_MILLIS = 30_000L
+    private const val REFRESH_TIMEOUT_MILLIS = 15_000L
+    private const val USER_NAMES_AT_ONCE = 20
     private const val FIRST_RETRY_MILLIS = 2_000L
     private const val MAX_RETRIES = 5
-    private const val MAX_PAGES = 100
-    private const val FIRST_FETCH_SIZE = 200
 }
 
 /**

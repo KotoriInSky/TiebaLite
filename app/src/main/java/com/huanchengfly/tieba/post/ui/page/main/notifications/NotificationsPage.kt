@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
 import com.huanchengfly.tieba.post.ui.page.LocalNavigator
@@ -22,6 +23,7 @@ import com.huanchengfly.tieba.post.ui.page.ProvideNavigator
 import com.huanchengfly.tieba.post.ui.page.destinations.ChatListPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.SearchPageDestination
 import com.huanchengfly.tieba.post.ui.page.main.notifications.list.AgreeMeListPage
+import com.huanchengfly.tieba.post.ui.page.main.notifications.list.AgreeMeListViewModel
 import com.huanchengfly.tieba.post.ui.page.main.notifications.list.NotificationsListPage
 import com.huanchengfly.tieba.post.ui.page.main.notifications.list.NotificationsType
 import com.huanchengfly.tieba.post.ui.widgets.compose.ActionItem
@@ -49,6 +51,8 @@ fun NotificationsPage(
     navigator: DestinationsNavigator,
     initialTab: Int = 0,
 ) {
+    // Created here, so the likes are already loading while the user looks at another tab
+    val agreeMeViewModel: AgreeMeListViewModel = viewModel()
     val pages = listOf<Pair<String, (@Composable () -> Unit)>>(
         stringResource(id = R.string.title_reply_me) to @Composable {
             NotificationsListPage(type = NotificationsType.ReplyMe)
@@ -57,7 +61,7 @@ fun NotificationsPage(
             NotificationsListPage(type = NotificationsType.AtMe)
         },
         stringResource(id = R.string.title_agree_me) to @Composable {
-            AgreeMeListPage()
+            AgreeMeListPage(agreeMeViewModel)
         }
     )
     val pagerState = rememberPagerState(
@@ -125,6 +129,8 @@ fun NotificationsPage(
     initialTab: Int = 0,
 ) {
     val navigator = LocalNavigator.current
+    // Created here, so the likes are already loading while the user looks at another tab
+    val agreeMeViewModel: AgreeMeListViewModel = viewModel()
     val pages = listOf<Pair<String, (@Composable () -> Unit)>>(
         stringResource(id = R.string.title_reply_me) to @Composable {
             NotificationsListPage(type = NotificationsType.ReplyMe)
@@ -133,7 +139,7 @@ fun NotificationsPage(
             NotificationsListPage(type = NotificationsType.AtMe)
         },
         stringResource(id = R.string.title_agree_me) to @Composable {
-            AgreeMeListPage()
+            AgreeMeListPage(agreeMeViewModel)
         }
     )
     val pagerState = rememberPagerState(

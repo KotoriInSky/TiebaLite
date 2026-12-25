@@ -39,13 +39,20 @@ internal object PrivateMessageStore {
         findConversation(account, peerId).sortedWith(MessageOrder.reversed())
     }
 
-    /** ID of the last message fetched, or null if there never was one. */
-    fun position(account: String): Long? =
-        LitePal.where("account = ?", account).findFirst<PrivateChatPosition>()?.messageId
+    /** ID of the last message fetched from a mailbox, or null if that never happened. */
+    fun position(account: String, mailboxType: Int): Long? =
+        LitePal.where("account = ? and mailboxType = ?", account, "$mailboxType")
+            .findFirst<PrivateChatPosition>()?.messageId
+
+    /** Where an older version of the app stopped. Everything up to there is no news. */
+    fun oldPosition(account: String): Long? =
+        LitePal.where("account = ? and (mailboxType is null or mailboxType = 0)", account)
+            .findFirst<PrivateChatPosition>()?.messageId
 
     @Synchronized
     fun saveFetched(
         account: String,
+        mailboxType: Int,
         messages: List<PrivateMessage>,
         peers: List<PrivateChatPeer>,
         position: Long,
@@ -61,7 +68,10 @@ internal object PrivateMessageStore {
             peers.associateBy { it.uid }.values.forEach(::savePeer)
             result.confirmed.forEach { (message, messageId) -> markSent(message, messageId) }
             LitePal.saveAll(result.added)
-            check(PrivateChatPosition(account, position).saveOrUpdate("account = ?", account))
+            check(
+                PrivateChatPosition(account, position, mailboxType)
+                    .saveOrUpdate("account = ? and mailboxType = ?", account, "$mailboxType")
+            )
         }
         notifyChange()
     }
@@ -120,6 +130,16 @@ internal object PrivateMessageStore {
         val changed = update(
             "account = ? and peerId = ? and unread = 1", account, peerId.toString()
         ) { put("unread", 0) }
+        if (changed > 0) notifyChange()
+    }
+
+    @Synchronized
+    fun setUserName(account: String, uid: Long, userName: String) {
+        val changed = LitePal.updateAll(
+            PrivateChatPeer::class.java,
+            ContentValues().apply { put("userName", userName) },
+            "account = ? and uid = ?", account, uid.toString()
+        )
         if (changed > 0) notifyChange()
     }
 

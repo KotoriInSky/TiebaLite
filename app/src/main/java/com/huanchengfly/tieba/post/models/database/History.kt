@@ -12,7 +12,10 @@ data class History(
     val count: Int = 0,
     val extras: String? = null,
     val avatar: String? = null,
+    /** The nickname */
     val username: String? = null,
+    /** The user name of the Baidu account. Missing in what older versions saved. */
+    val accountName: String? = null,
 ) : LitePalSupport() {
     val id: Long = 0L
 }

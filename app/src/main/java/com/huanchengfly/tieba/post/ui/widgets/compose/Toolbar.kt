@@ -120,7 +120,7 @@ fun AccountNavIcon(
                             }
                         }
                         Spacer(modifier = Modifier.width(16.dp))
-                        Text(text = it.nameShow ?: it.name)
+                        Text(text = it.displayName())
                     }
                 }
                 VerticalDivider(

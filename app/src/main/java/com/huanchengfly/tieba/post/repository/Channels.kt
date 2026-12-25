@@ -21,6 +21,19 @@ data class Channel(
     val lastMessage: ChannelPreview? = null,
 )
 
+/** A forum that has channels */
+@Immutable
+@Serializable
+data class ChannelForum(
+    val id: Long,
+    val name: String,
+    val avatar: String = "",
+    /** How busy its channels are, in the words of the server */
+    val activity: String = "",
+    /** Someone there wrote to the user. */
+    val isMentioned: Boolean = false,
+)
+
 @Immutable
 data class ChannelPreview(
     val messageId: Long,
@@ -62,6 +75,28 @@ internal fun decodeRecentChannels(encoded: String?): List<RecentChannel> =
 internal fun encodeRecentChannels(channels: List<RecentChannel>): String =
     json.encodeToString(channels)
 
+/** Null if the server sent something else than a list of forums. */
+internal fun parseChannelForums(data: JsonElement?): List<ChannelForum>? {
+    val forums = (data as? JsonObject)?.get("channel_list") as? JsonArray ?: return null
+    return forums.filterIsInstance<JsonObject>().mapNotNull {
+        ChannelForum(
+            id = it.number("forum_id") ?: return@mapNotNull null,
+            name = it.text("forum_name").orEmpty(),
+            avatar = it.text("avatar").orEmpty(),
+            activity = it.text("hot_num_value").orEmpty(),
+            isMentioned = it.text("is_at") == "1"
+        )
+    }.distinctBy { it.id }
+}
+
+/** Adds the forums of [channels] the server did not list. */
+internal fun List<ChannelForum>.withForumsOf(channels: List<Channel>): List<ChannelForum> {
+    val known = mapTo(HashSet()) { it.id }
+    return this + channels
+        .filter { it.forumId != 0L && it.forumName.isNotEmpty() && known.add(it.forumId) }
+        .map { ChannelForum(it.forumId, it.forumName) }
+}
+
 internal fun List<RecentChannel>.withOpened(channel: Channel): List<RecentChannel> {
     val known = find { it.id == channel.id }
     val opened = RecentChannel(
@@ -91,7 +126,8 @@ internal fun parseForumChannels(data: JsonElement?, forumName: String): ForumCha
     return ForumChannels(
         channels = (content["list"] as? JsonArray).orEmpty()
             .filterIsInstance<JsonObject>()
-            .flatMap { it.channels(forumName) },
+            .flatMap { it.channels(forumName) }
+            .distinctBy { it.id },
         activity = content.child("banner")?.text("hot_nums_text").orEmpty()
     )
 }

@@ -905,7 +905,8 @@ fun ThreadPage(
                                     floor = lastVisibilityPost?.get { floor }?.toString()
                                 ).toJson(),
                                 avatar = StringUtil.getAvatarUrl(author?.get { portrait }),
-                                username = author?.get { nameShow }
+                                username = author?.get { nameShow },
+                                accountName = author?.get { name }
                             ),
                             async = true
                         )

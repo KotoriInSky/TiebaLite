@@ -118,7 +118,7 @@ class ImSessionTest {
                 listOf("im_version=2.3"),
                 server.takeRequest().headers.values("Sec-WebSocket-Extensions")
             )
-            assertEquals(77L, session.mailbox?.groupId)
+            assertEquals(77L, session.mailboxes.single().groupId)
             assertEquals(listOf(11L, 12L), session.fetch(77, 0).msgList.map { it.msgId })
             assertEquals(listOf(12L), session.fetch(77, 11).msgList.map { it.msgId })
         }

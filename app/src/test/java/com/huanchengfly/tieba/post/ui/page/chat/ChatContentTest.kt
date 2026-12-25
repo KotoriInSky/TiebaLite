@@ -1,9 +1,27 @@
 package com.huanchengfly.tieba.post.ui.page.chat
 
+import java.io.IOException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ChatContentTest {
+    @Test
+    fun `a picture without an address is blocked`() {
+        assertEquals(
+            ChatContent.Picture("", "", 30, 40), ChatContent.parse(2, """[{"bsize": "30,40"}]""")
+        )
+    }
+
+    @Test
+    fun `tells a blocked picture from a missing connection`() {
+        assertEquals(PictureFailure.Blocked, pictureFailure(IOException("HTTP code error. code=403")))
+        assertEquals(PictureFailure.Blocked, pictureFailure(IllegalStateException("not a picture")))
+        assertEquals(PictureFailure.Connection, pictureFailure(IOException(UnknownHostException())))
+        assertEquals(PictureFailure.Connection, pictureFailure(SocketTimeoutException()))
+    }
+
     @Test
     fun `text is never read as another format`() {
         assertEquals(ChatContent.Text("[1]"), ChatContent.parse(1, "[1]"))

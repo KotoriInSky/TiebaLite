@@ -111,6 +111,45 @@ object ChannelRepository {
             .distinctUntilChanged()
             .map(::decodeRecentChannels)
 
+    private fun forumsKey(uid: String) = stringPreferencesKey("channel_forums_$uid")
+
+    /** The forums with channels as far as they are known for this account. */
+    fun channelForums(uid: String): Flow<List<ChannelForum>> = App.INSTANCE.dataStore.data
+        .map { it[forumsKey(uid)] }
+        .distinctUntilChanged()
+        .map { decodeChannelForumIndex(it).forums }
+
+    /** Takes a while the first time, but what was found so far already shows up. */
+    suspend fun refreshChannelForums(uid: String) {
+        val saved = decodeChannelForumIndex(App.INSTANCE.dataStore.data.first()[forumsKey(uid)])
+        val listed = runCatchingExceptions {
+            parseChannelForums(TiebaApi.getInstance().channelForumsFlow().first().data)
+                ?: throw TiebaUnknownException
+        }
+        val followed = runCatchingExceptions {
+            TiebaApi.getInstance().allForumGuideFlow().first()
+                .map { ChannelForum(it.forumId, it.forumName, it.avatar.orEmpty()) }
+        }
+        val index = saved.copy(
+            listed = listed.getOrDefault(saved.listed),
+            followed = followed.getOrDefault(saved.followed)
+        )
+        saveForums(uid, index)
+        index.checkForums(
+            nowMillis = System.currentTimeMillis(),
+            hasChannels = { loadForumChannels(it.id, it.name).channels.isNotEmpty() },
+            save = { saveForums(uid, it) }
+        )
+        listed.getOrThrow()
+        followed.getOrThrow()
+    }
+
+    private suspend fun saveForums(uid: String, index: ChannelForumIndex) {
+        // The answers belong to whoever was logged in
+        if (AccountUtil.getUid() != uid) throw CancellationException("Another account")
+        App.INSTANCE.dataStore.edit { it[forumsKey(uid)] = encodeChannelForumIndex(index) }
+    }
+
     fun cachedForumChannels(forumId: Long): ForumChannels? = forums[forumId]
 
     suspend fun loadForumChannels(forumId: Long, forumName: String): ForumChannels {

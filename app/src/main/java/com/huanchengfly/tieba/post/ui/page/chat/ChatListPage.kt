@@ -1,28 +1,44 @@
 package com.huanchengfly.tieba.post.ui.page.chat
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.LinearProgressIndicator
 import androidx.compose.material.MaterialTheme
-import androidx.compose.material.Tab
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -31,6 +47,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -40,6 +57,8 @@ import com.huanchengfly.tieba.post.models.database.PrivateMessage
 import com.huanchengfly.tieba.post.repository.ChatConnection
 import com.huanchengfly.tieba.post.repository.Conversation
 import com.huanchengfly.tieba.post.repository.PrivateMessageRepository
+import com.huanchengfly.tieba.post.repository.hasNews
+import com.huanchengfly.tieba.post.repository.withForumsOf
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
 import com.huanchengfly.tieba.post.ui.page.LocalNavigator
 import com.huanchengfly.tieba.post.ui.page.ProvideNavigator
@@ -52,42 +71,87 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.Button
 import com.huanchengfly.tieba.post.ui.widgets.compose.EmoticonText
 import com.huanchengfly.tieba.post.ui.widgets.compose.MyLazyColumn
 import com.huanchengfly.tieba.post.ui.widgets.compose.MyScaffold
-import com.huanchengfly.tieba.post.ui.widgets.compose.PagerTabIndicator
 import com.huanchengfly.tieba.post.ui.widgets.compose.Sizes
-import com.huanchengfly.tieba.post.ui.widgets.compose.TabRow
 import com.huanchengfly.tieba.post.ui.widgets.compose.TextButton
 import com.huanchengfly.tieba.post.ui.widgets.compose.TipScreen
 import com.huanchengfly.tieba.post.ui.widgets.compose.Toolbar
+import com.huanchengfly.tieba.post.ui.widgets.compose.userNameString
+import com.huanchengfly.tieba.post.utils.AccountUtil.LocalAccount
 import com.huanchengfly.tieba.post.utils.BlockManager
 import com.huanchengfly.tieba.post.utils.DateTimeUtils
 import com.huanchengfly.tieba.post.utils.StringUtil
+import com.huanchengfly.tieba.post.utils.appPreferences
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
+import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.collections.immutable.toImmutableSet
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+
+/** Remembered while the app runs. The list opens where it was left. */
+private var lastSelected = SELECTED_PRIVATE
 
 class ChatListViewModel : ViewModel() {
     /** Null until the conversations have been read from the database. */
     val conversations = PrivateMessageRepository.conversations
         .map { it.toImmutableList() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    var isRefreshing by mutableStateOf(false)
+        private set
+
+    fun refresh() {
+        if (isRefreshing) return
+        viewModelScope.launch {
+            isRefreshing = true
+            try {
+                PrivateMessageRepository.refresh()
+            } finally {
+                isRefreshing = false
+            }
+        }
+    }
 }
 
-private const val PAGE_PRIVATE = 0
-private const val PAGE_CHANNELS = 1
-
+/** Everything to chat in, chosen on the left and shown on the right. */
 @Destination
 @Composable
 fun ChatListPage(
     navigator: DestinationsNavigator,
 ) {
-    val pagerState = rememberPagerState { 2 }
-    val coroutineScope = rememberCoroutineScope()
-    LaunchedEffect(pagerState.settledPage) {
-        if (pagerState.settledPage != PAGE_PRIVATE) PrivateMessageRepository.disconnect()
+    val account = LocalAccount.current
+    val viewModel = viewModel<ChatListViewModel>()
+    val channelsViewModel = viewModel(key = "channels${account?.uid}") {
+        ChatChannelsViewModel(account?.uid)
+    }
+    val conversations by viewModel.conversations.collectAsStateWithLifecycle()
+    val recent by channelsViewModel.recent.collectAsStateWithLifecycle()
+    val listedForums by channelsViewModel.forums.collectAsStateWithLifecycle()
+    val subscribed = channelsViewModel.subscribed
+    val forums = remember(listedForums, subscribed, recent) {
+        listedForums
+            .withForumsOf(subscribed + recent.orEmpty().map { it.toChannel() })
+            .toImmutableList()
+    }
+    val forumsWithNews = remember(channelsViewModel.forumChannels, recent) {
+        channelsViewModel.forumChannels.filter { it.hasNews(recent.orEmpty()) }
+            .map { it.forumId }.toImmutableSet()
+    }
+    var selected by rememberSaveable { mutableLongStateOf(lastSelected) }
+    fun select(id: Long) {
+        selected = id
+        lastSelected = id
+    }
+
+    LaunchedEffect(selected) {
+        if (selected != SELECTED_PRIVATE) PrivateMessageRepository.disconnect()
+    }
+    LifecycleStartEffect(channelsViewModel) {
+        channelsViewModel.load()
+        onStopOrDispose {}
     }
     ProvideNavigator(navigator = navigator) {
         MyScaffold(
@@ -96,55 +160,58 @@ fun ChatListPage(
                 Toolbar(
                     title = stringResource(id = R.string.title_chat),
                     navigationIcon = { BackNavigationIcon { navigator.navigateUp() } }
-                ) {
-                    TabRow(
-                        selectedTabIndex = pagerState.currentPage,
-                        indicator = { tabPositions ->
-                            PagerTabIndicator(
-                                pagerState = pagerState,
-                                tabPositions = tabPositions
-                            )
-                        },
-                        divider = {},
-                        backgroundColor = Color.Transparent,
-                        contentColor = ExtendedTheme.colors.onTopBar,
-                    ) {
-                        listOf(
-                            R.string.title_private_chats,
-                            R.string.title_channels
-                        ).forEachIndexed { page, title ->
-                            Tab(
-                                text = { Text(text = stringResource(id = title)) },
-                                selected = pagerState.currentPage == page,
-                                onClick = {
-                                    coroutineScope.launch { pagerState.animateScrollToPage(page) }
-                                },
-                            )
-                        }
-                    }
-                }
+                )
             },
             modifier = Modifier.fillMaxSize()
         ) { paddingValues ->
-            HorizontalPager(
-                state = pagerState,
-                contentPadding = paddingValues,
-                key = { it },
-                verticalAlignment = Alignment.Top,
-                modifier = Modifier.fillMaxSize()
-            ) { page ->
-                if (page == PAGE_CHANNELS) {
-                    ChannelTab()
-                } else {
-                    PrivateChatTab(
-                        // Not while it only slides into view
-                        canConnect = pagerState.settledPage == PAGE_PRIVATE,
-                        onDecline = {
-                            coroutineScope.launch {
-                                pagerState.animateScrollToPage(PAGE_CHANNELS)
-                            }
-                        }
-                    )
+            Row(
+                modifier = Modifier
+                    .padding(paddingValues)
+                    .fillMaxSize()
+            ) {
+                ChatRail(
+                    selected = selected,
+                    forums = forums,
+                    forumsWithNews = forumsWithNews,
+                    unreadPrivateMessages = conversations.orEmpty().sumOf { it.unreadCount },
+                    onSelect = ::select
+                )
+                val order = { id: Long ->
+                    when (id) {
+                        SELECTED_PRIVATE -> -2
+                        SELECTED_RECENT -> -1
+                        else -> forums.indexOfFirst { it.id == id }
+                    }
+                }
+                AnimatedContent(
+                    targetState = selected,
+                    transitionSpec = {
+                        val direction = if (order(targetState) > order(initialState)) 1 else -1
+                        (slideInVertically(tween(MESSAGE_ANIMATION_MILLIS)) { it / 12 * direction } +
+                                fadeIn(tween(MESSAGE_ANIMATION_MILLIS)))
+                            .togetherWith(fadeOut(tween(MESSAGE_ANIMATION_MILLIS)))
+                    },
+                    label = "ChatContent",
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(topStart = 16.dp))
+                        .background(ExtendedTheme.colors.floorCard)
+                ) { id ->
+                    when (id) {
+                        SELECTED_PRIVATE -> PrivateChats(
+                            conversations = conversations,
+                            // Not while it fades out
+                            canConnect = selected == SELECTED_PRIVATE,
+                            isRefreshing = viewModel.isRefreshing,
+                            onRefresh = viewModel::refresh,
+                            onDecline = { select(SELECTED_RECENT) }
+                        )
+
+                        SELECTED_RECENT -> UsedChannels(viewModel = channelsViewModel)
+
+                        else -> forums.find { it.id == id }?.let { ForumChannels(forum = it) }
+                    }
                 }
             }
         }
@@ -152,47 +219,66 @@ fun ChatListPage(
 }
 
 @Composable
-private fun PrivateChatTab(
+private fun PrivateChats(
+    conversations: ImmutableList<Conversation>?,
     canConnect: Boolean,
+    isRefreshing: Boolean,
+    onRefresh: () -> Unit,
     onDecline: () -> Unit,
-    viewModel: ChatListViewModel = viewModel(),
 ) {
     val navigator = LocalNavigator.current
-    val conversations by viewModel.conversations.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    LaunchedEffect(conversations) {
+        if (context.appPreferences.showBothUsernameAndNickname) {
+            PrivateMessageRepository.loadUserNames(conversations.orEmpty().map { it.peer })
+        }
+    }
     ChatConnectionContent(onDecline = onDecline, canConnect = canConnect) { connection ->
-        MyLazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(vertical = 4.dp)
-        ) {
-            val items = conversations.orEmpty()
-            if (items.isEmpty() && conversations != null && connection == ChatConnection.Online) {
-                item(key = "empty") {
-                    CenteredText(
-                        text = stringResource(id = R.string.text_no_chats),
-                        modifier = Modifier.fadingItem(this)
-                    )
+        RefreshBox(isRefreshing = isRefreshing, onRefresh = onRefresh) {
+            MyLazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(vertical = 4.dp)
+            ) {
+                val items = conversations ?: return@MyLazyColumn
+                if (items.isEmpty()) {
+                    if (connection == ChatConnection.Connecting) {
+                        skeletonRows()
+                    } else if (connection == ChatConnection.Online) {
+                        item(key = "empty") {
+                            CenteredText(
+                                text = stringResource(id = R.string.text_no_chats),
+                                modifier = Modifier.fadingItem(this)
+                            )
+                        }
+                    }
                 }
-            }
-            items(items = items, key = { it.peer.uid }) { conversation ->
-                val peer = conversation.peer
-                Box(modifier = Modifier.fadingItem(this)) {
-                    BlockableContent(
-                        blocked = BlockManager.shouldBlock(peer.uid, peer.name),
-                        blockedTip = {
-                            BlockTip {
-                                Text(text = stringResource(id = R.string.tip_blocked_message))
-                            }
-                        },
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
-                    ) {
-                        ConversationItem(
-                            conversation = conversation,
-                            onClick = {
-                                navigator.navigate(
-                                    ChatPageDestination(peer.uid, peer.name, peer.portrait)
-                                )
-                            }
-                        )
+                items(items = items, key = { it.peer.uid }) { conversation ->
+                    val peer = conversation.peer
+                    Box(modifier = Modifier.fadingItem(this)) {
+                        BlockableContent(
+                            blocked = BlockManager.shouldBlock(peer.uid, peer.name),
+                            blockedTip = {
+                                BlockTip {
+                                    Text(text = stringResource(id = R.string.tip_blocked_message))
+                                }
+                            },
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                        ) {
+                            ConversationItem(
+                                conversation = conversation,
+                                onClick = {
+                                    navigator.navigate(
+                                        ChatPageDestination(
+                                            peerId = peer.uid,
+                                            name = peer.name,
+                                            portrait = peer.portrait,
+                                            official = peer.official,
+                                            userName = peer.userName
+                                        )
+                                    )
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -253,7 +339,8 @@ private fun ConversationItem(conversation: Conversation, onClick: () -> Unit) {
 
 @Composable
 internal fun PrivateChatPeer.displayName(): String =
-    name.ifEmpty { stringResource(id = R.string.text_chat_unknown_user, uid.toString()) }
+    userNameString(userName, name).text
+        .ifEmpty { stringResource(id = R.string.text_chat_unknown_user, uid.toString()) }
 
 @Composable
 private fun PrivateMessage.preview(): String {
@@ -335,37 +422,67 @@ internal fun ChatConnectionContent(
     }
 }
 
+/**
+ * A moving line while connecting. Words only appear once a connection has failed, and stay until
+ * the next one works.
+ */
 @Composable
 private fun ConnectionStatus(connection: ChatConnection) {
-    if (connection == ChatConnection.Online) return
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
+    var failure by remember { mutableStateOf<ChatConnection.Offline?>(null) }
+    LaunchedEffect(connection) {
+        when (connection) {
+            is ChatConnection.Offline -> failure = connection
+            ChatConnection.Online -> failure = null
+            else -> Unit
+        }
+    }
+    AnimatedVisibility(
+        visible = connection == ChatConnection.Connecting,
+        enter = fadeIn(tween(MESSAGE_ANIMATION_MILLIS, delayMillis = CONNECTING_DELAY_MILLIS)),
+        exit = fadeOut(tween(MESSAGE_ANIMATION_MILLIS)),
+        modifier = Modifier.height(2.dp),
+        label = "Connecting"
     ) {
-        Text(
-            text = when (connection) {
-                is ChatConnection.Offline -> stringResource(
-                    id = if (connection.willRetry) {
+        LinearProgressIndicator(
+            color = ExtendedTheme.colors.accent,
+            backgroundColor = Color.Transparent,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(2.dp)
+        )
+    }
+    val shown = rememberLastNonNull(failure)
+    AnimatedVisibility(
+        visible = failure != null,
+        enter = fadeIn(tween(MESSAGE_ANIMATION_MILLIS)) +
+                expandVertically(tween(MESSAGE_ANIMATION_MILLIS)),
+        exit = fadeOut(tween(MESSAGE_ANIMATION_MILLIS)) +
+                shrinkVertically(tween(MESSAGE_ANIMATION_MILLIS)),
+        label = "ConnectionFailure"
+    ) {
+        if (shown != null) {
+            RetryRow(
+                text = stringResource(
+                    id = if (shown.willRetry) {
                         R.string.text_chat_reconnecting
                     } else {
                         R.string.text_chat_offline
                     },
-                    connection.message
-                )
-
-                else -> stringResource(id = R.string.text_chat_connecting)
-            },
-            color = ExtendedTheme.colors.textSecondary,
-            style = MaterialTheme.typography.body2,
-            modifier = Modifier.weight(1f)
-        )
-        if (connection is ChatConnection.Offline) {
-            TextButton(onClick = PrivateMessageRepository::reconnect) {
-                Text(text = stringResource(id = R.string.button_retry))
-            }
+                    shown.message
+                ),
+                onRetry = PrivateMessageRepository::reconnect
+            )
         }
     }
 }
+
+/** Keeps the content of something that is disappearing. */
+@Composable
+private fun <T : Any> rememberLastNonNull(value: T?): T? {
+    val last = remember { mutableStateOf(value) }
+    if (value != null) SideEffect { last.value = value }
+    return value ?: last.value
+}
+
+/** A quick connection should not flash anything. */
+private const val CONNECTING_DELAY_MILLIS = 300

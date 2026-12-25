@@ -43,6 +43,7 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.AvatarIcon
 import com.huanchengfly.tieba.post.ui.widgets.compose.BackNavigationIcon
 import com.huanchengfly.tieba.post.ui.widgets.compose.Sizes
 import com.huanchengfly.tieba.post.ui.widgets.compose.TitleCentredToolbar
+import com.huanchengfly.tieba.post.ui.widgets.compose.displayName
 import com.huanchengfly.tieba.post.utils.AccountUtil
 import com.huanchengfly.tieba.post.utils.AccountUtil.AllAccounts
 import com.huanchengfly.tieba.post.utils.AccountUtil.LocalAccount
@@ -90,7 +91,7 @@ fun AccountManagePage(
                         title = stringResource(id = R.string.title_switch_account),
                         summary = stringResource(
                             id = R.string.summary_now_account,
-                            account.nameShow ?: account.name
+                            account.displayName()
                         ),
                         leadingIcon = {
                             LeadingIcon {
@@ -105,7 +106,7 @@ fun AccountManagePage(
                         enabled = true,
                         defaultValue = account.id.toString(),
                         entries = AllAccounts.current.associate {
-                            it.id.toString() to (it.nameShow ?: it.name)
+                            it.id.toString() to it.displayName()
                         }
                     )
                 } else {

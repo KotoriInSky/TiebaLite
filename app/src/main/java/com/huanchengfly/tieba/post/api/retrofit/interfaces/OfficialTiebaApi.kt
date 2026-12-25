@@ -597,6 +597,14 @@ interface OfficialTiebaApi {
         @Field("stoken") stoken: String? = AccountUtil.getSToken(),
     ): Flow<AddScoreBean>
 
+    @Headers("${Header.FORCE_LOGIN}: ${Header.FORCE_LOGIN_TRUE}")
+    @POST("/c/f/chat/commonChannel")
+    @FormUrlEncoded
+    fun channelForumsFlow(
+        // Forums recommended earlier, which the server would repeat
+        @Field("fids") forumIds: String = "",
+    ): Flow<ChannelListBean>
+
     @POST("/c/f/chat/getRoomListByFid")
     @FormUrlEncoded
     fun forumChannelsFlow(@Field("fid") forumId: Long): Flow<ChannelListBean>

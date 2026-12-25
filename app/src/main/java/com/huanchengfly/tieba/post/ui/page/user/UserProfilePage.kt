@@ -272,7 +272,8 @@ private fun UserProfileToolbar(
                             ChatPageDestination(
                                 peerId = it.get { id },
                                 name = it.get { nameShow.ifEmpty { name } },
-                                portrait = it.get { portrait }
+                                portrait = it.get { portrait },
+                                userName = it.get { name }
                             )
                         )
                     }

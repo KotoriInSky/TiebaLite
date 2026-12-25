@@ -65,6 +65,7 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.ListMenuItem
 import com.huanchengfly.tieba.post.ui.widgets.compose.Sizes
 import com.huanchengfly.tieba.post.ui.widgets.compose.Switch
 import com.huanchengfly.tieba.post.ui.widgets.compose.VerticalDivider
+import com.huanchengfly.tieba.post.ui.widgets.compose.displayName
 import com.huanchengfly.tieba.post.ui.widgets.compose.placeholder.placeholder
 import com.huanchengfly.tieba.post.ui.widgets.compose.rememberDialogState
 import com.huanchengfly.tieba.post.utils.CuidUtils
@@ -291,7 +292,7 @@ fun UserPage(
                                 navigator.navigate(UserProfilePageDestination(account!!.uid.toLong()))
                             }
                             .padding(horizontal = 16.dp, vertical = 16.dp),
-                        userName = account!!.nameShow ?: account!!.name,
+                        userName = account!!.displayName(),
                         userIntro = account!!.intro ?: stringResource(id = R.string.tip_no_intro),
                         avatar = StringUtil.getAvatarUrl(account!!.portrait),
                     )

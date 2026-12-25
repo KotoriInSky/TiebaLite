@@ -1,6 +1,8 @@
 package com.huanchengfly.tieba.post.ui.page.chat
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -29,11 +31,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.outlined.EmojiEmotions
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -42,6 +46,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
@@ -80,12 +85,28 @@ import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 class ChatViewModel(peerId: Long) : ViewModel() {
     /** Newest first. */
     val messages = PrivateMessageRepository.messages(peerId)
         .map { it.toImmutableList() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), persistentListOf())
+
+    var isRefreshing by mutableStateOf(false)
+        private set
+
+    fun refresh() {
+        if (isRefreshing) return
+        viewModelScope.launch {
+            isRefreshing = true
+            try {
+                PrivateMessageRepository.refresh()
+            } finally {
+                isRefreshing = false
+            }
+        }
+    }
 }
 
 @Destination
@@ -95,11 +116,13 @@ fun ChatPage(
     navigator: DestinationsNavigator,
     name: String = "",
     portrait: String = "",
+    official: Boolean = false,
+    userName: String? = null,
 ) {
     val viewModel = viewModel { ChatViewModel(peerId) }
     val messages by viewModel.messages.collectAsStateWithLifecycle()
-    val peer = remember(peerId, name, portrait) {
-        PrivateChatPeer(uid = peerId, name = name, portrait = portrait)
+    val peer = remember(peerId, name, portrait, userName) {
+        PrivateChatPeer(uid = peerId, name = name, portrait = portrait, userName = userName)
     }
     val context = LocalContext.current
     val newestId = messages.firstOrNull()?.id
@@ -126,7 +149,13 @@ fun ChatPage(
                             }
                         )
                     },
-                    navigationIcon = { BackNavigationIcon { navigator.navigateUp() } }
+                    navigationIcon = { BackNavigationIcon { navigator.navigateUp() } },
+                    actions = {
+                        RefreshAction(
+                            isRefreshing = viewModel.isRefreshing,
+                            onRefresh = viewModel::refresh
+                        )
+                    }
                 )
             },
             modifier = Modifier.fillMaxSize()
@@ -147,16 +176,41 @@ fun ChatPage(
                     ) { message ->
                         MessageItem(message = message, peer = peer)
                     }
-                    MessageInput(
-                        canSend = connection == ChatConnection.Online,
-                        onSend = { text, clear ->
-                            PrivateMessageRepository.sendText(peer, text)
-                            clear()
-                        }
-                    )
+                    if (!official) {
+                        MessageInput(
+                            canSend = connection == ChatConnection.Online,
+                            onSend = { text, clear ->
+                                PrivateMessageRepository.sendText(peer, text)
+                                clear()
+                            }
+                        )
+                    }
                 }
             }
         }
+    }
+}
+
+/** The arrow turns until the refresh is done, and always finishes its last turn. */
+@Composable
+private fun RefreshAction(isRefreshing: Boolean, onRefresh: () -> Unit) {
+    val rotation = remember { Animatable(0f) }
+    val stillRefreshing by rememberUpdatedState(isRefreshing)
+    LaunchedEffect(isRefreshing) {
+        // Goes on from where it was when the refresh ends in the middle of a turn
+        if (!isRefreshing && rotation.value == 0f) return@LaunchedEffect
+        do {
+            rotation.animateTo(360f, tween(((360 - rotation.value) * 2).toInt(), easing = LinearEasing))
+            rotation.snapTo(0f)
+        } while (stillRefreshing)
+    }
+    IconButton(onClick = onRefresh) {
+        Icon(
+            imageVector = Icons.Rounded.Refresh,
+            contentDescription = stringResource(id = R.string.btn_refresh),
+            tint = ExtendedTheme.colors.onTopBar,
+            modifier = Modifier.graphicsLayer { rotationZ = rotation.value }
+        )
     }
 }
 

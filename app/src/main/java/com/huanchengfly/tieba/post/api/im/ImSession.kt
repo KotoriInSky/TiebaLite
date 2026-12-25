@@ -50,15 +50,20 @@ internal class ImSession private constructor(private val cipher: ImCipher) : Clo
     @Volatile
     private var failure: IOException? = null
 
-    /** The mailbox with the private messages. Null if the account never had any. */
-    var mailbox: ImGroupInfo? = null
+    /** The mailboxes with messages from users and from official accounts */
+    var mailboxes: List<ImGroupInfo> = emptyList()
         private set
 
     /** Waits until the server reports something new. Returns false after [timeoutMillis]. */
     suspend fun awaitNotice(timeoutMillis: Long): Boolean =
         withTimeoutOrNull(timeoutMillis) { notices.receive() } != null
 
-    /** The messages that follow [afterId], oldest first. */
+    /** Ends [awaitNotice] early. */
+    fun wake() {
+        notices.trySend(Unit)
+    }
+
+    /** The messages that follow [afterId], oldest first. There are none for an [afterId] of 0. */
     suspend fun fetch(mailboxId: Long, afterId: Long): ImGroupMessages {
         val request = GetGroupMsgRequest(
             cuid = CUID,
@@ -117,7 +122,8 @@ internal class ImSession private constructor(private val cipher: ImCipher) : Clo
         if (data?.userInfo == null || data.userInfo.userId == 0L) {
             throw ImServerException(0, response.error?.errmsg.orEmpty())
         }
-        mailbox = data.groupInfo.find { it.groupType == GROUP_TYPE_PRIVATE }
+        mailboxes = data.groupInfo
+            .filter { it.groupType == GROUP_TYPE_PRIVATE || it.groupType == GROUP_TYPE_OFFICIAL }
     }
 
     private suspend fun request(command: Int, body: ByteArray, cipher: ImCipher?): ByteArray {
@@ -176,12 +182,13 @@ internal class ImSession private constructor(private val cipher: ImCipher) : Clo
     companion object {
         const val URL = "ws://im.tieba.baidu.com:8000"
         const val MESSAGE_TYPE_TEXT = 1
+        const val GROUP_TYPE_PRIVATE = 6
+        const val GROUP_TYPE_OFFICIAL = 30
 
         private const val COMMAND_LOG_IN = 1001
         private const val COMMAND_FETCH = 202003
         private const val COMMAND_NOTICE = 202006
         private const val COMMAND_SEND = 205001
-        private const val GROUP_TYPE_PRIVATE = 6
         private const val NORMAL_CLOSURE = 1000
         private const val TIMEOUT_MILLIS = 15_000L
         private const val SECRET_SIZE = 32

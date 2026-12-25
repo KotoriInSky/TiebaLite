@@ -64,6 +64,7 @@ object HistoryUtil {
                 extras = history.extras,
                 avatar = history.avatar,
                 username = history.username,
+                accountName = history.accountName,
                 count = historyBean.count + 1
             ).update(historyBean.id)
             return true

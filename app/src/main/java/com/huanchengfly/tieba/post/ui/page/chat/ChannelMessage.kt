@@ -74,7 +74,7 @@ private fun JsonObject.toContents(typeName: String, bodyName: String): List<Chat
     val body = child(bodyName) ?: this
     val contents = when (text(typeName)) {
         CONTENT_TEXT -> listOfNotNull(body.text("text")?.let(ChatContent::Text))
-        CONTENT_PICTURE -> listOfNotNull(body.toPicture())
+        CONTENT_PICTURE -> listOf(body.toPicture())
         CONTENT_VOICE -> listOf(ChatContent.Voice)
         CONTENT_TEXT_AND_PICTURE -> listOfNotNull(
             body.child("image")?.toPicture(),
@@ -86,8 +86,9 @@ private fun JsonObject.toContents(typeName: String, bodyName: String): List<Chat
     return contents.ifEmpty { listOf(ChatContent.Unsupported) }
 }
 
-private fun JsonObject.toPicture(): ChatContent.Picture? {
-    val url = text("thumbnail") ?: text("url") ?: return null
+/** The address is empty if the server took it away. */
+private fun JsonObject.toPicture(): ChatContent.Picture {
+    val url = text("thumbnail") ?: text("url").orEmpty()
     return ChatContent.Picture(
         url = url,
         originUrl = text("url") ?: url,

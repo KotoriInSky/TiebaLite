@@ -1,8 +1,10 @@
 package com.huanchengfly.tieba.post.repository
 
+import com.huanchengfly.tieba.post.api.models.protos.im.ImGroupMessages
 import com.huanchengfly.tieba.post.api.models.protos.im.ImMessage
 import com.huanchengfly.tieba.post.api.models.protos.im.ImUser
 import com.huanchengfly.tieba.post.models.database.PrivateMessage
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -39,12 +41,44 @@ class PrivateMessageSyncTest {
     fun `prefers the nickname`() {
         val user = friend.copy(userNameShow = "昵称")
         assertEquals("昵称", ImMessage(userInfo = user).peer("1")?.name)
+        assertEquals(user.userName, ImMessage(userInfo = user).peer("1")?.userName)
         assertNull(ImMessage(userInfo = me).peer("1"))
     }
 
     @Test
     fun `ignores read receipts`() {
         assertNull(ImMessage(msgId = 5, userId = 2, msgType = 22).toPrivateMessage("1", true))
+    }
+
+    /** Like the real server: nothing for 0, and only a few messages at once. */
+    private fun mailbox(vararg ids: Long): suspend (Long) -> ImGroupMessages = { after ->
+        ImGroupMessages(
+            msgList = ids.filter { after != 0L && it > after }.take(2).map { ImMessage(msgId = it) }
+        )
+    }
+
+    @Test
+    fun `fetches everything the first time`() = runBlocking {
+        val ids = mutableListOf<Long>()
+        val positions = mutableListOf<Long>()
+        // Real IDs lie far apart
+        fetchFollowing(null, mailbox(100, 387_000_000_000, 387_900_000_000, 387_922_990_613)) { messages, position ->
+            ids += messages.map { it.msgId }
+            positions += position
+        }
+        assertEquals(listOf(100, 387_000_000_000, 387_900_000_000, 387_922_990_613), ids)
+        assertEquals(listOf(387_000_000_000, 387_922_990_613), positions)
+    }
+
+    @Test
+    fun `an empty mailbox is remembered`() = runBlocking {
+        val positions = mutableListOf<Long>()
+        fetchFollowing(null, mailbox()) { _, position -> positions += position }
+        assertEquals(listOf(1L), positions)
+        fetchFollowing(1, mailbox()) { _, position -> positions += position }
+        assertEquals(listOf(1L), positions)
+        fetchFollowing(1, mailbox(5)) { _, position -> positions += position }
+        assertEquals(listOf(1L, 5L), positions)
     }
 
     @Test

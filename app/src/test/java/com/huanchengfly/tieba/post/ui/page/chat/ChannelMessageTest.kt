@@ -129,7 +129,9 @@ class ChannelMessageTest {
     fun `does not fail on unknown or broken content`() {
         val unsupported = listOf(ChatContent.Unsupported)
         assertEquals(unsupported, message(userMessage(77, JsonObject(emptyMap())))?.contents)
-        assertEquals(unsupported, message(userMessage(1, JsonObject(emptyMap())))?.contents)
+        // The server took the picture away
+        val blocked = listOf(ChatContent.Picture("", "", 0, 0))
+        assertEquals(blocked, message(userMessage(1, JsonObject(emptyMap())))?.contents)
         assertNull(message(buildJsonObject { put("msgid", 1); put("content", "{") }))
         assertNull(message(buildJsonObject { put("msgid", 1); put("content", JsonArray(emptyList())) }))
         assertNull(parseChannelEvent(JsonObject(emptyMap()), 0))

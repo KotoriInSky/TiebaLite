@@ -1,5 +1,6 @@
 package com.huanchengfly.tieba.post.repository
 
+import com.huanchengfly.tieba.post.api.models.protos.im.ImGroupMessages
 import com.huanchengfly.tieba.post.api.models.protos.im.ImMessage
 import com.huanchengfly.tieba.post.api.models.protos.im.ImUser
 import com.huanchengfly.tieba.post.models.database.PrivateChatPeer
@@ -26,7 +27,7 @@ internal fun ImMessage.toPrivateMessage(account: String, unread: Boolean): Priva
 }
 
 /** The other side of the conversation, if the message says who that is. */
-internal fun ImMessage.peer(account: String): PrivateChatPeer? =
+internal fun ImMessage.peer(account: String, official: Boolean = false): PrivateChatPeer? =
     listOfNotNull(userInfo, toUserInfo)
         .find { it.userId != 0L && it.userId.toString() != account }
         ?.let {
@@ -34,12 +35,41 @@ internal fun ImMessage.peer(account: String): PrivateChatPeer? =
                 account = account,
                 uid = it.userId,
                 name = it.displayName,
-                portrait = it.portrait
+                portrait = it.portrait,
+                official = official,
+                userName = it.userName.ifEmpty { null }
             )
         }
 
 private val ImUser.displayName: String
     get() = userNameShow.ifEmpty { userName }
+
+/**
+ * Fetches everything that follows [savedPosition], page by page, or everything there is if
+ * nothing was fetched before. The IDs are shared by all users, so gaps between them are huge.
+ */
+internal suspend fun fetchFollowing(
+    savedPosition: Long?,
+    fetch: suspend (afterId: Long) -> ImGroupMessages,
+    save: suspend (messages: List<ImMessage>, position: Long) -> Unit,
+) {
+    var position = savedPosition ?: FIRST_POSITION
+    repeat(MAX_PAGES) { page ->
+        val fetched = fetch(position)
+        val lastId = fetched.msgList.maxOfOrNull { it.msgId } ?: 0
+        if (lastId <= position) {
+            // What arrives from now on is news
+            if (savedPosition == null && page == 0) save(emptyList(), position)
+            return
+        }
+        position = lastId
+        save(fetched.msgList, position)
+    }
+}
+
+/** The server answers 0 with nothing. */
+private const val FIRST_POSITION = 1L
+private const val MAX_PAGES = 100
 
 internal class Reconciliation(
     val added: List<PrivateMessage>,

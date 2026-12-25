@@ -229,6 +229,8 @@ internal fun SubPostsContent(
 
     viewModel.onEvent<SubPostsUiEvent.ScrollToSubPosts> {
         delay(20)
+        // It can also be the floor itself, which is at the top
+        if (subPostId != 0L && post?.get { id } == subPostId) return@onEvent
         lazyListState.scrollToItem(2 + subPosts.indexOfFirst { it.id == subPostId })
     }
 
