@@ -19,6 +19,14 @@ interface PartialChangeProducer<Intent : UiIntent, PC : PartialChange<State>, St
     fun toPartialChangeFlow(intentFlow: Flow<Intent>): Flow<PC>
 }
 
+/**
+ * A page sends its first intent as soon as it is there, but the producers begin to listen on other
+ * threads and can be later. Without the replay the intent would be lost, and the page stay empty.
+ *
+ * Every producer has to subscribe once, at the start. A later one would get old intents again.
+ */
+internal fun <Intent> newIntentFlow(): MutableSharedFlow<Intent> = MutableSharedFlow(replay = 64)
+
 @Stable
 abstract class BaseViewModel<
         Intent : UiIntent,
@@ -34,7 +42,7 @@ abstract class BaseViewModel<
 
     val uiEventFlow: Flow<UiEvent> = _internalUiEventFlow
 
-    private val _intentFlow = MutableSharedFlow<Intent>()
+    private val _intentFlow = newIntentFlow<Intent>()
 
     private val initialState: State by lazy { createInitialState() }
 
