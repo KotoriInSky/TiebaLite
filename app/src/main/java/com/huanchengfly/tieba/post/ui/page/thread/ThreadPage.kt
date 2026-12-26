@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
@@ -88,6 +89,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastForEach
@@ -2156,17 +2158,15 @@ private fun SubPostItem(
 }
 
 /** The title of a level as the chip shows it, or null without one. */
-internal fun shortLevelName(name: String?): String? {
-    val title = name?.trim().orEmpty()
-    if (title.isEmpty()) return null
-    // Forums choose their titles, and at large font sizes a long one would not fit in a line
-    if (title.codePointCount(0, title.length) <= MaxLevelNameLength) return title
-    return title.substring(0, title.offsetByCodePoints(0, MaxLevelNameLength - 1)) + "…"
-}
+internal fun levelTitle(name: String?): String? = name?.trim()?.takeIf { it.isNotEmpty() }
 
-private const val MaxLevelNameLength = 5
+/** Up to here a title fits in a line for sure, also at large font sizes. */
+private const val ShortLevelTitleLength = 5
 
-/** @param levelName the title that the forum gives to the level, shown if the user wants it */
+/**
+ * @param levelName the title that the forum gives to the level, shown if the user wants it. It is
+ * complete, and goes to the next line if it has no room beside the name.
+ */
 @Composable
 fun UserNameText(
     userName: AnnotatedString,
@@ -2176,8 +2176,28 @@ fun UserNameText(
     bawuType: String? = null,
     levelName: String? = null,
 ) {
-    val levelTitle = shortLevelName(levelName)
+    val levelTitle = levelTitle(levelName)
         .takeIf { LocalContext.current.appPreferences.showLevelName }
+    if (levelTitle == null || levelTitle.length <= ShortLevelTitleLength) {
+        UserNameText(userName, userLevel, levelTitle, isLz, bawuType, Dp.Infinity, modifier)
+    } else {
+        // Only one that is longer than a whole line is cut off
+        BoxWithConstraints(modifier = modifier) {
+            UserNameText(userName, userLevel, levelTitle, isLz, bawuType, maxWidth)
+        }
+    }
+}
+
+@Composable
+private fun UserNameText(
+    userName: AnnotatedString,
+    userLevel: Int,
+    levelTitle: String?,
+    isLz: Boolean,
+    bawuType: String?,
+    maxChipWidth: Dp,
+    modifier: Modifier = Modifier,
+) {
     val levelColor = Color(getIconColorByLevel("$userLevel"))
     val text = buildAnnotatedString {
         append(userName)
@@ -2209,7 +2229,7 @@ fun UserNameText(
                     backgroundColor = levelColor.copy(alpha = 0.25f)
                 )
             } else {
-                buildLevelChipInlineContent("$userLevel", levelTitle, levelColor)
+                buildLevelChipInlineContent("$userLevel", levelTitle, levelColor, maxChipWidth)
             },
             "Bawu" to buildChipInlineContent(
                 bawuType ?: "",

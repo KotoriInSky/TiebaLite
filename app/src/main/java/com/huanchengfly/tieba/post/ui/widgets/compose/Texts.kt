@@ -51,6 +51,7 @@ import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -543,6 +544,7 @@ fun buildLevelChipInlineContent(
     level: String,
     title: String,
     color: Color,
+    maxWidth: Dp = Dp.Infinity,
     textStyle: TextStyle = LocalTextStyle.current,
 ): InlineTextContent {
     val verticalPadding = 2.dp
@@ -569,7 +571,8 @@ fun buildLevelChipInlineContent(
                 textMeasurer.measure(title, chipTextStyle).size.width
     }
     // The size is rounded on its way through sp, so it needs a bit more than that
-    val widthPx = textWidthPx + ((innerPadding + outerPadding) * 2 + 1.dp).value.dpToPxFloat()
+    val widthPx = (textWidthPx + ((innerPadding + outerPadding) * 2 + 1.dp).value.dpToPxFloat())
+        .coerceAtMost((maxWidth - 1.dp).value.dpToPxFloat())
 
     return InlineTextContent(
         placeholder = Placeholder(
@@ -608,6 +611,7 @@ fun buildLevelChipInlineContent(
                         style = chipTextStyle,
                         color = ExtendedTheme.colors.text,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         softWrap = false,
                         modifier = Modifier.padding(
                             start = innerPadding,

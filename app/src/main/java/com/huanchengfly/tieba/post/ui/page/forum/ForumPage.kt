@@ -84,6 +84,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -353,15 +354,23 @@ private fun ForumHeader(
                                     color = levelTextColor,
                                     fontSize = 10.sp,
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
+                                    overflow = TextOverflow.Ellipsis
                                 )
+                                // The title comes first. Half a number would be a wrong one, so
+                                // without enough room there is only the bar above.
+                                var isScoreCut by remember { mutableStateOf(false) }
                                 Text(
                                     text = levelScoreText(forum.cur_score, forum.levelup_score),
                                     style = MaterialTheme.typography.caption,
                                     color = levelTextColor,
                                     fontSize = 10.sp,
-                                    maxLines = 1
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    textAlign = TextAlign.End,
+                                    onTextLayout = { isScoreCut = it.hasVisualOverflow },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .graphicsLayer { alpha = if (isScoreCut) 0f else 1f }
                                 )
                             }
                         }
