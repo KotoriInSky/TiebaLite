@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
@@ -134,7 +133,6 @@ fun SearchBox(
     modifier: Modifier = Modifier,
     backgroundColor: Color = ExtendedTheme.colors.topBarSurface,
     contentColor: Color = ExtendedTheme.colors.onTopBarSurface,
-    onScan: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     Box(
@@ -165,29 +163,9 @@ fun SearchBox(
                 Spacer(modifier = Modifier.width(16.dp))
                 Text(
                     text = stringResource(id = R.string.hint_search),
-                    modifier = Modifier
-                        .align(CenterVertically)
-                        .weight(1f),
+                    modifier = Modifier.align(CenterVertically),
                     fontSize = 14.sp
                 )
-                if (onScan != null) {
-                    Box(contentAlignment = Center, modifier = Modifier.size(24.dp)) {
-                        // Larger to the finger than to the eye, without a higher box
-                        Box(
-                            contentAlignment = Center,
-                            modifier = Modifier
-                                .requiredSize(48.dp)
-                                .clip(CircleShape)
-                                .clickable(onClick = onScan)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.QrCodeScanner,
-                                contentDescription = stringResource(id = R.string.title_scan),
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
-                    }
-                }
             }
         }
     }
@@ -543,6 +521,12 @@ fun HomePage(
                 navigationIcon = accountNavIconIfCompact(),
                 actions = {
                     ActionItem(
+                        icon = Icons.Rounded.QrCodeScanner,
+                        contentDescription = stringResource(id = R.string.title_scan)
+                    ) {
+                        navigator.navigate(ScanPageDestination)
+                    }
+                    ActionItem(
                         icon = ImageVector.vectorResource(id = R.drawable.ic_oksign),
                         contentDescription = stringResource(id = R.string.title_oksign)
                     ) {
@@ -570,10 +554,7 @@ fun HomePage(
                 .padding(contentPaddings)
         ) {
             Column {
-                SearchBox(
-                    modifier = Modifier.padding(bottom = 4.dp),
-                    onScan = { navigator.navigate(ScanPageDestination) }
-                ) {
+                SearchBox(modifier = Modifier.padding(bottom = 4.dp)) {
                     navigator.navigate(SearchPageDestination)
                 }
                 StateScreen(
