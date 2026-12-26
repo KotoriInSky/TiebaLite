@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.outlined.EmojiEmotions
 import androidx.compose.material.icons.outlined.InsertPhoto
+import androidx.compose.material.icons.outlined.KeyboardVoice
 import androidx.compose.material.icons.outlined.Poll
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.StarBorder
@@ -56,7 +57,9 @@ import com.huanchengfly.tieba.post.ui.page.destinations.ThreadPageDestination
 import com.huanchengfly.tieba.post.ui.page.reply.EmoticonPanel
 import com.huanchengfly.tieba.post.ui.page.reply.ImagePanel
 import com.huanchengfly.tieba.post.ui.page.reply.ReplyPanelType
+import com.huanchengfly.tieba.post.ui.page.reply.VoicePanel
 import com.huanchengfly.tieba.post.ui.page.reply.noImageUploads
+import com.huanchengfly.tieba.post.ui.page.reply.rememberVoiceRecorder
 import com.huanchengfly.tieba.post.ui.widgets.compose.AlertDialog
 import com.huanchengfly.tieba.post.ui.widgets.compose.BaseTextField
 import com.huanchengfly.tieba.post.ui.widgets.compose.Dialog
@@ -126,6 +129,16 @@ fun NewThreadPage(
         prop1 = NewThreadUiState::uploads,
         initial = noImageUploads()
     )
+
+    val voice by viewModel.uiState.collectPartialAsState(
+        prop1 = NewThreadUiState::voice,
+        initial = null
+    )
+    val recorder = rememberVoiceRecorder { viewModel.send(NewThreadUiIntent.SetVoice(it)) }
+    LaunchedEffect(panelType) {
+        // Nobody would see that it still records
+        if (panelType != ReplyPanelType.VOICE) recorder.finish()
+    }
 
     val sheetState = rememberEditorSheetState()
     val keyboardSpace = rememberKeyboardSpace(waitForKeyboard = false)
@@ -236,8 +249,8 @@ fun NewThreadPage(
         }
     }
 
-    val canSubmit = !isSubmitting && viewModel.title.isNotBlank() &&
-            (viewModel.text.isNotBlank() || selectedImages.isNotEmpty() ||
+    val canSubmit = !isSubmitting && !recorder.isRecording && viewModel.title.isNotBlank() &&
+            (viewModel.text.isNotBlank() || selectedImages.isNotEmpty() || voice != null ||
                     viewModel.poll != null || viewModel.score != null)
 
     HalfHeightEditorSheet(
@@ -383,6 +396,26 @@ fun NewThreadPage(
             }
             IconButton(
                 onClick = {
+                    whenAllowed(viewModel.score == null) { togglePanel(ReplyPanelType.VOICE) }
+                },
+                enabled = !isSubmitting,
+                modifier = Modifier.size(24.dp)
+            ) {
+                BadgedBox(
+                    badge = {
+                        if (voice != null) {
+                            Badge(backgroundColor = ExtendedTheme.colors.accent)
+                        }
+                    }
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.KeyboardVoice,
+                        contentDescription = stringResource(id = R.string.insert_voice)
+                    )
+                }
+            }
+            IconButton(
+                onClick = {
                     whenAllowed(viewModel.score == null) {
                         hideKeyboard()
                         pollDialogState.show()
@@ -398,10 +431,15 @@ fun NewThreadPage(
             }
             IconButton(
                 onClick = {
-                    whenAllowed(viewModel.poll == null && selectedImages.isEmpty()) {
+                    whenAllowed(
+                        viewModel.poll == null && selectedImages.isEmpty() &&
+                                voice == null && !recorder.isRecording
+                    ) {
                         hideKeyboard()
-                        // An open image panel would add pictures to the text
-                        if (panelType == ReplyPanelType.IMAGE) closePanel()
+                        // An open panel would add pictures or a voice to the text
+                        if (panelType == ReplyPanelType.IMAGE || panelType == ReplyPanelType.VOICE) {
+                            closePanel()
+                        }
                         scoreDialogState.show()
                     }
                 },
@@ -456,6 +494,20 @@ fun NewThreadPage(
                         .padding(16.dp),
                     uploads = uploads,
                     enabled = !isSubmitting
+                )
+
+                ReplyPanelType.VOICE -> VoicePanel(
+                    recorder = recorder,
+                    voice = voice,
+                    onRemove = {
+                        voice?.delete()
+                        viewModel.send(NewThreadUiIntent.SetVoice(null))
+                    },
+                    enabled = !isSubmitting,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .navigationBarsPadding()
+                        .padding(16.dp)
                 )
 
                 else -> {}
@@ -565,6 +617,11 @@ private fun FailureDialog(
                 is SubmitFailure.UploadFailed -> stringResource(
                     id = R.string.message_new_thread_upload_failed,
                     current.imageNumber,
+                    current.message
+                )
+
+                is SubmitFailure.VoiceUploadFailed -> stringResource(
+                    id = R.string.message_new_thread_voice_failed,
                     current.message
                 )
 

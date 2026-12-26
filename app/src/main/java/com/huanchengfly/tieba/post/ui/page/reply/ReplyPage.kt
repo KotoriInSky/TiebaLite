@@ -42,6 +42,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.outlined.EmojiEmotions
 import androidx.compose.material.icons.outlined.InsertPhoto
+import androidx.compose.material.icons.outlined.KeyboardVoice
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -86,6 +87,7 @@ import com.huanchengfly.tieba.post.ui.page.destinations.ReplyPageDestination
 import com.huanchengfly.tieba.post.ui.page.reply.ReplyPanelType.EMOJI
 import com.huanchengfly.tieba.post.ui.page.reply.ReplyPanelType.IMAGE
 import com.huanchengfly.tieba.post.ui.page.reply.ReplyPanelType.NONE
+import com.huanchengfly.tieba.post.ui.page.reply.ReplyPanelType.VOICE
 import com.huanchengfly.tieba.post.ui.utils.imeNestedScroll
 import com.huanchengfly.tieba.post.ui.widgets.compose.Dialog
 import com.huanchengfly.tieba.post.ui.widgets.compose.DialogNegativeButton
@@ -270,6 +272,16 @@ internal fun ReplyPageContent(
         initial = noImageUploads()
     )
 
+    val voice by viewModel.uiState.collectPartialAsState(
+        prop1 = ReplyUiState::voice,
+        initial = null
+    )
+    val recorder = rememberVoiceRecorder { viewModel.send(ReplyUiIntent.SetVoice(it)) }
+    LaunchedEffect(curKeyboardType) {
+        // Nobody would see that it still records
+        if (curKeyboardType != VOICE) recorder.finish()
+    }
+
     val keyboardController = LocalSoftwareKeyboardController.current
     var initialText by remember { mutableStateOf("") }
     var waitEditTextToSet by remember { mutableStateOf(false) }
@@ -354,6 +366,7 @@ internal fun ReplyPageContent(
                     postId,
                     subPostId,
                     replyUserId,
+                    viewModel.uiState.value.voice,
                 )
             )
         }
@@ -410,7 +423,12 @@ internal fun ReplyPageContent(
         style = LocalTextStyle.current
     ).size.height.pxToDpFloat().dp
 
-    val canSend by remember { derivedStateOf { !isTextEmpty || selectedImageList.isNotEmpty() } }
+    val canSend by remember {
+        derivedStateOf {
+            !recorder.isRecording &&
+                    (!isTextEmpty || selectedImageList.isNotEmpty() || voice != null)
+        }
+    }
 
     val textFieldScrollState = rememberScrollState()
 
@@ -548,16 +566,24 @@ internal fun ReplyPageContent(
                     )
                 }
             }
-//            IconButton(
-//                onClick = { switchToPanel(VOICE) },
-//                modifier = Modifier.size(24.dp)
-//            ) {
-//                Icon(
-//                    imageVector = Icons.Outlined.KeyboardVoice,
-//                    contentDescription = stringResource(id = R.string.insert_voice),
-//                    modifier = Modifier.size(24.dp)
-//                )
-//            }
+            IconButton(
+                onClick = { switchToPanel(VOICE) },
+                modifier = Modifier.size(24.dp)
+            ) {
+                BadgedBox(
+                    badge = {
+                        if (voice != null) {
+                            Badge(backgroundColor = ExtendedTheme.colors.accent)
+                        }
+                    }
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.KeyboardVoice,
+                        contentDescription = stringResource(id = R.string.insert_voice),
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+            }
             Spacer(modifier = Modifier.weight(1f))
             if (isReplying) {
                 CircularProgressIndicator(
@@ -578,7 +604,8 @@ internal fun ReplyPageContent(
                                     tbs = curTbs,
                                     postId = postId,
                                     subPostId = subPostId,
-                                    replyUserId = replyUserId
+                                    replyUserId = replyUserId,
+                                    voice = voice
                                 )
                             )
                         } else {
@@ -638,6 +665,22 @@ internal fun ReplyPageContent(
                             .padding(16.dp),
                         uploads = uploads,
                         enabled = !isReplying,
+                    )
+                }
+
+                VOICE -> {
+                    VoicePanel(
+                        recorder = recorder,
+                        voice = voice,
+                        onRemove = {
+                            voice?.delete()
+                            viewModel.send(ReplyUiIntent.SetVoice(null))
+                        },
+                        enabled = !isReplying,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .navigationBarsPadding()
+                            .padding(16.dp)
                     )
                 }
 

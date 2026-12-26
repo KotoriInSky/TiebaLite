@@ -4,6 +4,7 @@ import com.huanchengfly.tieba.post.api.TiebaApi
 import com.huanchengfly.tieba.post.api.models.protos.addPost.AddPostResponse
 import com.huanchengfly.tieba.post.arch.GlobalEvent
 import com.huanchengfly.tieba.post.arch.emitGlobalEvent
+import com.huanchengfly.tieba.post.components.voice.UploadedVoice
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.onEach
@@ -19,7 +20,8 @@ object AddPostRepository {
         nameShow: String? = null,
         postId: Long? = null,
         subPostId: Long? = null,
-        replyUserId: Long? = null
+        replyUserId: Long? = null,
+        voice: UploadedVoice? = null,
     ): Flow<AddPostResponse> =
         TiebaApi.getInstance()
             .addPostFlow(
@@ -31,7 +33,8 @@ object AddPostRepository {
                 nameShow,
                 postId?.toString(),
                 subPostId?.toString(),
-                replyUserId?.toString()
+                replyUserId?.toString(),
+                voice
             )
             .onEach {
                 val newPostId = checkNotNull(it.data_?.pid?.toLongOrNull())

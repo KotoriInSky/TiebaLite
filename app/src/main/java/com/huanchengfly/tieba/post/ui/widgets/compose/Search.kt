@@ -60,6 +60,7 @@ import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
 import com.huanchengfly.tieba.post.ui.common.windowsizeclass.WindowWidthSizeClass
 import com.huanchengfly.tieba.post.ui.widgets.compose.share.ShareSheet
 import com.huanchengfly.tieba.post.ui.widgets.compose.share.toShareCard
+import com.huanchengfly.tieba.post.utils.BlockManager.shouldBlock
 import com.huanchengfly.tieba.post.utils.DateTimeUtils
 import com.huanchengfly.tieba.post.utils.StringUtil
 import com.huanchengfly.tieba.post.utils.StringUtil.buildAnnotatedStringWithUser
@@ -165,25 +166,31 @@ fun SearchThreadList(
     searchKeyword: String? = null,
     header: LazyListScope.() -> Unit = {},
 ) {
+    val hideBlockedContent = LocalContext.current.appPreferences.hideBlockedContent
+    val results = remember(data, hideBlockedContent) {
+        data.ranked(hideBlockedContent) { it.shouldBlock() }
+    }
     MyLazyColumn(
         state = lazyListState,
         modifier = modifier
     ) {
         header()
-        itemsIndexed(data) { index, item ->
+        itemsIndexed(results) { index, (_, item, blocked) ->
             if (index > 0) {
                 VerticalDivider(modifier = Modifier.padding(horizontal = 16.dp))
             }
-            SearchThreadItem(
-                item = item,
-                onClick = onItemClick,
-                onUserClick = onItemUserClick,
-                onForumClick = onItemForumClick,
-                onQuotePostClick = onQuotePostClick,
-                onMainPostClick = onMainPostClick,
-                hideForum = hideForum,
-                searchKeyword = searchKeyword
-            )
+            BlockableThread(blocked = blocked) {
+                SearchThreadItem(
+                    item = item,
+                    onClick = onItemClick,
+                    onUserClick = onItemUserClick,
+                    onForumClick = onItemForumClick,
+                    onQuotePostClick = onQuotePostClick,
+                    onMainPostClick = onMainPostClick,
+                    hideForum = hideForum,
+                    searchKeyword = searchKeyword
+                )
+            }
         }
     }
 }

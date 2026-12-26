@@ -281,4 +281,4 @@ internal fun AgreeRecord.toItem(): AgreeMeItem {
 }
 
 private fun AgreeMeItem.matchesBlockList(): Boolean =
-    BlockManager.shouldBlock(userId, accountName) || BlockManager.shouldBlock(quote)
+    BlockManager.shouldBlock(userId, accountName, quote)

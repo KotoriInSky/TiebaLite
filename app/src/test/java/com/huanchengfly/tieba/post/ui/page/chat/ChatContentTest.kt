@@ -1,5 +1,8 @@
 package com.huanchengfly.tieba.post.ui.page.chat
 
+import com.huanchengfly.tieba.post.components.voice.UploadedVoice
+import com.huanchengfly.tieba.post.repository.voiceMessageContent
+import com.huanchengfly.tieba.post.ui.widgets.voiceUrlOf
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
@@ -70,6 +73,34 @@ class ChatContentTest {
         assertEquals(ChatContent.Unsupported, ChatContent.parse(2, "not json"))
         assertEquals(ChatContent.Unsupported, ChatContent.parse(2, "[]"))
         assertEquals(ChatContent.Unsupported, ChatContent.parse(32, """{"id":0}"""))
-        assertEquals(ChatContent.Voice, ChatContent.parse(3, ""))
+    }
+
+    @Test
+    fun `voices can be played if the message has an ID or an address`() {
+        val id = "0123456789abcdef0123456789abcdef_123456789"
+        val url = "https://tiebac.baidu.com/c/p/voice?voice_md5=$id&play_from=pb_voice_play"
+        assertEquals(
+            ChatContent.Voice(url, 8000),
+            ChatContent.parse(3, """[{"voice_md5":"$id","during_time":8}]""")
+        )
+        assertEquals(
+            ChatContent.Voice("https://example.com/a.amr", 12000),
+            ChatContent.parse(3, """{"url":"//example.com/a.amr","duration":"12000"}""")
+        )
+        assertEquals(ChatContent.Voice(url), ChatContent.parse(3, id))
+        // Nothing to play, but still a voice
+        assertEquals(ChatContent.Voice(), ChatContent.parse(3, ""))
+        assertEquals(ChatContent.Voice(), ChatContent.parse(3, """{"url":"file:///data/a"}"""))
+    }
+
+    @Test
+    fun `voices are sent like by the official app and can be read again`() {
+        val id = "7ac66c0f148de9519b8bd264312c4d64_1234567890"
+        val content = voiceMessageContent(UploadedVoice(id, durationSeconds = 5))
+        assertEquals(
+            """[{"type":10,"during_time":5.0,"has_read":0,"isUploaded":true,"voice_md5":"$id"}]""",
+            content
+        )
+        assertEquals(ChatContent.Voice(voiceUrlOf(id), 5000), ChatContent.parse(3, content))
     }
 }

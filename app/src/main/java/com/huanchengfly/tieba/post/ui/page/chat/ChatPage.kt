@@ -30,6 +30,7 @@ import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.outlined.EmojiEmotions
+import androidx.compose.material.icons.outlined.KeyboardVoice
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.runtime.Composable
@@ -64,6 +65,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.huanchengfly.tieba.post.R
+import com.huanchengfly.tieba.post.components.voice.RecordedVoice
 import com.huanchengfly.tieba.post.models.database.PrivateChatPeer
 import com.huanchengfly.tieba.post.models.database.PrivateMessage
 import com.huanchengfly.tieba.post.repository.ChatConnection
@@ -74,6 +76,9 @@ import com.huanchengfly.tieba.post.ui.page.LocalNavigator
 import com.huanchengfly.tieba.post.ui.page.ProvideNavigator
 import com.huanchengfly.tieba.post.ui.page.destinations.UserProfilePageDestination
 import com.huanchengfly.tieba.post.ui.page.reply.EmoticonPanel
+import com.huanchengfly.tieba.post.ui.page.reply.ReplyPanelType
+import com.huanchengfly.tieba.post.ui.page.reply.VoicePanel
+import com.huanchengfly.tieba.post.ui.page.reply.rememberVoiceRecorder
 import com.huanchengfly.tieba.post.ui.widgets.compose.Avatar
 import com.huanchengfly.tieba.post.ui.widgets.compose.BackNavigationIcon
 import com.huanchengfly.tieba.post.ui.widgets.compose.MyBackHandler
@@ -102,6 +107,39 @@ class ChatViewModel(peerId: Long) : ViewModel() {
 
     var isRefreshing by mutableStateOf(false)
         private set
+
+    /** Recorded but not sent yet */
+    var voice by mutableStateOf<RecordedVoice?>(null)
+        private set
+
+    var isSendingVoice by mutableStateOf(false)
+        private set
+
+    fun onVoiceRecorded(voice: RecordedVoice) {
+        removeVoice()
+        this.voice = voice
+    }
+
+    fun removeVoice() {
+        voice?.delete()
+        voice = null
+    }
+
+    fun sendVoice(peer: PrivateChatPeer) {
+        val voice = voice ?: return
+        if (isSendingVoice) return
+        isSendingVoice = true
+        viewModelScope.launch {
+            // After a failure it is still there to be sent again
+            if (PrivateMessageRepository.sendVoice(peer, voice)) this@ChatViewModel.voice = null
+            isSendingVoice = false
+        }
+    }
+
+    override fun onCleared() {
+        // Still needed if it is on its way
+        if (!isSendingVoice) removeVoice()
+    }
 
     fun refresh() {
         if (isRefreshing) return
@@ -191,7 +229,14 @@ fun ChatPage(
                             onSend = { text, clear ->
                                 PrivateMessageRepository.sendText(peer, text)
                                 clear()
-                            }
+                            },
+                            voiceInput = VoiceInput(
+                                voice = viewModel.voice,
+                                isSending = viewModel.isSendingVoice,
+                                onRecorded = viewModel::onVoiceRecorded,
+                                onRemove = viewModel::removeVoice,
+                                onSend = { viewModel.sendVoice(peer) }
+                            )
                         )
                     }
                 }
@@ -303,26 +348,58 @@ private fun SendStatus(message: PrivateMessage) {
     }
 }
 
-/** The text stays until [onSend] calls the function it is given. */
+internal class VoiceInput(
+    val voice: RecordedVoice?,
+    val isSending: Boolean,
+    val onRecorded: (RecordedVoice) -> Unit,
+    val onRemove: () -> Unit,
+    val onSend: () -> Unit,
+)
+
+/**
+ * The text stays until [onSend] calls the function it is given. Voices are messages of their own,
+ * and can only be recorded where there is a [voiceInput].
+ */
 @Composable
-internal fun MessageInput(canSend: Boolean, onSend: (text: String, clear: () -> Unit) -> Unit) {
+internal fun MessageInput(
+    canSend: Boolean,
+    onSend: (text: String, clear: () -> Unit) -> Unit,
+    voiceInput: VoiceInput? = null,
+) {
     var input by rememberSaveable(stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue())
     }
-    var showEmoticons by rememberSaveable { mutableStateOf(false) }
+    var panel by rememberSaveable { mutableStateOf(ReplyPanelType.NONE) }
     val focusManager = LocalFocusManager.current
     val keyboardSpace = rememberKeyboardSpace(waitForKeyboard = false)
 
+    val recorder = voiceInput?.let { rememberVoiceRecorder(it.onRecorded) }
+    val sendsVoice = panel == ReplyPanelType.VOICE && voiceInput?.voice != null
+
     fun closePanel() {
-        showEmoticons = false
+        panel = ReplyPanelType.NONE
         keyboardSpace.release()
+    }
+
+    fun togglePanel(type: ReplyPanelType) {
+        if (panel == type) {
+            closePanel()
+        } else {
+            panel = type
+            keyboardSpace.showPanel()
+            focusManager.clearFocus()
+        }
     }
 
     LaunchedEffect(Unit) {
         // Restored after the page was left with the panel open
-        if (showEmoticons) keyboardSpace.showPanel()
+        if (panel != ReplyPanelType.NONE) keyboardSpace.showPanel()
     }
-    MyBackHandler(enabled = showEmoticons) { closePanel() }
+    LaunchedEffect(panel) {
+        // Nobody would see that it still records
+        if (panel != ReplyPanelType.VOICE) recorder?.finish()
+    }
+    MyBackHandler(enabled = panel != ReplyPanelType.NONE) { closePanel() }
 
     Row(
         modifier = Modifier
@@ -332,22 +409,32 @@ internal fun MessageInput(canSend: Boolean, onSend: (text: String, clear: () -> 
         verticalAlignment = Alignment.Bottom
     ) {
         IconButton(
-            onClick = {
-                if (showEmoticons) {
-                    closePanel()
-                } else {
-                    showEmoticons = true
-                    keyboardSpace.showPanel()
-                    focusManager.clearFocus()
-                }
-            },
+            onClick = { togglePanel(ReplyPanelType.EMOJI) },
             modifier = Modifier.size(40.dp)
         ) {
             Icon(
                 imageVector = Icons.Outlined.EmojiEmotions,
                 contentDescription = stringResource(id = R.string.insert_emotions),
-                tint = if (showEmoticons) ExtendedTheme.colors.accent else ExtendedTheme.colors.text
+                tint = if (panel == ReplyPanelType.EMOJI) ExtendedTheme.colors.accent
+                else ExtendedTheme.colors.text
             )
+        }
+        if (voiceInput != null) {
+            IconButton(
+                onClick = { togglePanel(ReplyPanelType.VOICE) },
+                modifier = Modifier.size(40.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.KeyboardVoice,
+                    contentDescription = stringResource(id = R.string.insert_voice),
+                    // Also shows that there is a voice that was not sent
+                    tint = if (panel == ReplyPanelType.VOICE || voiceInput.voice != null) {
+                        ExtendedTheme.colors.accent
+                    } else {
+                        ExtendedTheme.colors.text
+                    }
+                )
+            }
         }
         BasicTextField(
             value = input,
@@ -372,31 +459,60 @@ internal fun MessageInput(canSend: Boolean, onSend: (text: String, clear: () -> 
                 .background(ExtendedTheme.colors.chip)
                 .padding(horizontal = 16.dp, vertical = 10.dp)
                 .onFocusChanged {
-                    if (it.isFocused && showEmoticons) {
-                        showEmoticons = false
+                    if (it.isFocused && panel != ReplyPanelType.NONE) {
+                        panel = ReplyPanelType.NONE
                         keyboardSpace.waitForKeyboard()
                     }
                 }
         )
         IconButton(
-            onClick = { onSend(input.text.trim()) { input = TextFieldValue() } },
-            enabled = canSend && input.text.isNotBlank(),
+            onClick = {
+                if (sendsVoice) {
+                    voiceInput?.onSend?.invoke()
+                } else {
+                    onSend(input.text.trim()) { input = TextFieldValue() }
+                }
+            },
+            enabled = canSend && if (sendsVoice) {
+                voiceInput?.isSending == false
+            } else {
+                input.text.isNotBlank() && recorder?.isRecording != true
+            },
             modifier = Modifier.size(40.dp)
         ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.Send,
-                contentDescription = stringResource(id = R.string.button_chat_send)
-            )
+            if (sendsVoice && voiceInput?.isSending == true) {
+                CircularProgressIndicator(
+                    color = ExtendedTheme.colors.textSecondary,
+                    strokeWidth = 2.dp,
+                    modifier = Modifier.size(20.dp)
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.Send,
+                    contentDescription = stringResource(id = R.string.button_chat_send)
+                )
+            }
         }
     }
     KeyboardSpaceBox(space = keyboardSpace) {
-        if (showEmoticons) {
+        if (panel == ReplyPanelType.EMOJI) {
             EmoticonPanel(
                 modifier = Modifier
                     .fillMaxSize()
                     .navigationBarsPadding()
                     .padding(horizontal = 8.dp),
                 onEmoticonClick = { input = input.insert("#(${it.name})") }
+            )
+        } else if (panel == ReplyPanelType.VOICE && voiceInput != null && recorder != null) {
+            VoicePanel(
+                recorder = recorder,
+                voice = voiceInput.voice,
+                onRemove = voiceInput.onRemove,
+                enabled = !voiceInput.isSending,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .navigationBarsPadding()
+                    .padding(16.dp)
             )
         }
     }

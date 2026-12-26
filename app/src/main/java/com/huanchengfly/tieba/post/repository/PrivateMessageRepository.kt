@@ -10,6 +10,10 @@ import com.huanchengfly.tieba.post.api.TiebaApi
 import com.huanchengfly.tieba.post.api.im.ImServerException
 import com.huanchengfly.tieba.post.api.im.ImSession
 import com.huanchengfly.tieba.post.api.retrofit.exception.getErrorMessage
+import com.huanchengfly.tieba.post.components.voice.RecordedVoice
+import com.huanchengfly.tieba.post.components.voice.UploadedVoice
+import com.huanchengfly.tieba.post.components.voice.VoicePurpose
+import com.huanchengfly.tieba.post.components.voice.VoiceUploader
 import com.huanchengfly.tieba.post.dataStore
 import com.huanchengfly.tieba.post.models.database.Account
 import com.huanchengfly.tieba.post.models.database.PrivateChatPeer
@@ -22,6 +26,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -46,6 +51,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.put
 
 @Immutable
 data class Conversation(
@@ -176,6 +184,26 @@ object PrivateMessageRepository {
         }
     }
 
+    /** Goes on if the page is left. Returns false if the voice did not even become a message. */
+    suspend fun sendVoice(peer: PrivateChatPeer, voice: RecordedVoice): Boolean {
+        val account = AccountUtil.currentAccount?.uid ?: return false
+        return scope.async {
+            val content = try {
+                voiceMessageContent(VoiceUploader.upload(voice, VoicePurpose.PrivateMessage))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                mutableSendErrors.tryEmit(e.getErrorMessage())
+                return@async false
+            }
+            voice.delete()
+            val message = PrivateMessageStore
+                .addOutgoing(account, peer, ImSession.MESSAGE_TYPE_VOICE, content)
+            launch { deliver(message) }
+            true
+        }.await()
+    }
+
     /** Keeps the record ID, so the server can tell that it is the same message. */
     fun resend(message: PrivateMessage) {
         scope.launch {
@@ -188,7 +216,9 @@ object PrivateMessageRepository {
         try {
             val session = activeSession.value?.takeIf { it.account == message.account }?.session
                 ?: throw IOException(App.INSTANCE.getString(R.string.text_chat_not_connected))
-            val messageId = session.sendText(message.peerId, message.content, message.recordId)
+            val messageId = session.send(
+                message.peerId, message.type, message.content, message.recordId
+            )
             PrivateMessageStore.confirm(message, messageId)
         } catch (e: CancellationException) {
             throw e
@@ -296,3 +326,14 @@ internal fun whileCollected(lingerMillis: Long, stopRequests: StateFlow<Int>) =
             }
             .distinctUntilChanged()
     }
+
+/** The same as from the official app, where the time is in seconds. */
+internal fun voiceMessageContent(voice: UploadedVoice): String = buildJsonArray {
+    addJsonObject {
+        put("type", 10)
+        put("during_time", voice.durationSeconds.toFloat())
+        put("has_read", 0)
+        put("isUploaded", true)
+        put("voice_md5", voice.id)
+    }
+}.toString()

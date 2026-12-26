@@ -16,7 +16,9 @@ import com.huanchengfly.tieba.post.api.buildProtobufRequestBody
 import com.huanchengfly.tieba.post.api.getScreenHeight
 import com.huanchengfly.tieba.post.api.getScreenWidth
 import com.huanchengfly.tieba.post.api.interfaces.ITiebaApi
+import com.huanchengfly.tieba.post.api.models.AccountBlacklistBean
 import com.huanchengfly.tieba.post.api.models.AddScoreBean
+import com.huanchengfly.tieba.post.components.voice.UploadedVoice
 import com.huanchengfly.tieba.post.api.models.AgreeBean
 import com.huanchengfly.tieba.post.api.models.ChannelDetailBean
 import com.huanchengfly.tieba.post.api.models.ChannelListBean
@@ -117,6 +119,10 @@ import com.huanchengfly.tieba.post.api.models.protos.searchSug.SearchSugResponse
 import com.huanchengfly.tieba.post.api.models.protos.threadList.AdParam
 import com.huanchengfly.tieba.post.api.models.protos.threadList.ThreadListRequest
 import com.huanchengfly.tieba.post.api.models.protos.threadList.ThreadListRequestData
+import com.huanchengfly.tieba.post.api.models.protos.setUserBlack.SetUserBlackPermissions
+import com.huanchengfly.tieba.post.api.models.protos.setUserBlack.SetUserBlackRequest
+import com.huanchengfly.tieba.post.api.models.protos.setUserBlack.SetUserBlackRequestData
+import com.huanchengfly.tieba.post.api.models.protos.setUserBlack.SetUserBlackResponse
 import com.huanchengfly.tieba.post.api.models.protos.threadList.ThreadListResponse
 import com.huanchengfly.tieba.post.api.models.protos.topicList.TopicListRequest
 import com.huanchengfly.tieba.post.api.models.protos.topicList.TopicListRequestData
@@ -1235,7 +1241,8 @@ object MixedTiebaApiImpl : ITiebaApi {
         nameShow: String?,
         postId: String?,
         subPostId: String?,
-        replyUserId: String?
+        replyUserId: String?,
+        voice: UploadedVoice?,
     ): Flow<AddPostResponse> {
         return RetrofitTiebaApi.OFFICIAL_PROTOBUF_TIEBA_POST_API
             .addPostFlow(
@@ -1276,6 +1283,8 @@ object MixedTiebaApiImpl : ITiebaApi {
                             v_fid = "".takeIf { postId.isNullOrEmpty() },
                             v_fname = "".takeIf { postId.isNullOrEmpty() },
                             vcode_tag = "12",
+                            voice_md5 = voice?.id.orEmpty(),
+                            during_time = voice?.durationSeconds?.toString().orEmpty(),
                         )
                     ),
                     clientVersion = ClientVersion.TIEBA_V12_POST
@@ -1292,7 +1301,8 @@ object MixedTiebaApiImpl : ITiebaApi {
         nameShow: String?,
         ext: String,
         tabId: Int,
-        tabName: String
+        tabName: String,
+        voice: UploadedVoice?,
     ): Flow<AddThreadResponse> {
         return RetrofitTiebaApi.OFFICIAL_PROTOBUF_TIEBA_POST_API
             .addThreadFlow(
@@ -1331,6 +1341,8 @@ object MixedTiebaApiImpl : ITiebaApi {
                             takephoto_num = "0",
                             title = title,
                             vcode_tag = "12",
+                            voice_md5 = voice?.id.orEmpty(),
+                            during_time = voice?.durationSeconds?.toString().orEmpty(),
                         )
                     ),
                     clientVersion = ClientVersion.TIEBA_V12_POST
@@ -1690,6 +1702,34 @@ object MixedTiebaApiImpl : ITiebaApi {
 
     override fun channelDetailFlow(channelId: Long): Flow<ChannelDetailBean> =
         RetrofitTiebaApi.OFFICIAL_TIEBA_API.channelDetailFlow(channelId)
+
+    override fun accountBlacklistFlow(): Flow<AccountBlacklistBean> =
+        RetrofitTiebaApi.OFFICIAL_TIEBA_API.accountBlacklistFlow()
+
+    override fun setAccountBlacklistFlow(
+        uid: Long,
+        forbidFollow: Boolean,
+        forbidInteract: Boolean,
+        forbidChat: Boolean,
+    ): Flow<SetUserBlackResponse> {
+        fun permission(isForbidden: Boolean) = if (isForbidden) 1 else 2
+        return RetrofitTiebaApi.OFFICIAL_PROTOBUF_TIEBA_V22_API.setUserBlackFlow(
+            buildProtobufRequestBody(
+                SetUserBlackRequest(
+                    SetUserBlackRequestData(
+                        common = buildCommonRequest(clientVersion = ClientVersion.TIEBA_V22),
+                        black_uid = uid,
+                        perm_list = SetUserBlackPermissions(
+                            follow = permission(forbidFollow),
+                            interact = permission(forbidInteract),
+                            chat = permission(forbidChat)
+                        )
+                    )
+                ),
+                clientVersion = ClientVersion.TIEBA_V22
+            )
+        )
+    }
 }
 
 /** The pages can't do without these. */

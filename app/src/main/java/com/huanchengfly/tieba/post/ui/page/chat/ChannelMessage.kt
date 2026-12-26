@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import com.huanchengfly.tieba.post.repository.child
 import com.huanchengfly.tieba.post.repository.number
 import com.huanchengfly.tieba.post.repository.text
+import com.huanchengfly.tieba.post.ui.page.chat.ChatContent.Companion.toVoice
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import okio.ByteString.Companion.decodeBase64
@@ -75,7 +76,7 @@ private fun JsonObject.toContents(typeName: String, bodyName: String): List<Chat
     val contents = when (text(typeName)) {
         CONTENT_TEXT -> listOfNotNull(body.text("text")?.let(ChatContent::Text))
         CONTENT_PICTURE -> listOf(body.toPicture())
-        CONTENT_VOICE -> listOf(ChatContent.Voice)
+        CONTENT_VOICE -> listOf(body.toVoice())
         CONTENT_TEXT_AND_PICTURE -> listOfNotNull(
             body.child("image")?.toPicture(),
             body.text("text")?.let(ChatContent::Text)

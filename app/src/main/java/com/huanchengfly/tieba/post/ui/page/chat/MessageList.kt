@@ -89,6 +89,7 @@ import com.huanchengfly.tieba.post.ui.page.destinations.ForumPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.ThreadPageDestination
 import com.huanchengfly.tieba.post.ui.page.photoview.PhotoViewActivity
 import com.huanchengfly.tieba.post.ui.widgets.compose.EmoticonText
+import com.huanchengfly.tieba.post.ui.widgets.compose.VoicePlayer
 import com.huanchengfly.tieba.post.ui.widgets.compose.smoothScrollToItem
 import com.huanchengfly.tieba.post.utils.DateTimeUtils
 import com.huanchengfly.tieba.post.utils.EmoticonUtil.emoticonString
@@ -411,6 +412,10 @@ internal fun MessageBubble(content: ChatContent, outgoing: Boolean) {
         ChatPicture(picture = content, shape = shape)
         return
     }
+    if (content is ChatContent.Voice && content.url.isNotEmpty()) {
+        VoicePlayer(url = content.url, duration = content.durationMillis)
+        return
+    }
     val background =
         if (outgoing) ExtendedTheme.colors.accent else ExtendedTheme.colors.chip
     val textColor =
@@ -427,7 +432,7 @@ internal fun MessageBubble(content: ChatContent, outgoing: Boolean) {
         is ChatContent.SharedForum ->
             stringResource(id = R.string.text_chat_shared_forum, content.forumName)
 
-        ChatContent.Voice -> stringResource(id = R.string.text_chat_voice)
+        is ChatContent.Voice -> stringResource(id = R.string.text_chat_voice)
         else -> stringResource(id = R.string.text_chat_unsupported)
     }
     val links = remember(content) {

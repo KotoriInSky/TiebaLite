@@ -693,8 +693,7 @@ private fun SenderName(sender: ChannelSender) {
 @Composable
 private fun Quote(quote: ChannelQuote) {
     val isBlocked = remember(quote) {
-        BlockManager.shouldBlock(quote.senderId, quote.senderName) ||
-                quote.content.isBlockedText()
+        BlockManager.shouldBlock(quote.senderId, quote.senderName, quote.content.blockableText())
     }
     val text = if (isBlocked) {
         stringResource(id = R.string.tip_blocked_message)
@@ -728,14 +727,16 @@ private fun Notice(message: ChannelMessage) {
     )
 }
 
-private fun ChannelMessage.shouldBlock(): Boolean =
-    sender != null && BlockManager.shouldBlock(sender.uid, sender.name) ||
-            contents.any { it.isBlockedText() }
+private fun ChannelMessage.shouldBlock(): Boolean = BlockManager.shouldBlock(
+    sender?.uid ?: 0L,
+    sender?.name,
+    *contents.map { it.blockableText() }.toTypedArray()
+)
 
-private fun ChatContent.isBlockedText(): Boolean = when (this) {
-    is ChatContent.Text -> BlockManager.shouldBlock(text)
-    is ChatContent.SharedThread -> BlockManager.shouldBlock(title)
-    else -> false
+private fun ChatContent.blockableText(): String = when (this) {
+    is ChatContent.Text -> text
+    is ChatContent.SharedThread -> title
+    else -> ""
 }
 
 private const val LOAD_AHEAD = 8

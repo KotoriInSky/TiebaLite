@@ -18,6 +18,8 @@ import com.huanchengfly.tieba.post.arch.UiEvent
 import com.huanchengfly.tieba.post.arch.UiIntent
 import com.huanchengfly.tieba.post.arch.UiState
 import com.huanchengfly.tieba.post.components.ImageUploader
+import com.huanchengfly.tieba.post.components.voice.RecordedVoice
+import com.huanchengfly.tieba.post.components.voice.VoiceUploader
 import com.huanchengfly.tieba.post.repository.ForumSection
 import com.huanchengfly.tieba.post.repository.ForumSectionRepository
 import com.huanchengfly.tieba.post.repository.NewThreadDraft
@@ -164,6 +166,7 @@ class NewThreadViewModel @Inject constructor() :
                 forumName = forumName,
                 tbs = tbs,
                 imageUris = state.selectedImages,
+                voice = state.voice,
                 isOriginImage = state.isOriginImage,
                 // Rating items use another cut of the picture
                 uploads = if (score == null) state.uploads else noImageUploads()
@@ -188,6 +191,7 @@ class NewThreadViewModel @Inject constructor() :
     override fun onCleared() {
         // Leaving cancels the delayed save
         if (saveDraftJob != null) saveDraft()
+        uiState.value.voice?.delete()
         super.onCleared()
     }
 
@@ -208,6 +212,8 @@ class NewThreadViewModel @Inject constructor() :
                     .map { NewThreadPartialChange.RemoveImage(it.index) },
                 intentFlow.filterIsInstance<NewThreadUiIntent.SetOriginImage>()
                     .map { NewThreadPartialChange.SetOriginImage(it.isOriginImage) },
+                intentFlow.filterIsInstance<NewThreadUiIntent.SetVoice>()
+                    .map { NewThreadPartialChange.SetVoice(it.voice) },
                 intentFlow.filterIsInstance<NewThreadUiIntent.DismissFailure>()
                     .map { NewThreadPartialChange.DismissFailure },
             )
@@ -235,6 +241,15 @@ class NewThreadViewModel @Inject constructor() :
                 }
 
                 emit(NewThreadPartialChange.Submit.Posting)
+                // Nothing has been posted if this fails
+                val uploadedVoice = catching { voice?.let { VoiceUploader.upload(it) } }.getOrElse {
+                    emit(
+                        NewThreadPartialChange.Submit.Failure(
+                            SubmitFailure.VoiceUploadFailed(it.getErrorMessage())
+                        )
+                    )
+                    return@flow
+                }
                 val content = if (score != null) {
                     buildPostContent(text, emptyList())
                 } else {
@@ -246,7 +261,9 @@ class NewThreadViewModel @Inject constructor() :
                 val ext = score?.toExt(images).orEmpty()
                 val result = catching {
                     NewThreadRepository
-                        .addThread(title, content, forumId, forumName, tbs, ext, section)
+                        .addThread(
+                            title, content, forumId, forumName, tbs, ext, section, uploadedVoice
+                        )
                         .first()
                 }
                 emit(
@@ -308,6 +325,7 @@ sealed interface NewThreadUiIntent : UiIntent {
         val forumName: String,
         val tbs: String?,
         val imageUris: List<String>,
+        val voice: RecordedVoice?,
         val isOriginImage: Boolean,
         /** The results of an earlier attempt. */
         val uploads: ImageUploads,
@@ -324,11 +342,15 @@ sealed interface NewThreadUiIntent : UiIntent {
 
     data class SetOriginImage(val isOriginImage: Boolean) : NewThreadUiIntent
 
+    data class SetVoice(val voice: RecordedVoice?) : NewThreadUiIntent
+
     data object DismissFailure : NewThreadUiIntent
 }
 
 sealed interface SubmitFailure {
     data class UploadFailed(val imageNumber: Int, val message: String) : SubmitFailure
+
+    data class VoiceUploadFailed(val message: String) : SubmitFailure
 
     /** The server refused the thread. */
     data class Rejected(val code: Int, val message: String) : SubmitFailure
@@ -406,6 +428,10 @@ sealed interface NewThreadPartialChange : PartialChange<NewThreadUiState> {
             oldState.copy(isOriginImage = isOriginImage, uploads = noImageUploads())
     }
 
+    data class SetVoice(val voice: RecordedVoice?) : NewThreadPartialChange {
+        override fun reduce(oldState: NewThreadUiState) = oldState.copy(voice = voice)
+    }
+
     data object DismissFailure : NewThreadPartialChange {
         override fun reduce(oldState: NewThreadUiState) = oldState.copy(failure = null)
     }
@@ -423,6 +449,7 @@ data class NewThreadUiState(
     val selectedImages: ImmutableList<String> = persistentListOf(),
     val isOriginImage: Boolean = false,
     val uploads: ImageUploads = noImageUploads(),
+    val voice: RecordedVoice? = null,
 ) : UiState {
     companion object {
         const val MAX_IMAGES = 9

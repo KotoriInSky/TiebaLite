@@ -8,6 +8,7 @@ import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.HideSource
+import androidx.compose.material.icons.outlined.PersonOff
 import androidx.compose.material.icons.outlined.VideocamOff
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -21,6 +22,7 @@ import com.huanchengfly.tieba.post.dataStore
 import com.huanchengfly.tieba.post.ui.common.prefs.PrefsScreen
 import com.huanchengfly.tieba.post.ui.common.prefs.widgets.SwitchPref
 import com.huanchengfly.tieba.post.ui.common.prefs.widgets.TextPref
+import com.huanchengfly.tieba.post.ui.page.destinations.AccountBlacklistPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.BlockListPageDestination
 import com.huanchengfly.tieba.post.ui.page.settings.LeadingIcon
 import com.huanchengfly.tieba.post.ui.widgets.compose.AvatarIcon
@@ -28,6 +30,7 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.BackNavigationIcon
 import com.huanchengfly.tieba.post.ui.widgets.compose.MyScaffold
 import com.huanchengfly.tieba.post.ui.widgets.compose.Sizes
 import com.huanchengfly.tieba.post.ui.widgets.compose.TitleCentredToolbar
+import com.huanchengfly.tieba.post.utils.AccountUtil.LocalAccount
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 
@@ -38,6 +41,7 @@ fun BlockSettingsPage(
     navigator: DestinationsNavigator
 ) {
     val context = LocalContext.current
+    val isLoggedIn = LocalAccount.current != null
     MyScaffold(
         backgroundColor = Color.Transparent,
         topBar = {
@@ -74,6 +78,23 @@ fun BlockSettingsPage(
                         }
                     },
                     onClick = { navigator.navigate(BlockListPageDestination) }
+                )
+            }
+            prefsItem {
+                TextPref(
+                    title = stringResource(id = R.string.title_account_black_list),
+                    summary = stringResource(id = R.string.summary_account_black_list),
+                    enabled = isLoggedIn,
+                    leadingIcon = {
+                        LeadingIcon {
+                            AvatarIcon(
+                                icon = Icons.Outlined.PersonOff,
+                                size = Sizes.Small,
+                                contentDescription = null,
+                            )
+                        }
+                    },
+                    onClick = { navigator.navigate(AccountBlacklistPageDestination) }
                 )
             }
             prefsItem {

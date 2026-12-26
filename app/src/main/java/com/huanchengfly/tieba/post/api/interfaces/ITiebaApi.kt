@@ -3,6 +3,7 @@ package com.huanchengfly.tieba.post.api.interfaces
 import com.huanchengfly.tieba.post.api.ForumSortType
 import com.huanchengfly.tieba.post.api.SearchThreadFilter
 import com.huanchengfly.tieba.post.api.SearchThreadOrder
+import com.huanchengfly.tieba.post.components.voice.UploadedVoice
 import com.huanchengfly.tieba.post.api.models.*
 import com.huanchengfly.tieba.post.api.models.ForumHeadBean
 import com.huanchengfly.tieba.post.api.models.protos.addPollPost.AddPollPostResponse
@@ -25,6 +26,7 @@ import com.huanchengfly.tieba.post.api.models.protos.pbPage.PbPageResponse
 import com.huanchengfly.tieba.post.api.models.protos.personalized.PersonalizedResponse
 import com.huanchengfly.tieba.post.api.models.protos.profile.ProfileResponse
 import com.huanchengfly.tieba.post.api.models.protos.searchSug.SearchSugResponse
+import com.huanchengfly.tieba.post.api.models.protos.setUserBlack.SetUserBlackResponse
 import com.huanchengfly.tieba.post.api.models.protos.threadList.ThreadListResponse
 import com.huanchengfly.tieba.post.api.models.protos.topicList.TopicListResponse
 import com.huanchengfly.tieba.post.api.models.protos.userLike.UserLikeResponse
@@ -1409,6 +1411,7 @@ interface ITiebaApi {
      * @param content 回复内容
      * @param postId 回复楼 ID，为空则回复贴子
      * @param replyUserId 楼中楼回复用户 ID
+     * @param voice 已上传的语音
      */
     fun addPostFlow(
         content: String,
@@ -1419,7 +1422,8 @@ interface ITiebaApi {
         nameShow: String? = null,
         postId: String? = null,
         subPostId: String? = null,
-        replyUserId: String? = null
+        replyUserId: String? = null,
+        voice: UploadedVoice? = null,
     ): Flow<AddPostResponse>
 
     /**
@@ -1435,6 +1439,7 @@ interface ITiebaApi {
      * @param ext 附加内容（如打分项）的 JSON
      * @param tabId 分区 ID，不选分区时为 0
      * @param tabName 分区名
+     * @param voice 已上传的语音
      */
     fun addThreadFlow(
         title: String,
@@ -1446,6 +1451,7 @@ interface ITiebaApi {
         ext: String = "",
         tabId: Int = 0,
         tabName: String = "",
+        voice: UploadedVoice? = null,
     ): Flow<AddThreadResponse>
 
     /**
@@ -1658,4 +1664,19 @@ interface ITiebaApi {
      * 获取聊天频道的详情，包括能否发言（需登录）
      */
     fun channelDetailFlow(channelId: Long): Flow<ChannelDetailBean>
+
+    /**
+     * 获取账号的黑名单（需登录）
+     */
+    fun accountBlacklistFlow(): Flow<AccountBlacklistBean>
+
+    /**
+     * 设置账号黑名单中对某个用户的限制，全部为 false 即移出黑名单（需登录）
+     */
+    fun setAccountBlacklistFlow(
+        uid: Long,
+        forbidFollow: Boolean,
+        forbidInteract: Boolean,
+        forbidChat: Boolean,
+    ): Flow<SetUserBlackResponse>
 }

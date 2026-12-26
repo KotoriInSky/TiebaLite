@@ -502,6 +502,22 @@ interface OfficialTiebaApi {
             ?: "ka=open",
     ): Flow<UploadPictureResultBean>
 
+    @Headers(
+        "${Header.FORCE_LOGIN}: ${Header.FORCE_LOGIN_TRUE}",
+        "${Header.DROP_HEADERS}: ${Header.CHARSET},${Header.CLIENT_TYPE}",
+        "${Header.NO_COMMON_PARAMS}: ${Param.SWAN_GAME_VER},${Param.SDK_VER}",
+    )
+    @POST("/c/c/voice/chunkupload")
+    fun uploadVoiceChunkFlow(@Body body: RequestBody): Flow<VoiceUploadBean>
+
+    @Headers("${Header.FORCE_LOGIN}: ${Header.FORCE_LOGIN_TRUE}")
+    @POST("/c/c/voice/voice_fin_chunk_upload")
+    @FormUrlEncoded
+    fun finishVoiceUploadFlow(
+        @Field("voice_md5") voiceMd5: String,
+        @Field("type") type: Int,
+    ): Flow<VoiceUploadBean>
+
     @Headers("${Header.FORCE_LOGIN}: ${Header.FORCE_LOGIN_TRUE}")
     @POST("/c/f/ueg/checkjubao")
     @FormUrlEncoded
@@ -636,4 +652,11 @@ interface OfficialTiebaApi {
         @Field("last_msg_id") lastMessageId: Long = 0,
         @Field("last_time") lastVisit: Long = 0,
     ): Flow<ChannelDetailBean>
+
+    @Headers("${Header.FORCE_LOGIN}: ${Header.FORCE_LOGIN_TRUE}")
+    @POST("/c/u/user/userBlackPage")
+    @FormUrlEncoded
+    fun accountBlacklistFlow(
+        @Field("stoken") stoken: String? = AccountUtil.getSToken(),
+    ): Flow<AccountBlacklistBean>
 }

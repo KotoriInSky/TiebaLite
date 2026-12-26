@@ -81,12 +81,12 @@ internal class ImSession private constructor(private val cipher: ImCipher) : Clo
     }
 
     /** Sends a text and returns the ID the server gave it. */
-    suspend fun sendText(userId: Long, text: String, recordId: Long): Long {
+    suspend fun send(userId: Long, type: Int, content: String, recordId: Long): Long {
         val request = CommitPersonalMsgRequest(
             CommitPersonalMsgRequestData(
                 toUid = userId,
-                msgType = MESSAGE_TYPE_TEXT,
-                content = text,
+                msgType = type,
+                content = content,
                 recordId = recordId
             )
         )
@@ -182,6 +182,7 @@ internal class ImSession private constructor(private val cipher: ImCipher) : Clo
     companion object {
         const val URL = "ws://im.tieba.baidu.com:8000"
         const val MESSAGE_TYPE_TEXT = 1
+        const val MESSAGE_TYPE_VOICE = 3
         const val GROUP_TYPE_PRIVATE = 6
         const val GROUP_TYPE_OFFICIAL = 30
 

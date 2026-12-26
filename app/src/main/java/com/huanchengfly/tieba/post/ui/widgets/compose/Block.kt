@@ -9,6 +9,7 @@ import androidx.compose.material.MaterialTheme
 import androidx.compose.material.ProvideTextStyle
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
@@ -53,3 +54,30 @@ fun BlockableContent(
         }
     }
 }
+
+/** In place of a thread in a list. */
+@Composable
+fun BlockableThread(
+    blocked: Boolean,
+    content: @Composable () -> Unit,
+) {
+    BlockableContent(
+        blocked = blocked,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp, horizontal = 16.dp),
+        blockedTip = {
+            BlockTip(text = { Text(text = stringResource(id = R.string.tip_blocked_thread)) })
+        },
+        content = content
+    )
+}
+
+/** An entry of a ranking, which keeps its place when others are hidden. */
+@Immutable
+data class Ranked<T>(val index: Int, val item: T, val blocked: Boolean)
+
+/** @param hideBlocked leaves out the blocked entries, instead of marking them */
+fun <T> List<T>.ranked(hideBlocked: Boolean, isBlocked: (T) -> Boolean): List<Ranked<T>> =
+    mapIndexed { index, item -> Ranked(index, item, isBlocked(item)) }
+        .filterNot { hideBlocked && it.blocked }

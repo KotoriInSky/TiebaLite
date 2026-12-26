@@ -54,6 +54,7 @@ import com.huanchengfly.tieba.post.ui.page.destinations.WebViewPageDestination
 import com.huanchengfly.tieba.post.ui.widgets.compose.EmoticonText
 import com.huanchengfly.tieba.post.ui.widgets.compose.NetworkImage
 import com.huanchengfly.tieba.post.ui.widgets.compose.VoicePlayer
+import com.huanchengfly.tieba.post.ui.widgets.voiceUrlOf
 import com.huanchengfly.tieba.post.utils.EmoticonUtil.emoticonString
 import com.huanchengfly.tieba.post.utils.appPreferences
 import com.huanchengfly.tieba.post.utils.launchUrl
@@ -277,14 +278,12 @@ data class VoiceContentRender(
 ) : PbContentRender {
     @Composable
     override fun Render() {
-        val voiceUrl = remember(voiceMd5) {
-            "https://tiebac.baidu.com/c/p/voice?voice_md5=$voiceMd5&play_from=pb_voice_play"
-        }
+        val voiceUrl = remember(voiceMd5) { voiceUrlOf(voiceMd5) }
         VoicePlayer(url = voiceUrl, duration = duration)
     }
 
     override fun toString(): String {
-        return "[视频]"
+        return "[语音]"
     }
 }
 
@@ -340,7 +339,7 @@ data class VideoContentRender(
     }
 
     override fun toString(): String {
-        return "[语音]"
+        return "[视频]"
     }
 }
 

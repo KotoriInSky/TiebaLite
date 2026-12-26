@@ -1,5 +1,6 @@
 package com.huanchengfly.tieba.post.ui.page.chat
 
+import com.huanchengfly.tieba.post.ui.widgets.voiceUrlOf
 import androidx.compose.runtime.Immutable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -27,7 +28,9 @@ sealed interface ChatContent {
         ChatContent
 
     data class SharedForum(val forumName: String) : ChatContent
-    data object Voice : ChatContent
+
+    /** The address is empty if the message does not say where the voice is. */
+    data class Voice(val url: String = "", val durationMillis: Int = 0) : ChatContent
     data object Unsupported : ChatContent
 
     companion object {
@@ -43,8 +46,10 @@ sealed interface ChatContent {
 
         fun parse(type: Int, content: String): ChatContent {
             if (type == TYPE_TEXT) return Text(content)
-            if (type == TYPE_VOICE) return Voice
-            val json = content.parseJson() ?: return Unsupported
+            val json = content.parseJson()
+            // Older messages have only the ID of the voice
+            if (type == TYPE_VOICE) return json?.toVoice() ?: Voice(voiceUrl(content))
+            if (json == null) return Unsupported
             return when (type) {
                 TYPE_PICTURE -> json.toPicture()
                 TYPE_FACE -> json.text("face_name")?.let(::Text)
@@ -77,6 +82,34 @@ sealed interface ChatContent {
             )
         }
 
+        /** The names differ between the servers. */
+        internal fun JsonObject.toVoice(): Voice {
+            val url = text("url", "voice_url", "src").orEmpty()
+            val duration = number("during_time", "duration", "voice_time", "time") ?: 0
+            return Voice(
+                url = when {
+                    url.startsWith("https://") || url.startsWith("http://") -> url
+                    url.startsWith("//") -> "https:$url"
+                    else -> voiceUrl(text("voice_md5", "voiceMd5", "md5").orEmpty())
+                },
+                durationMillis = when {
+                    duration !in 1..MAX_VOICE_MILLIS -> 0
+                    duration < MAX_VOICE_SECONDS -> duration * 1000
+                    else -> duration
+                }.toInt()
+            )
+        }
+
+        /** Empty for what cannot be an ID. */
+        private fun voiceUrl(id: String): String =
+            if (VOICE_ID.matches(id)) voiceUrlOf(id) else ""
+
+        private val VOICE_ID = Regex("[0-9A-Za-z_-]{32,64}")
+
+        /** Some give the time in seconds, others in milliseconds. */
+        private const val MAX_VOICE_SECONDS = 600
+        private const val MAX_VOICE_MILLIS = MAX_VOICE_SECONDS * 1000
+
         /** Most formats wrap a single object in an array. */
         private fun String.parseJson(): JsonObject? {
             val element: JsonElement? = runCatching { Json.parseToJsonElement(this) }.getOrNull()
@@ -88,6 +121,10 @@ sealed interface ChatContent {
         }
 
         private fun JsonObject.number(vararg names: String): Long? =
-            names.firstNotNullOfOrNull { text(it)?.toLongOrNull()?.takeIf { id -> id != 0L } }
+            names.firstNotNullOfOrNull { name ->
+                val text = text(name) ?: return@firstNotNullOfOrNull null
+                // The official app writes the time of a voice as 5.0
+                (text.toLongOrNull() ?: text.toDoubleOrNull()?.toLong())?.takeIf { it != 0L }
+            }
     }
 }

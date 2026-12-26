@@ -1,0 +1,29 @@
+syntax = "proto3";
+
+package tieba.setUserBlack;
+
+option java_package = "com.huanchengfly.tieba.post.api.models.protos.setUserBlack";
+
+import "CommonRequest.proto";
+import "Error.proto";
+
+// 1 for what the user must not do, 2 for what they may
+message SetUserBlackPermissions {
+  int32 follow = 1;
+  int32 interact = 2;
+  int32 chat = 3;
+}
+
+message SetUserBlackRequestData {
+  CommonRequest common = 1;
+  int64 black_uid = 2;
+  SetUserBlackPermissions perm_list = 3;
+}
+
+message SetUserBlackRequest {
+  SetUserBlackRequestData data = 1;
+}
+
+message SetUserBlackResponse {
+  Error error = 1;
+}

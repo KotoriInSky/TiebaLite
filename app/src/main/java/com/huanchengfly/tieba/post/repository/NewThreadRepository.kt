@@ -5,6 +5,7 @@ import com.huanchengfly.tieba.post.api.models.UploadPictureResultBean
 import com.huanchengfly.tieba.post.api.models.protos.addThread.AddThreadResponse
 import com.huanchengfly.tieba.post.api.retrofit.exception.TiebaApiException
 import com.huanchengfly.tieba.post.api.retrofit.exception.TiebaNotLoggedInException
+import com.huanchengfly.tieba.post.components.voice.UploadedVoice
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -26,6 +27,7 @@ object NewThreadRepository {
         tbs: String? = null,
         ext: String = "",
         section: ForumSection? = null,
+        voice: UploadedVoice? = null,
     ): Flow<NewThreadResult> =
         TiebaApi.getInstance()
             .addThreadFlow(
@@ -36,7 +38,8 @@ object NewThreadRepository {
                 tbs,
                 ext = ext,
                 tabId = section?.id ?: 0,
-                tabName = section?.name.orEmpty()
+                tabName = section?.name.orEmpty(),
+                voice = voice
             )
             .map { it.toNewThreadResult() }
 

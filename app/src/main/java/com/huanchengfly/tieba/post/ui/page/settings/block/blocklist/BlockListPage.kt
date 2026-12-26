@@ -47,6 +47,7 @@ import com.huanchengfly.tieba.post.arch.collectPartialAsState
 import com.huanchengfly.tieba.post.arch.onEvent
 import com.huanchengfly.tieba.post.arch.pageViewModel
 import com.huanchengfly.tieba.post.models.database.Block
+import com.huanchengfly.tieba.post.toastShort
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
 import com.huanchengfly.tieba.post.ui.page.main.BottomNavigationDivider
 import com.huanchengfly.tieba.post.ui.widgets.compose.BackNavigationIcon
@@ -61,6 +62,7 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.TitleCentredToolbar
 import com.huanchengfly.tieba.post.ui.widgets.compose.placeholder.placeholder
 import com.huanchengfly.tieba.post.ui.widgets.compose.rememberDialogState
 import com.huanchengfly.tieba.post.ui.widgets.compose.states.StateScreen
+import com.huanchengfly.tieba.post.utils.BlockManager
 import com.huanchengfly.tieba.post.utils.GsonUtil
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
@@ -76,15 +78,18 @@ fun BlockListPage(
     navigator: DestinationsNavigator,
 ) {
     var addBlockCategory by remember { mutableStateOf(Block.CATEGORY_BLACK_LIST) }
+    val context = LocalContext.current
     val dialogState = rememberDialogState()
     PromptDialog(
         onConfirm = {
-            viewModel.send(
-                BlockListUiIntent.Add(
-                    category = addBlockCategory,
-                    keywords = it.split(" ")
+            val keywords = BlockManager.parseKeywords(it)
+            if (keywords.isEmpty()) {
+                context.toastShort(R.string.toast_no_keywords)
+            } else {
+                viewModel.send(
+                    BlockListUiIntent.Add(category = addBlockCategory, keywords = keywords)
                 )
-            )
+            }
         },
         dialogState = dialogState,
         title = {
@@ -97,7 +102,6 @@ fun BlockListPage(
         Text(text = stringResource(id = R.string.tip_add_block))
     }
 
-    val context = LocalContext.current
     val pagerState = rememberPagerState { 2 }
     val coroutineScope = rememberCoroutineScope()
     val blackList by viewModel.uiState.collectPartialAsState(

@@ -32,12 +32,14 @@ import com.huanchengfly.tieba.post.ui.page.LocalNavigator
 import com.huanchengfly.tieba.post.ui.page.destinations.ForumPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.ThreadPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.UserProfilePageDestination
+import com.huanchengfly.tieba.post.ui.widgets.compose.BlockableThread
 import com.huanchengfly.tieba.post.ui.widgets.compose.Container
 import com.huanchengfly.tieba.post.ui.widgets.compose.FeedCard
 import com.huanchengfly.tieba.post.ui.widgets.compose.LazyLoad
 import com.huanchengfly.tieba.post.ui.widgets.compose.LoadMoreLayout
 import com.huanchengfly.tieba.post.ui.widgets.compose.MyLazyColumn
 import com.huanchengfly.tieba.post.ui.widgets.compose.VerticalDivider
+import com.huanchengfly.tieba.post.utils.BlockManager.shouldBlock
 import kotlinx.collections.immutable.persistentListOf
 
 @OptIn(ExperimentalMaterialApi::class)
@@ -103,44 +105,47 @@ fun ConcernPage(
                 ) { index, item ->
                     Container {
                         if (item.recommendType == 1) {
-                            Column {
-                                FeedCard(
-                                    item = wrapImmutable(item.threadList!!),
-                                    onClick = {
-                                        navigator.navigate(
-                                            ThreadPageDestination(
-                                                it.threadId,
-                                                it.forumId,
-                                                threadInfo = it
+                            val blocked = remember(item) { item.threadList!!.shouldBlock() }
+                            BlockableThread(blocked = blocked) {
+                                Column {
+                                    FeedCard(
+                                        item = wrapImmutable(item.threadList!!),
+                                        onClick = {
+                                            navigator.navigate(
+                                                ThreadPageDestination(
+                                                    it.threadId,
+                                                    it.forumId,
+                                                    threadInfo = it
+                                                )
                                             )
-                                        )
-                                    },
-                                    onClickReply = {
-                                        navigator.navigate(
-                                            ThreadPageDestination(
-                                                it.threadId,
-                                                it.forumId,
-                                                scrollToReply = true
+                                        },
+                                        onClickReply = {
+                                            navigator.navigate(
+                                                ThreadPageDestination(
+                                                    it.threadId,
+                                                    it.forumId,
+                                                    scrollToReply = true
+                                                )
                                             )
-                                        )
-                                    },
-                                    onAgree = {
-                                        viewModel.send(
-                                            ConcernUiIntent.Agree(
-                                                it.threadId,
-                                                it.firstPostId,
-                                                it.hasAgree
+                                        },
+                                        onAgree = {
+                                            viewModel.send(
+                                                ConcernUiIntent.Agree(
+                                                    it.threadId,
+                                                    it.firstPostId,
+                                                    it.hasAgree
+                                                )
                                             )
-                                        )
-                                    },
-                                    onClickForum = { navigator.navigate(ForumPageDestination(it.name)) },
-                                    onClickUser = { navigator.navigate(UserProfilePageDestination(it.id)) },
-                                )
-                                if (index < visibleData.size - 1) {
-                                    VerticalDivider(
-                                        modifier = Modifier.padding(horizontal = 16.dp),
-                                        thickness = 2.dp
+                                        },
+                                        onClickForum = { navigator.navigate(ForumPageDestination(it.name)) },
+                                        onClickUser = { navigator.navigate(UserProfilePageDestination(it.id)) },
                                     )
+                                    if (index < visibleData.size - 1) {
+                                        VerticalDivider(
+                                            modifier = Modifier.padding(horizontal = 16.dp),
+                                            thickness = 2.dp
+                                        )
+                                    }
                                 }
                             }
                         } else {

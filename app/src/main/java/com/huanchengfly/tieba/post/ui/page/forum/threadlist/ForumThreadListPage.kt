@@ -78,6 +78,9 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.LocalSnackbarHostState
 import com.huanchengfly.tieba.post.ui.widgets.compose.MyLazyColumn
 import com.huanchengfly.tieba.post.ui.widgets.compose.TipScreen
 import com.huanchengfly.tieba.post.ui.widgets.compose.VerticalDivider
+import com.huanchengfly.tieba.post.ui.widgets.compose.placeholder.PlaceholderHighlight
+import com.huanchengfly.tieba.post.ui.widgets.compose.placeholder.fade
+import com.huanchengfly.tieba.post.ui.widgets.compose.placeholder.placeholder
 import com.huanchengfly.tieba.post.ui.widgets.compose.smoothScrollToItem
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
@@ -195,6 +198,37 @@ private fun TopThreadItem(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
             fontSize = 15.sp
+        )
+    }
+}
+
+/** As high as a [TopThreadItem]. */
+@Composable
+internal fun TopThreadPlaceholder() {
+    Row(
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Chip(
+            text = stringResource(id = R.string.content_top),
+            shape = RoundedCornerShape(3.dp),
+            modifier = Modifier.placeholder(
+                visible = true,
+                highlight = PlaceholderHighlight.fade(),
+            )
+        )
+        Text(
+            text = "",
+            style = MaterialTheme.typography.subtitle2,
+            maxLines = 1,
+            fontSize = 15.sp,
+            modifier = Modifier
+                .weight(1f)
+                .placeholder(
+                    visible = true,
+                    highlight = PlaceholderHighlight.fade(),
+                )
         )
     }
 }

@@ -135,7 +135,7 @@ class ImSessionTest {
 
     @Test
     fun `sends texts`() = runBlocking {
-        open().use { session -> assertEquals(13L, session.sendText(5, "你好", 1)) }
+        open().use { session -> assertEquals(13L, session.send(5, 1, "你好", 1)) }
     }
 
     @Test
@@ -145,7 +145,7 @@ class ImSessionTest {
         )
         open().use { session ->
             val error = assertThrows(ImServerException::class.java) {
-                runBlocking { session.sendText(5, "你好", 1) }
+                runBlocking { session.send(5, 1, "你好", 1) }
             }
             assertEquals("对方不接收私信", error.message)
         }
@@ -162,7 +162,7 @@ class ImSessionTest {
     fun `everything fails once the connection is gone`() = runBlocking {
         open().use { session ->
             assertThrows(IOException::class.java) {
-                runBlocking { session.sendText(5, "disconnect", 1) }
+                runBlocking { session.send(5, 1, "disconnect", 1) }
             }
             assertThrows(IOException::class.java) { runBlocking { session.awaitNotice(5_000) } }
             assertThrows(IOException::class.java) { runBlocking { session.fetch(77, 0) } }

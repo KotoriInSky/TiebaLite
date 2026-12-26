@@ -577,7 +577,7 @@ internal fun ChannelName(name: String, showSign: Boolean = true, fontWeight: Fon
 @Composable
 private fun ChannelPreview.preview(): String {
     val isBlocked = remember(this) {
-        BlockManager.shouldBlock(senderId, senderName) || BlockManager.shouldBlock(text)
+        BlockManager.shouldBlock(senderId, senderName, text)
     }
     if (isBlocked) return stringResource(id = R.string.tip_blocked_message)
     val content = text.replace('\n', ' ')

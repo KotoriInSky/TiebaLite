@@ -359,7 +359,7 @@ internal fun ChatContent.preview(): String = when (this) {
     is ChatContent.Picture -> stringResource(id = R.string.text_chat_picture)
     is ChatContent.SharedThread -> stringResource(id = R.string.text_chat_shared_thread) + title
     is ChatContent.SharedForum -> stringResource(id = R.string.text_chat_shared_forum, forumName)
-    ChatContent.Voice -> stringResource(id = R.string.text_chat_voice)
+    is ChatContent.Voice -> stringResource(id = R.string.text_chat_voice)
     ChatContent.Unsupported -> stringResource(id = R.string.text_chat_unsupported)
 }
 

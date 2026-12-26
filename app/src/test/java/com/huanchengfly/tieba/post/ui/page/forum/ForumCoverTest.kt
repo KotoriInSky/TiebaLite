@@ -1,6 +1,7 @@
 package com.huanchengfly.tieba.post.ui.page.forum
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import com.huanchengfly.tieba.post.api.models.ForumHeadBean
 import com.huanchengfly.tieba.post.api.models.protos.ThemeColorInfo
 import com.huanchengfly.tieba.post.api.models.protos.ThemeElement
@@ -88,6 +89,19 @@ class ForumCoverTest {
             val progress = step / 10f
             assertEquals(0f, minOf(headerNameAlpha(progress), barNameAlpha(progress)))
         }
+    }
+
+    @Test
+    fun `the header leaves room for the whole picture`() {
+        // The bar and the header together are 16:9
+        assertEquals(360f * 9 / 16, (coverHeaderHeight(360.dp, 80.dp) + 80.dp).value, 0.01f)
+        assertEquals(480f * 9 / 16, (coverHeaderHeight(480.dp, 100.dp) + 100.dp).value, 0.01f)
+    }
+
+    @Test
+    fun `the header stays usable on very narrow and wide screens`() {
+        assertEquals(0.dp, coverHeaderHeight(100.dp, 80.dp))
+        assertEquals(208.dp, coverHeaderHeight(1200.dp, 80.dp))
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.huanchengfly.tieba.post.api.retrofit.interfaces
 
+import com.huanchengfly.tieba.post.api.Header as ApiHeader
 import com.huanchengfly.tieba.post.api.models.protos.addPollPost.AddPollPostResponse
 import com.huanchengfly.tieba.post.api.models.protos.addPost.AddPostResponse
 import com.huanchengfly.tieba.post.api.models.protos.addThread.AddThreadResponse
@@ -20,6 +21,7 @@ import com.huanchengfly.tieba.post.api.models.protos.pbPage.PbPageResponse
 import com.huanchengfly.tieba.post.api.models.protos.personalized.PersonalizedResponse
 import com.huanchengfly.tieba.post.api.models.protos.profile.ProfileResponse
 import com.huanchengfly.tieba.post.api.models.protos.searchSug.SearchSugResponse
+import com.huanchengfly.tieba.post.api.models.protos.setUserBlack.SetUserBlackResponse
 import com.huanchengfly.tieba.post.api.models.protos.threadList.ThreadListResponse
 import com.huanchengfly.tieba.post.api.models.protos.topicList.TopicListResponse
 import com.huanchengfly.tieba.post.api.models.protos.userLike.UserLikeResponse
@@ -28,6 +30,7 @@ import com.huanchengfly.tieba.post.api.retrofit.body.MyMultipartBody
 import kotlinx.coroutines.flow.Flow
 import retrofit2.http.Body
 import retrofit2.http.Header
+import retrofit2.http.Headers
 import retrofit2.http.POST
 
 interface OfficialProtobufTiebaApi {
@@ -151,4 +154,10 @@ interface OfficialProtobufTiebaApi {
     fun getHistoryForumFlow(
         @Body body: MyMultipartBody,
     ): Flow<GetHistoryForumResponse>
+
+    @Headers("${ApiHeader.FORCE_LOGIN}: ${ApiHeader.FORCE_LOGIN_TRUE}")
+    @POST("/c/c/user/setUserBlack?cmd=309697")
+    fun setUserBlackFlow(
+        @Body body: MyMultipartBody,
+    ): Flow<SetUserBlackResponse>
 }

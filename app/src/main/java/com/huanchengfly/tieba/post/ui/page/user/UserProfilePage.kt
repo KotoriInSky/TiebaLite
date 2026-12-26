@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -79,11 +80,17 @@ import com.huanchengfly.tieba.post.arch.getOrNull
 import com.huanchengfly.tieba.post.arch.pageViewModel
 import com.huanchengfly.tieba.post.goToActivity
 import com.huanchengfly.tieba.post.models.database.Block
+import com.huanchengfly.tieba.post.repository.AccountBlock
+import com.huanchengfly.tieba.post.repository.BlockedAccount
 import com.huanchengfly.tieba.post.toastShort
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
 import com.huanchengfly.tieba.post.ui.common.windowsizeclass.WindowWidthSizeClass
 import com.huanchengfly.tieba.post.ui.page.ProvideNavigator
+import com.huanchengfly.tieba.post.ui.page.settings.block.account.AccountBlacklistViewModel
+import com.huanchengfly.tieba.post.ui.page.settings.block.account.AccountBlockDialog
 import com.huanchengfly.tieba.post.ui.page.user.edit.EditProfileActivity
+import com.huanchengfly.tieba.post.ui.widgets.compose.rememberDialogState
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.huanchengfly.tieba.post.ui.page.user.likeforum.UserLikeForumPage
 import com.huanchengfly.tieba.post.ui.page.user.post.UserPostPage
 import com.huanchengfly.tieba.post.ui.widgets.compose.Avatar
@@ -115,8 +122,11 @@ import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.absoluteValue
 import kotlin.math.max
 import kotlin.math.min
@@ -245,7 +255,6 @@ private fun UserProfileToolbar(
     showTitle: Boolean,
     onBack: () -> Unit,
 ) {
-    val context = LocalContext.current
     val navigator = LocalNavigator.current
 
     Toolbar(
@@ -278,56 +287,113 @@ private fun UserProfileToolbar(
                         )
                     }
                 }
-                ClickMenu(
-                    menuContent = {
-                        DropdownMenuItem(
-                            onClick = {
-                                BlockManager.addBlockAsync(
-                                    Block(
-                                        category = Block.CATEGORY_BLACK_LIST,
-                                        type = Block.TYPE_USER,
-                                        username = it.get { name },
-                                        uid = it.get { id }.toString()
-                                    )
-                                ) {
-                                    if (it) context.toastShort(R.string.toast_add_success)
-                                }
-                            }
-                        ) {
-                            Text(text = stringResource(id = R.string.menu_add_user_to_black_list))
-                        }
-                        DropdownMenuItem(
-                            onClick = {
-                                BlockManager.addBlockAsync(
-                                    Block(
-                                        category = Block.CATEGORY_WHITE_LIST,
-                                        type = Block.TYPE_USER,
-                                        username = it.get { name },
-                                        uid = it.get { id }.toString()
-                                    )
-                                ) {
-                                    if (it) context.toastShort(R.string.toast_add_success)
-                                }
-                            }
-                        ) {
-                            Text(text = stringResource(id = R.string.menu_add_user_to_white_list))
-                        }
-                    },
-                    triggerShape = CircleShape
-                ) {
-                    Box(
-                        modifier = Modifier.size(48.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.NoAccounts,
-                            contentDescription = stringResource(id = R.string.btn_block)
-                        )
-                    }
-                }
+                BlockMenu(user = it)
             }
         },
     )
+}
+
+/** The lists on this phone and the black list of the account. */
+@Composable
+private fun BlockMenu(user: ImmutableHolder<User>) {
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+    val account = remember(user) {
+        user.get {
+            BlockedAccount(
+                uid = id,
+                userName = name,
+                nickname = nameShow,
+                portrait = portrait,
+                block = AccountBlock()
+            )
+        }
+    }
+    val rules by BlockManager.rules.collectAsState()
+    val category = remember(rules, account) {
+        BlockManager.run { rules.categoryOf(account.uid, account.userName) }
+    }
+    val blacklistViewModel: AccountBlacklistViewModel = viewModel()
+    val dialogState = rememberDialogState()
+    AccountBlockDialog(
+        dialogState = dialogState,
+        account = account,
+        state = blacklistViewModel.state,
+        onRetry = blacklistViewModel::load,
+        onSave = blacklistViewModel::save
+    )
+
+    fun moveTo(newCategory: Int?) {
+        coroutineScope.launch {
+            val isSaved = withContext(Dispatchers.IO + NonCancellable) {
+                runCatching {
+                    BlockManager.setUserCategory(account.uid, account.userName, newCategory)
+                }.isSuccess
+            }
+            context.toastShort(
+                when {
+                    !isSaved -> R.string.error_unknown
+                    newCategory == null -> R.string.toast_delete_success
+                    else -> R.string.toast_add_success
+                }
+            )
+        }
+    }
+
+    ClickMenu(
+        menuContent = {
+            val isBlack = category == Block.CATEGORY_BLACK_LIST
+            DropdownMenuItem(
+                onClick = {
+                    dismiss()
+                    moveTo(if (isBlack) null else Block.CATEGORY_BLACK_LIST)
+                }
+            ) {
+                Text(
+                    text = stringResource(
+                        id = if (isBlack) R.string.menu_remove_user_from_black_list
+                        else R.string.menu_add_user_to_black_list
+                    )
+                )
+            }
+            val isWhite = category == Block.CATEGORY_WHITE_LIST
+            DropdownMenuItem(
+                onClick = {
+                    dismiss()
+                    moveTo(if (isWhite) null else Block.CATEGORY_WHITE_LIST)
+                }
+            ) {
+                Text(
+                    text = stringResource(
+                        id = if (isWhite) R.string.menu_remove_user_from_white_list
+                        else R.string.menu_add_user_to_white_list
+                    )
+                )
+            }
+            if (LocalAccount.current != null) {
+                DropdownMenuItem(
+                    onClick = {
+                        dismiss()
+                        blacklistViewModel.load()
+                        dialogState.show()
+                    }
+                ) {
+                    Text(text = stringResource(id = R.string.title_account_black_list))
+                }
+            }
+        },
+        triggerShape = CircleShape
+    ) {
+        Box(
+            modifier = Modifier.size(48.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.NoAccounts,
+                contentDescription = stringResource(id = R.string.btn_block)
+            )
+        }
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)

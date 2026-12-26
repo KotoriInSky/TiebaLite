@@ -23,6 +23,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import com.github.panpf.sketch.compose.AsyncImage
 import com.github.panpf.sketch.request.DisplayRequest
@@ -33,6 +34,7 @@ import com.huanchengfly.tieba.post.repository.number
 import com.huanchengfly.tieba.post.repository.text
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 
@@ -113,6 +115,16 @@ internal fun ForumCoverBackground(
     }
 }
 
+/** Forums choose their pictures in this shape, give or take one percent. */
+private const val COVER_ASPECT_RATIO = 16f / 9f
+
+/** On wide screens the whole picture would leave no room for the threads. */
+private val MaxCoverHeaderHeight = 208.dp
+
+/** How high the header has to be, so that it and the bar show the whole picture together. */
+internal fun coverHeaderHeight(width: Dp, topBarHeight: Dp): Dp =
+    (width / COVER_ASPECT_RATIO - topBarHeight).coerceIn(0.dp, MaxCoverHeaderHeight)
+
 /**
  * How far the bar above a cover has turned from glass (0) into a normal bar (1), when
  * [collapsed] of the header (0..1) is gone. The last half is enough for that.
@@ -153,6 +165,19 @@ internal fun Modifier.dissolveUnderBar(collapsedHeight: () -> Float, alpha: () -
                 )
             }
         }
+
+/**
+ * Closes the header from its upper end. Measured and placed at once, so that what is below never
+ * has to follow a height that was only known afterwards.
+ */
+internal fun Modifier.collapseUpwards(collapsedHeight: () -> Float): Modifier =
+    layout { measurable, constraints ->
+        val placeable = measurable.measure(
+            constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
+        )
+        val height = (placeable.height - collapsedHeight()).roundToInt().coerceAtLeast(0)
+        layout(placeable.width, height) { placeable.place(0, height - placeable.height) }
+    }
 
 /**
  * The cover from the upper edge of the screen to the end of the header, which it follows.

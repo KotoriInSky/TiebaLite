@@ -26,9 +26,11 @@ import androidx.compose.material.pullrefresh.pullRefresh
 import androidx.compose.material.pullrefresh.rememberPullRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -54,6 +56,7 @@ import com.huanchengfly.tieba.post.ui.page.destinations.ForumPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.HotTopicListPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.ThreadPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.UserProfilePageDestination
+import com.huanchengfly.tieba.post.ui.widgets.compose.BlockableThread
 import com.huanchengfly.tieba.post.ui.widgets.compose.Container
 import com.huanchengfly.tieba.post.ui.widgets.compose.FeedCard
 import com.huanchengfly.tieba.post.ui.widgets.compose.LazyLoad
@@ -64,7 +67,10 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.VerticalGrid
 import com.huanchengfly.tieba.post.ui.widgets.compose.items
 import com.huanchengfly.tieba.post.ui.widgets.compose.itemsIndexed
 import com.huanchengfly.tieba.post.ui.widgets.compose.placeholder.placeholder
+import com.huanchengfly.tieba.post.ui.widgets.compose.ranked
+import com.huanchengfly.tieba.post.utils.BlockManager.shouldBlock
 import com.huanchengfly.tieba.post.utils.StringUtil.getShortNumString
+import com.huanchengfly.tieba.post.utils.appPreferences
 import com.ramcosta.composedestinations.annotation.Destination
 
 @OptIn(ExperimentalMaterialApi::class)
@@ -107,6 +113,10 @@ fun HotPage(
         prop1 = HotUiState::isLoadingThreadList,
         initial = false
     )
+    val hideBlockedContent = LocalContext.current.appPreferences.hideBlockedContent
+    val topics = remember(topicList, hideBlockedContent) {
+        topicList.ranked(hideBlockedContent) { it.get { shouldBlock() } }
+    }
     val pullRefreshState = rememberPullRefreshState(
         refreshing = isLoading,
         onRefresh = { viewModel.send(HotUiIntent.Load) })
@@ -115,7 +125,7 @@ fun HotPage(
             modifier = Modifier
                 .fillMaxWidth(),
         ) {
-            if (topicList.isNotEmpty()) {
+            if (topics.isNotEmpty()) {
                 item(key = "TopicHeader") {
                     Container {
                         Box(
@@ -133,8 +143,8 @@ fun HotPage(
                             horizontalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
                             itemsIndexed(
-                                items = topicList,
-                            ) { index, item ->
+                                items = topics,
+                            ) { _, (index, item, blocked) ->
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -160,12 +170,15 @@ fun HotPage(
                                         modifier = Modifier.padding(bottom = 2.dp)
                                     )
                                     Text(
-                                        text = item.get { topicName },
+                                        text = if (blocked) stringResource(id = R.string.tip_blocked_content)
+                                        else item.get { topicName },
+                                        color = if (blocked) ExtendedTheme.colors.textDisabled
+                                        else Color.Unspecified,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f)
                                     )
-                                    when (item.get { tag }) {
+                                    if (!blocked) when (item.get { tag }) {
                                         2 -> Text(
                                             text = stringResource(id = R.string.topic_tag_hot),
                                             fontSize = 10.sp,
@@ -290,62 +303,65 @@ fun HotPage(
                         key = { _, item -> "Thread_${item.get { threadId }}" }
                     ) { index, item ->
                         Container {
-                            FeedCard(
-                                item = item,
-                                onClick = {
-                                    navigator.navigate(
-                                        ThreadPageDestination(
-                                            threadId = it.id,
-                                            threadInfo = it
+                            val blocked = remember(item) { item.get { shouldBlock() } }
+                            BlockableThread(blocked = blocked) {
+                                FeedCard(
+                                    item = item,
+                                    onClick = {
+                                        navigator.navigate(
+                                            ThreadPageDestination(
+                                                threadId = it.id,
+                                                threadInfo = it
+                                            )
                                         )
-                                    )
-                                },
-                                onClickReply = {
-                                    navigator.navigate(
-                                        ThreadPageDestination(
-                                            threadId = it.id,
-                                            scrollToReply = true
+                                    },
+                                    onClickReply = {
+                                        navigator.navigate(
+                                            ThreadPageDestination(
+                                                threadId = it.id,
+                                                scrollToReply = true
+                                            )
                                         )
-                                    )
-                                },
-                                onAgree = {
-                                    viewModel.send(
-                                        HotUiIntent.Agree(
-                                            threadId = it.threadId,
-                                            postId = it.firstPostId,
-                                            hasAgree = it.hasAgree
+                                    },
+                                    onAgree = {
+                                        viewModel.send(
+                                            HotUiIntent.Agree(
+                                                threadId = it.threadId,
+                                                postId = it.firstPostId,
+                                                hasAgree = it.hasAgree
+                                            )
                                         )
-                                    )
-                                },
-                                onClickForum = { navigator.navigate(ForumPageDestination(it.name)) },
-                                onClickUser = { navigator.navigate(UserProfilePageDestination(it.id)) },
-                            ) {
-                                Column(
-                                    horizontalAlignment = Alignment.End,
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    },
+                                    onClickForum = { navigator.navigate(ForumPageDestination(it.name)) },
+                                    onClickUser = { navigator.navigate(UserProfilePageDestination(it.id)) },
                                 ) {
-                                    val color = when (index) {
-                                        0 -> RedA700
-                                        1 -> OrangeA700
-                                        2 -> Yellow
-                                        else -> MaterialTheme.colors.onBackground.copy(
-                                            ContentAlpha.medium
+                                    Column(
+                                        horizontalAlignment = Alignment.End,
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        val color = when (index) {
+                                            0 -> RedA700
+                                            1 -> OrangeA700
+                                            2 -> Yellow
+                                            else -> MaterialTheme.colors.onBackground.copy(
+                                                ContentAlpha.medium
+                                            )
+                                        }
+                                        Text(
+                                            text = "${index + 1}",
+                                            color = color,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 16.sp
+                                        )
+                                        Text(
+                                            text = stringResource(
+                                                id = R.string.hot_num,
+                                                item.get { hotNum }.getShortNumString()
+                                            ),
+                                            style = MaterialTheme.typography.caption,
+                                            color = color
                                         )
                                     }
-                                    Text(
-                                        text = "${index + 1}",
-                                        color = color,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 16.sp
-                                    )
-                                    Text(
-                                        text = stringResource(
-                                            id = R.string.hot_num,
-                                            item.get { hotNum }.getShortNumString()
-                                        ),
-                                        style = MaterialTheme.typography.caption,
-                                        color = color
-                                    )
                                 }
                             }
                         }

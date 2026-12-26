@@ -18,6 +18,8 @@ import com.huanchengfly.tieba.post.arch.UiEvent
 import com.huanchengfly.tieba.post.arch.UiIntent
 import com.huanchengfly.tieba.post.arch.UiState
 import com.huanchengfly.tieba.post.components.ImageUploader
+import com.huanchengfly.tieba.post.components.voice.RecordedVoice
+import com.huanchengfly.tieba.post.components.voice.VoiceUploader
 import com.huanchengfly.tieba.post.repository.AddPostRepository
 import com.huanchengfly.tieba.post.utils.PostImageFile
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -52,6 +54,11 @@ class ReplyViewModel @Inject constructor() :
 
     override fun createPartialChangeProducer(): PartialChangeProducer<ReplyUiIntent, ReplyPartialChange, ReplyUiState> =
         ReplyPartialChangeProducer
+
+    override fun onCleared() {
+        super.onCleared()
+        uiState.value.voice?.delete()
+    }
 
     override fun dispatchEvent(partialChange: ReplyPartialChange): UiEvent? = when (partialChange) {
         is ReplyPartialChange.Send.Success -> ReplyUiEvent.ReplySuccess(
@@ -100,20 +107,26 @@ class ReplyViewModel @Inject constructor() :
                     .flatMapConcat { it.producePartialChange() },
                 intentFlow.filterIsInstance<ReplyUiIntent.ToggleIsOriginImage>()
                     .flatMapConcat { it.producePartialChange() },
+                intentFlow.filterIsInstance<ReplyUiIntent.SetVoice>()
+                    .flatMapConcat { flowOf(ReplyPartialChange.SetVoice(it.voice)) },
             )
 
+        @OptIn(ExperimentalCoroutinesApi::class)
         private fun ReplyUiIntent.Send.producePartialChange(): Flow<ReplyPartialChange.Send> {
-            return AddPostRepository
-                .addPost(
-                    content,
-                    forumId,
-                    forumName,
-                    threadId,
-                    tbs,
-                    postId = postId,
-                    subPostId = subPostId,
-                    replyUserId = replyUserId
-                )
+            return flow { emit(voice?.let { VoiceUploader.upload(it) }) }
+                .flatMapConcat { uploadedVoice ->
+                    AddPostRepository.addPost(
+                        content,
+                        forumId,
+                        forumName,
+                        threadId,
+                        tbs,
+                        postId = postId,
+                        subPostId = subPostId,
+                        replyUserId = replyUserId,
+                        voice = uploadedVoice
+                    )
+                }
                 .map<AddPostResponse, ReplyPartialChange.Send> {
                     if (it.data_ == null) throw TiebaUnknownException
                     ReplyPartialChange.Send.Success(
@@ -196,7 +209,10 @@ sealed interface ReplyUiIntent : UiIntent {
         val postId: Long? = null,
         val subPostId: Long? = null,
         val replyUserId: Long? = null,
+        val voice: RecordedVoice? = null,
     ) : ReplyUiIntent
+
+    data class SetVoice(val voice: RecordedVoice?) : ReplyUiIntent
 
     data class SwitchPanel(val panelType: ReplyPanelType) : ReplyUiIntent
 
@@ -280,6 +296,10 @@ sealed interface ReplyPartialChange : PartialChange<ReplyUiState> {
             } ?: oldState
     }
 
+    data class SetVoice(val voice: RecordedVoice?) : ReplyPartialChange {
+        override fun reduce(oldState: ReplyUiState): ReplyUiState = oldState.copy(voice = voice)
+    }
+
     data class ToggleIsOriginImage(val isOriginImage: Boolean) : ReplyPartialChange {
         override fun reduce(oldState: ReplyUiState): ReplyUiState =
             oldState.copy(isOriginImage = isOriginImage, uploads = noImageUploads())
@@ -296,6 +316,7 @@ data class ReplyUiState(
     val selectedImageList: ImmutableList<String> = persistentListOf(),
     val uploads: ImageUploads = noImageUploads(),
     val uploadImageResultList: ImmutableList<UploadPictureResultBean> = persistentListOf(),
+    val voice: RecordedVoice? = null,
 ) : UiState {
     companion object {
         const val MAX_IMAGES = 9

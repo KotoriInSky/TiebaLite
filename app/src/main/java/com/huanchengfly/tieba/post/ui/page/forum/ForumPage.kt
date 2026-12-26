@@ -6,7 +6,6 @@ import android.graphics.Typeface
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -29,10 +28,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -79,6 +78,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -117,6 +117,7 @@ import com.huanchengfly.tieba.post.ui.page.destinations.ForumSearchPostPageDesti
 import com.huanchengfly.tieba.post.ui.page.destinations.NewThreadPageDestination
 import com.huanchengfly.tieba.post.ui.page.forum.threadlist.ForumThreadListPage
 import com.huanchengfly.tieba.post.ui.page.forum.threadlist.ForumThreadListUiEvent
+import com.huanchengfly.tieba.post.ui.page.forum.threadlist.TopThreadPlaceholder
 import com.huanchengfly.tieba.post.ui.utils.LightStatusBarIcons
 import com.huanchengfly.tieba.post.ui.widgets.compose.Avatar
 import com.huanchengfly.tieba.post.ui.widgets.compose.AvatarPlaceholder
@@ -198,7 +199,7 @@ private fun ForumHeaderPlaceholder(
 ) {
     Column(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.Bottom)
     ) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -215,6 +216,10 @@ private fun ForumHeaderPlaceholder(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                // Most forums someone opens are followed, and show the level below the name
+                if (LocalAccount.current != null) {
+                    ForumLevelPlaceholder()
+                }
             }
             if (LocalAccount.current != null) {
                 Box(
@@ -233,6 +238,33 @@ private fun ForumHeaderPlaceholder(
     }
 }
 
+/** As high as the level in [ForumHeader]. */
+@Composable
+private fun ForumLevelPlaceholder() {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Spacer(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(8.dp)
+                .placeholder(
+                    visible = true,
+                    shape = RoundedCornerShape(100),
+                    highlight = PlaceholderHighlight.fade(),
+                )
+        )
+        Text(
+            text = stringResource(id = R.string.button_sign_in),
+            style = MaterialTheme.typography.caption,
+            fontSize = 10.sp,
+            maxLines = 1,
+            modifier = Modifier.placeholder(
+                visible = true,
+                highlight = PlaceholderHighlight.fade(),
+            )
+        )
+    }
+}
+
 @Composable
 private fun ForumHeader(
     forumInfoImmutableHolder: ImmutableHolder<ForumInfo>,
@@ -240,15 +272,14 @@ private fun ForumHeader(
     onBtnClick: () -> Unit,
     modifier: Modifier = Modifier,
     cover: ForumCover? = null,
-    coverSpace: Dp = 0.dp,
 ) {
     val (forum) = forumInfoImmutableHolder
     val isNight = ExtendedTheme.colors.isNightMode
     // The cover is not in here, because it goes on behind the bar
     Box(contentAlignment = Alignment.BottomCenter) {
         Column(
-            modifier = modifier.padding(top = coverSpace),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            modifier = modifier,
+            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.Bottom)
         ) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -401,8 +432,18 @@ private fun ForumHeader(
 internal fun levelScoreText(score: Int, nextLevelScore: Int): String =
     if (nextLevelScore > 0) "$score/$nextLevelScore" else "$score"
 
-/** Above the name, so that more of a picture can be seen. */
-private val CoverPictureSpace = 56.dp
+/** The bar of the page with the status bar above it. */
+@Composable
+private fun forumTopBarHeight(): Dp =
+    ToolbarHeight + WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+
+/**
+ * Leaves room for the whole picture. The same without a picture, because the picture arrives late
+ * and would push everything down.
+ */
+@Composable
+private fun forumHeaderMinHeight(): Dp =
+    coverHeaderHeight(LocalConfiguration.current.screenWidthDp.dp, forumTopBarHeight())
 
 private suspend fun sendToDesktop(
     context: Context,
@@ -531,10 +572,11 @@ fun ForumPage(
     val density = LocalDensity.current
 
     var heightOffset by rememberSaveable { mutableFloatStateOf(0f) }
+    val headerMinHeight = forumHeaderMinHeight()
     var headerHeight by rememberSaveable {
         mutableFloatStateOf(
             with(density) {
-                (Sizes.Large + 16.dp * 2).toPx()
+                max(headerMinHeight.toPx(), (Sizes.Large + 16.dp * 2).toPx())
             }
         )
     }
@@ -770,8 +812,7 @@ fun ForumPage(
                 }
 
                 // The content begins below the bar, and is not told how high that is
-                val topBarHeight = ToolbarHeight +
-                        WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+                val topBarHeight = forumTopBarHeight()
                 val topBarHeightPx = with(density) { topBarHeight.roundToPx() }
                 // Would be visible through a translucent bar
                 val isTopBarTranslucent = ExtendedTheme.colors.topBar.alpha < 1f
@@ -859,36 +900,19 @@ fun ForumPage(
                             .nestedScroll(headerNestedScrollConnection)
                     ) {
                         Column {
-                            val containerHeight by remember {
-                                derivedStateOf {
-                                    with(density) {
-                                        (headerHeight + heightOffset).toDp()
-                                    }
-                                }
-                            }
-                            val coverSpace by animateDpAsState(
-                                targetValue =
-                                    if (cover != null && picture != null) CoverPictureSpace else 0.dp,
-                                animationSpec = tween(250),
-                                label = "CoverSpace"
-                            )
                             Box(
                                 modifier = Modifier
-                                    .height(containerHeight)
                                     .clipToBounds()
                                     .dissolveUnderBar(
                                         collapsedHeight = { -heightOffset },
                                         alpha = { headerNameAlpha(headerProgress) }
                                     )
+                                    .collapseUpwards { -heightOffset }
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .wrapContentHeight(
-                                            align = Alignment.Bottom,
-                                            unbounded = true
-                                        )
                                         .onSizeChanged {
-                                            // Stays closed when the picture arrives late
+                                            // Stays closed when it changes its height
                                             val isClosed = heightOffset <= -headerHeight
                                             headerHeight = it.height.toFloat()
                                             if (isClosed) heightOffset = -headerHeight
@@ -898,7 +922,6 @@ fun ForumPage(
                                         ForumHeader(
                                             forumInfoImmutableHolder = holder,
                                             cover = cover,
-                                            coverSpace = coverSpace,
                                             onOpenForumInfo = {
                                                 navigator.navigate(
                                                     ForumDetailPageDestination(
@@ -929,6 +952,7 @@ fun ForumPage(
                                             },
                                             modifier = Modifier
                                                 .fillMaxWidth()
+                                                .heightIn(min = headerMinHeight)
                                                 .padding(16.dp)
                                         )
                                     }
@@ -1119,6 +1143,7 @@ fun LoadingPlaceholder(
                 forumName = forumName,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(min = forumHeaderMinHeight())
                     .padding(16.dp)
             )
             Row(modifier = Modifier.height(48.dp)) {
@@ -1145,6 +1170,10 @@ fun LoadingPlaceholder(
                         )
                     }
                 }
+            }
+            // Most forums begin with their rules and pinned threads
+            repeat(2) {
+                TopThreadPlaceholder()
             }
             repeat(4) {
                 FeedCardPlaceholder()
