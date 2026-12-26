@@ -102,6 +102,7 @@ private fun StatCardPlaceholder(modifier: Modifier = Modifier) {
 private fun StatCard(
     account: Account,
     onShowRelation: (UserRelation) -> Unit,
+    onShowReplies: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val postNum by animateIntAsState(targetValue = account.postNum?.toIntOrNull() ?: 0)
@@ -125,7 +126,8 @@ private fun StatCard(
         HorizontalDivider(color = Color(if (ExtendedTheme.colors.isNightMode) 0xFF808080 else 0xFFDEDEDE))
         StatCardItem(
             statNum = postNum,
-            statText = stringResource(id = R.string.title_stat_posts_num)
+            statText = stringResource(id = R.string.title_stat_posts_num),
+            onClick = onShowReplies
         )
     }
 }
@@ -313,6 +315,14 @@ fun UserPage(
                                     uid = account!!.uid.toLong(),
                                     name = account!!.nameShow ?: account!!.name,
                                     initialRelation = it
+                                )
+                            )
+                        },
+                        onShowReplies = {
+                            navigator.navigate(
+                                UserProfilePageDestination(
+                                    uid = account!!.uid.toLong(),
+                                    showReplies = true
                                 )
                             )
                         },

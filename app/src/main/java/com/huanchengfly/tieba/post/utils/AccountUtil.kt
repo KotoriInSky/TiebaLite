@@ -270,6 +270,23 @@ object AccountUtil {
     }
 
     @JvmStatic
+    /**
+     * Makes sure that a page of Baidu sees the account in use and not one that was used in the
+     * browser before.
+     */
+    fun prepareLoginCookies(url: String) {
+        val bduss = getBduss() ?: return
+        val cookieManager = CookieManager.getInstance()
+        if (parseCookie(cookieManager.getCookie(url).orEmpty())["BDUSS"] == bduss) return
+        listOf("STOKEN", "PTOKEN").forEach { name ->
+            // They belong to the other account
+            cookieManager.setCookie(url, "$name=; Path=/; Max-Age=0")
+            cookieManager.setCookie(url, "$name=; Path=/; Max-Age=0; Domain=.baidu.com")
+        }
+        cookieManager.setCookie(url, getBdussCookie(bduss))
+        cookieManager.flush()
+    }
+
     fun getBdussCookie(): String? {
         val bduss = getBduss()
         return if (bduss != null) {

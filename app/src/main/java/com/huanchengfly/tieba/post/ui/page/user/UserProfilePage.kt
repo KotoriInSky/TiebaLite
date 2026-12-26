@@ -141,6 +141,7 @@ import kotlin.math.min
 fun UserProfilePage(
     uid: Long,
     navigator: DestinationsNavigator,
+    showReplies: Boolean = false,
     viewModel: UserProfileViewModel = pageViewModel(),
 ) {
     val account = LocalAccount.current
@@ -193,6 +194,7 @@ fun UserProfilePage(
                     showActionBtn = account != null,
                     disableButton = disableButton,
                     isSelf = isSelf,
+                    showReplies = showReplies,
                     onBack = { navigator.navigateUp() },
                     onFollow = {
                         viewModel.send(
@@ -222,6 +224,7 @@ private fun UserProfileContent(
     showActionBtn: Boolean,
     disableButton: Boolean,
     isSelf: Boolean,
+    showReplies: Boolean,
     onBack: () -> Unit,
     onFollow: () -> Unit,
     onUnfollow: () -> Unit,
@@ -233,6 +236,7 @@ private fun UserProfileContent(
                 showActionBtn = showActionBtn,
                 disableButton = disableButton,
                 isSelf = isSelf,
+                showReplies = showReplies,
                 onBack = onBack,
                 onFollow = onFollow,
                 onUnfollow = onUnfollow
@@ -245,6 +249,7 @@ private fun UserProfileContent(
                 showActionBtn = showActionBtn,
                 disableButton = disableButton,
                 isSelf = isSelf,
+                showReplies = showReplies,
                 onBack = onBack,
                 onFollow = onFollow,
                 onUnfollow = onUnfollow
@@ -408,6 +413,7 @@ private fun UserProfileContentNormal(
     showActionBtn: Boolean,
     disableButton: Boolean,
     isSelf: Boolean,
+    showReplies: Boolean,
     onBack: () -> Unit,
     onFollow: () -> Unit,
     onUnfollow: () -> Unit,
@@ -552,7 +558,9 @@ private fun UserProfileContentNormal(
                             ),
                         ).toImmutableList()
                     }
-                    val pagerState = rememberPagerState { pages.size }
+                    val pagerState = rememberPagerState(
+                        initialPage = pages.initialPage(showReplies)
+                    ) { pages.size }
 
                     val containerHeight by remember {
                         derivedStateOf {
@@ -633,6 +641,7 @@ private fun UserProfileContentExpanded(
     showActionBtn: Boolean,
     disableButton: Boolean,
     isSelf: Boolean,
+    showReplies: Boolean,
     onBack: () -> Unit,
     onFollow: () -> Unit,
     onUnfollow: () -> Unit,
@@ -716,7 +725,9 @@ private fun UserProfileContentExpanded(
                             ),
                         ).toImmutableList()
                     }
-                    val pagerState = rememberPagerState { pages.size }
+                    val pagerState = rememberPagerState(
+                        initialPage = pages.initialPage(showReplies)
+                    ) { pages.size }
 
                     UserProfileDetail(
                         user = user,
@@ -774,6 +785,10 @@ data class UserProfilePageData(
     val title: @Composable (ImmutableHolder<User>) -> String,
     val content: @Composable (ImmutableHolder<User>, Boolean) -> Unit,
 )
+
+/** Only the own profile has the replies. */
+private fun List<UserProfilePageData>.initialPage(showReplies: Boolean): Int =
+    if (showReplies) indexOfFirst { it.id == "posts" }.coerceAtLeast(0) else 0
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable

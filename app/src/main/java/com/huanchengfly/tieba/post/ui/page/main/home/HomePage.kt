@@ -10,7 +10,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,7 +17,9 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
@@ -38,6 +39,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.ViewAgenda
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.pullrefresh.PullRefreshIndicator
 import androidx.compose.material.pullrefresh.pullRefresh
@@ -63,6 +65,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -76,11 +79,13 @@ import com.huanchengfly.tieba.post.arch.GlobalEvent
 import com.huanchengfly.tieba.post.arch.collectPartialAsState
 import com.huanchengfly.tieba.post.arch.onGlobalEvent
 import com.huanchengfly.tieba.post.arch.pageViewModel
+import com.huanchengfly.tieba.post.models.database.History
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
 import com.huanchengfly.tieba.post.ui.common.theme.compose.pullRefreshIndicator
 import com.huanchengfly.tieba.post.ui.page.LocalNavigator
 import com.huanchengfly.tieba.post.ui.page.destinations.ForumPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.LoginPageDestination
+import com.huanchengfly.tieba.post.ui.page.destinations.ScanPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.SearchPageDestination
 import com.huanchengfly.tieba.post.ui.widgets.compose.ActionItem
 import com.huanchengfly.tieba.post.ui.widgets.compose.Avatar
@@ -129,6 +134,7 @@ fun SearchBox(
     modifier: Modifier = Modifier,
     backgroundColor: Color = ExtendedTheme.colors.topBarSurface,
     contentColor: Color = ExtendedTheme.colors.onTopBarSurface,
+    onScan: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     Box(
@@ -159,9 +165,29 @@ fun SearchBox(
                 Spacer(modifier = Modifier.width(16.dp))
                 Text(
                     text = stringResource(id = R.string.hint_search),
-                    modifier = Modifier.align(CenterVertically),
+                    modifier = Modifier
+                        .align(CenterVertically)
+                        .weight(1f),
                     fontSize = 14.sp
                 )
+                if (onScan != null) {
+                    Box(contentAlignment = Center, modifier = Modifier.size(24.dp)) {
+                        // Larger to the finger than to the eye, without a higher box
+                        Box(
+                            contentAlignment = Center,
+                            modifier = Modifier
+                                .requiredSize(48.dp)
+                                .clip(CircleShape)
+                                .clickable(onClick = onScan)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.QrCodeScanner,
+                                contentDescription = stringResource(id = R.string.title_scan),
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -180,6 +206,63 @@ private fun Header(
             .then(modifier),
         invertColor = invert
     )
+}
+
+/** The picture above the name, like in the official app. */
+@Composable
+private fun RecentForumItem(
+    forum: History,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = modifier
+            .width(72.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 8.dp)
+    ) {
+        Avatar(
+            data = forum.avatar,
+            contentDescription = null,
+            size = 48.dp,
+            shape = CircleShape
+        )
+        Text(
+            text = forum.title,
+            color = ExtendedTheme.colors.text,
+            fontSize = 12.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun RecentForumItemPlaceholder() {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier
+            .width(72.dp)
+            .padding(horizontal = 4.dp, vertical = 8.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .placeholder(visible = true, color = ExtendedTheme.colors.chip, shape = CircleShape)
+        )
+        Text(
+            text = "",
+            fontSize = 12.sp,
+            maxLines = 1,
+            modifier = Modifier
+                .fillMaxWidth()
+                .placeholder(visible = true, color = ExtendedTheme.colors.chip, shape = RectangleShape)
+        )
+    }
 }
 
 @Composable
@@ -487,7 +570,10 @@ fun HomePage(
                 .padding(contentPaddings)
         ) {
             Column {
-                SearchBox(modifier = Modifier.padding(bottom = 4.dp)) {
+                SearchBox(
+                    modifier = Modifier.padding(bottom = 4.dp),
+                    onScan = { navigator.navigate(ScanPageDestination) }
+                ) {
                     navigator.navigate(SearchPageDestination)
                 }
                 StateScreen(
@@ -508,7 +594,12 @@ fun HomePage(
                         )
                     },
                     loadingScreen = {
-                        HomePageSkeletonScreen(listSingle = listSingle, gridCells = gridCells)
+                        HomePageSkeletonScreen(
+                            listSingle = listSingle,
+                            showHistoryForum = context.appPreferences.homePageShowHistoryForum &&
+                                    expandHistoryForum,
+                            gridCells = gridCells
+                        )
                     },
                     errorScreen = {
                         error?.let { ErrorScreen(error = it) }
@@ -543,7 +634,7 @@ fun HomePage(
                                             .padding(end = 16.dp)
                                     ) {
                                         Header(
-                                            text = stringResource(id = R.string.title_history_forum),
+                                            text = stringResource(id = R.string.title_recent_forums),
                                             invert = false
                                         )
 
@@ -559,48 +650,25 @@ fun HomePage(
                                     }
                                     AnimatedVisibility(visible = expandHistoryForum) {
                                         LazyRow(
-                                            contentPadding = PaddingValues(bottom = 8.dp),
+                                            contentPadding = PaddingValues(
+                                                start = 8.dp,
+                                                end = 8.dp,
+                                                bottom = 8.dp
+                                            ),
                                         ) {
-                                            item(key = "Spacer1") {
-                                                Spacer(modifier = Modifier.width(12.dp))
-                                            }
                                             items(
                                                 historyForums,
                                                 key = { it.data }
                                             ) {
-                                                Row(
-                                                    modifier = Modifier
-                                                        .padding(horizontal = 4.dp)
-                                                        .height(IntrinsicSize.Min)
-                                                        .clip(RoundedCornerShape(100))
-                                                        .background(color = ExtendedTheme.colors.chip)
-                                                        .clickable {
-                                                            navigator.navigate(
-                                                                ForumPageDestination(
-                                                                    it.data
-                                                                )
-                                                            )
-                                                        }
-                                                        .padding(4.dp),
-                                                    verticalAlignment = CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                                ) {
-                                                    Avatar(
-                                                        data = it.avatar,
-                                                        contentDescription = null,
-                                                        size = 24.dp,
-                                                        shape = CircleShape
-                                                    )
-                                                    Text(
-                                                        text = it.title,
-                                                        fontSize = 12.sp,
-                                                        fontWeight = FontWeight.Bold,
-                                                        modifier = Modifier.padding(end = 4.dp)
-                                                    )
-                                                }
-                                            }
-                                            item(key = "Spacer2") {
-                                                Spacer(modifier = Modifier.width(12.dp))
+                                                RecentForumItem(
+                                                    forum = it,
+                                                    onClick = {
+                                                        navigator.navigate(
+                                                            ForumPageDestination(it.data)
+                                                        )
+                                                    },
+                                                    modifier = Modifier.animateItem()
+                                                )
                                             }
                                         }
                                     }
@@ -691,6 +759,7 @@ fun HomePage(
 @Composable
 private fun HomePageSkeletonScreen(
     listSingle: Boolean,
+    showHistoryForum: Boolean,
     gridCells: GridCells
 ) {
     MyLazyVerticalGrid(
@@ -699,6 +768,31 @@ private fun HomePageSkeletonScreen(
         modifier = Modifier
             .fillMaxSize(),
     ) {
+        if (showHistoryForum) {
+            item(key = "HistoryForumsPlaceholder", span = { GridItemSpan(maxLineSpan) }) {
+                Column {
+                    // As high as the arrow in the real one
+                    Box(
+                        contentAlignment = Alignment.CenterStart,
+                        modifier = Modifier
+                            .padding(vertical = 8.dp)
+                            .heightIn(min = 24.dp)
+                    ) {
+                        Header(
+                            text = stringResource(id = R.string.title_recent_forums),
+                            modifier = Modifier.placeholder(
+                                visible = true,
+                                color = ExtendedTheme.colors.chip,
+                                shape = RectangleShape,
+                            )
+                        )
+                    }
+                    Row(modifier = Modifier.padding(start = 8.dp, bottom = 8.dp)) {
+                        repeat(4) { RecentForumItemPlaceholder() }
+                    }
+                }
+            }
+        }
         item(key = "TopForumHeaderPlaceholder", span = { GridItemSpan(maxLineSpan) }) {
             Column(
                 modifier = Modifier.padding(vertical = 8.dp)

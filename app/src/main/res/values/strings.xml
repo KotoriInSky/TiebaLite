@@ -717,4 +717,22 @@
     <string name="tip_mention_not_found">没有找到这个人</string>
     <string name="tip_mention_no_follows">还没有关注的人，可以直接搜索</string>
     <string name="text_replied_thread">回复主题：%1$s</string>
+    <string name="title_recent_forums">最近逛的吧</string>
+    <string name="title_scan">扫一扫</string>
+    <string name="button_scan_torch">手电筒</string>
+    <string name="button_scan_picture">从相册选</string>
+    <string name="tip_scan_permission">没有相机权限，不能直接扫码。\n也可以从相册选一张二维码图片。</string>
+    <string name="button_scan_permission">去开启权限</string>
+    <string name="toast_scan_nothing">图片里没有找到二维码</string>
+    <string name="toast_scan_no_app">没有能打开它的应用</string>
+    <string name="toast_scan_login_first">请先登录，再扫登录码</string>
+    <string name="title_scan_login">登录百度账号</string>
+    <string name="message_scan_login">这是百度的登录码。在下一页确认后，显示这个码的设备会登录你的账号“%1$s”。\n\n只有这个码是你自己打开的，才继续；别人发给你的码不要确认。</string>
+    <string name="button_scan_login">继续登录</string>
+    <string name="title_scan_link">打开外部链接？</string>
+    <string name="message_scan_link">这个链接不属于百度：%1$s\n\n%2$s</string>
+    <string name="title_scan_app">用其他应用打开？</string>
+    <string name="title_scan_text">扫码结果</string>
+    <string name="button_scan_open">打开</string>
+    <string name="button_scan_copy">复制</string>
 </resources>

@@ -256,4 +256,6 @@ dependencies {
 
     implementation(libs.ucrop)
     implementation(libs.zxing.core)
+    implementation(libs.androidx.camera.camera2)
+    implementation(libs.androidx.camera.view)
 }
