@@ -33,7 +33,10 @@ import java.io.RandomAccessFile
 
 class ImageUploader(
     private val forumName: String,
-    private val chunkSize: Int = DEFAULT_CHUNK_SIZE
+    private val chunkSize: Int = DEFAULT_CHUNK_SIZE,
+    private val groupId: String = "1",
+    /** Null for what the user has chosen in the settings */
+    private val watermarkType: String? = null,
 ) {
     companion object {
         const val DEFAULT_CHUNK_SIZE = 512000
@@ -44,6 +47,9 @@ class ImageUploader(
         const val PIC_WATER_TYPE_NO = "0"
         const val PIC_WATER_TYPE_USER_NAME = "1"
         const val PIC_WATER_TYPE_FORUM_NAME = "2"
+
+        /** What the official app sends with pictures in private messages */
+        const val PIC_WATER_TYPE_NOT_SHOWN = "3"
     }
 
     fun uploadImages(
@@ -118,8 +124,9 @@ class ImageUploader(
         val fileMd5 = MD5Util.toMd5(file)
         val isMultipleChunkSize = fileLength % chunkSize == 0L
         val totalChunkNum = fileLength / chunkSize + if (isMultipleChunkSize) 0 else 1
-        val picWatermarkType =
-            App.INSTANCE.appPreferences.picWatermarkType ?: PIC_WATER_TYPE_FORUM_NAME
+        val picWatermarkType = watermarkType
+            ?: App.INSTANCE.appPreferences.picWatermarkType
+            ?: PIC_WATER_TYPE_FORUM_NAME
         val requestBodies = (0 until totalChunkNum).map { chunk ->
             val isFinish = chunk == totalChunkNum - 1
             val curChunkSize = if (isFinish) {
@@ -143,7 +150,7 @@ class ImageUploader(
                 addFormDataPart("alt", "json")
                 addFormDataPart("chunkNo", "${chunk + 1}")
                 if (forumName.isNotEmpty()) addFormDataPart("forum_name", forumName)
-                addFormDataPart("groupId", "1")
+                addFormDataPart("groupId", groupId)
                 addFormDataPart("height", "$height")
                 addFormDataPart("isFinish", isFinish.booleanToString())
                 addFormDataPart("is_bjh", "0")

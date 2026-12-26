@@ -209,6 +209,6 @@ private fun ChatAction(navigator: DestinationsNavigator) {
         icon = Icons.AutoMirrored.Rounded.Chat,
         contentDescription = stringResource(id = R.string.title_chat)
     ) {
-        navigator.navigate(ChatListPageDestination)
+        navigator.navigate(ChatListPageDestination())
     }
 }

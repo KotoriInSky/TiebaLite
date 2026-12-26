@@ -30,10 +30,16 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 
 val List<Abstract>.abstractText: String
-    get() = joinToString(separator = "") {
+    get() = getText(EmoticonManager::getEmoticonNameById)
+
+internal fun List<Abstract>.getText(emoticonName: (id: String) -> String?): String =
+    joinToString(separator = "") {
         when (it.type) {
             0 -> it.text.replace(Regex(" {2,}"), " ")
             4 -> it.text
+            2 -> emoticonName(it.text)?.let { name -> "#($name)" } ?: "[表情]"
+            3, 20 -> "[图片]"
+            10 -> "[语音]"
 
             else -> ""
         }

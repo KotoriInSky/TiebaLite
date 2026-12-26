@@ -5,6 +5,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.ButtonDefaults
 import androidx.compose.material.DropdownMenuItem
 import androidx.compose.material.Icon
@@ -54,6 +56,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -82,10 +85,12 @@ import com.huanchengfly.tieba.post.goToActivity
 import com.huanchengfly.tieba.post.models.database.Block
 import com.huanchengfly.tieba.post.repository.AccountBlock
 import com.huanchengfly.tieba.post.repository.BlockedAccount
+import com.huanchengfly.tieba.post.repository.UserRelation
 import com.huanchengfly.tieba.post.toastShort
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
 import com.huanchengfly.tieba.post.ui.common.windowsizeclass.WindowWidthSizeClass
 import com.huanchengfly.tieba.post.ui.page.ProvideNavigator
+import com.huanchengfly.tieba.post.ui.page.destinations.UserRelationsPageDestination
 import com.huanchengfly.tieba.post.ui.page.settings.block.account.AccountBlacklistViewModel
 import com.huanchengfly.tieba.post.ui.page.settings.block.account.AccountBlockDialog
 import com.huanchengfly.tieba.post.ui.page.user.edit.EditProfileActivity
@@ -861,6 +866,16 @@ private fun UserProfileDetail(
     onBtnClick: () -> Unit = {},
     onCopyIdClick: () -> Unit = {},
 ) {
+    val navigator = LocalNavigator.current
+    fun showRelation(relation: UserRelation) {
+        navigator.navigate(
+            UserRelationsPageDestination(
+                uid = user.get { id },
+                name = user.get { nameShow }.ifEmpty { user.get { name } },
+                initialRelation = relation
+            )
+        )
+    }
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -925,50 +940,22 @@ private fun UserProfileDetail(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.height(IntrinsicSize.Min)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(
-                        text = stringResource(id = R.string.text_stat_follow),
-                        color = ExtendedTheme.colors.textSecondary
-                    )
-                    Text(
-                        text = user.get { concern_num }.getShortNumString(),
-                        color = ExtendedTheme.colors.text,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+                ProfileNumber(
+                    label = stringResource(id = R.string.text_stat_follow),
+                    number = user.get { concern_num }.toLong(),
+                    onClick = { showRelation(UserRelation.FOLLOWS) }
+                )
                 HorizontalDivider(modifier = Modifier.fillMaxHeight())
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(
-                        text = stringResource(id = R.string.text_stat_fans),
-                        color = ExtendedTheme.colors.textSecondary
-                    )
-                    Text(
-                        text = user.get { fans_num }.getShortNumString(),
-                        color = ExtendedTheme.colors.text,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+                ProfileNumber(
+                    label = stringResource(id = R.string.text_stat_fans),
+                    number = user.get { fans_num }.toLong(),
+                    onClick = { showRelation(UserRelation.FANS) }
+                )
                 HorizontalDivider(modifier = Modifier.fillMaxHeight())
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(
-                        text = stringResource(id = R.string.text_stat_agrees),
-                        color = ExtendedTheme.colors.textSecondary
-                    )
-                    Text(
-                        text = user.get { total_agree_num }.getShortNumString(),
-                        color = ExtendedTheme.colors.text,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+                ProfileNumber(
+                    label = stringResource(id = R.string.text_stat_agrees),
+                    number = user.get { total_agree_num }.toLong()
+                )
             }
         }
         Text(
@@ -1053,6 +1040,27 @@ private fun UserProfileDetail(
                 )
             )
         }
+    }
+}
+
+@Composable
+private fun ProfileNumber(label: String, number: Long, onClick: (() -> Unit)? = null) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = if (onClick != null) {
+            Modifier
+                .clip(RoundedCornerShape(4.dp))
+                .clickable(onClick = onClick)
+                .padding(vertical = 6.dp)
+        } else Modifier
+    ) {
+        Text(text = label, color = ExtendedTheme.colors.textSecondary)
+        Text(
+            text = number.getShortNumString(),
+            color = ExtendedTheme.colors.text,
+            fontWeight = FontWeight.Bold
+        )
     }
 }
 

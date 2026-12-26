@@ -182,6 +182,7 @@ internal class ImSession private constructor(private val cipher: ImCipher) : Clo
     companion object {
         const val URL = "ws://im.tieba.baidu.com:8000"
         const val MESSAGE_TYPE_TEXT = 1
+        const val MESSAGE_TYPE_PICTURE = 2
         const val MESSAGE_TYPE_VOICE = 3
         const val GROUP_TYPE_PRIVATE = 6
         const val GROUP_TYPE_OFFICIAL = 30

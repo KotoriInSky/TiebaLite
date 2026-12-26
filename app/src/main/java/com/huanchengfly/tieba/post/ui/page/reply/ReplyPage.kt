@@ -43,6 +43,7 @@ import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.outlined.EmojiEmotions
 import androidx.compose.material.icons.outlined.InsertPhoto
 import androidx.compose.material.icons.outlined.KeyboardVoice
+import androidx.compose.material.icons.rounded.AlternateEmail
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -308,9 +309,9 @@ internal fun ReplyPageContent(
         }
     }
 
-    fun insertEmoticon(text: String) {
+    fun insertText(text: String) {
         editTextView?.apply {
-            val start = selectionStart
+            val start = selectionStart.coerceAtLeast(0)
             this.text?.insert(start, text)
             this.setText(StringUtil.getEmoticonContent(this, this.text))
             setSelection(start + text.length)
@@ -431,6 +432,7 @@ internal fun ReplyPageContent(
     }
 
     val textFieldScrollState = rememberScrollState()
+    val mentionDialogState = rememberDialogState()
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -489,6 +491,10 @@ internal fun ReplyPageContent(
                                     switchToPanel(NONE)
                                 }
                             }
+                            setOnMentionTypedListener {
+                                hideKeyboard()
+                                mentionDialogState.show()
+                            }
                             addTextChangedListener(
                                 afterTextChanged = {
                                     coroutineScope.launch {
@@ -537,6 +543,20 @@ internal fun ReplyPageContent(
                 Icon(
                     imageVector = Icons.Outlined.EmojiEmotions,
                     contentDescription = stringResource(id = R.string.insert_emotions),
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+            IconButton(
+                onClick = {
+                    if (curKeyboardType == NONE) hideKeyboard()
+                    mentionDialogState.show()
+                },
+                enabled = !isReplying,
+                modifier = Modifier.size(24.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.AlternateEmail,
+                    contentDescription = stringResource(id = R.string.insert_mention),
                     modifier = Modifier.size(24.dp)
                 )
             }
@@ -641,7 +661,7 @@ internal fun ReplyPageContent(
                             .navigationBarsPadding()
                             .padding(horizontal = 8.dp),
                         onEmoticonClick = { emoticon ->
-                            insertEmoticon("#(${emoticon.name})")
+                            insertText("#(${emoticon.name})")
                         }
                     )
                 }
@@ -691,6 +711,24 @@ internal fun ReplyPageContent(
 
     val warningDialogState = rememberDialogState()
     val windowInfo = LocalWindowInfo.current
+    fun continueTyping() {
+        if (curKeyboardType == NONE) coroutineScope.launch {
+            // The dialog has to be gone before the keyboard can open
+            snapshotFlow { windowInfo.isWindowFocused }.first { it }
+            keyboardSpace.waitForKeyboard()
+            showKeyboard()
+        }
+    }
+    MentionDialog(
+        dialogState = mentionDialogState,
+        // Nobody was chosen, so the typed @ is only text
+        onDismiss = { if (editTextView?.isMentionTyped == true) continueTyping() },
+        onSelect = { mention ->
+            editTextView?.removeTypedMention()
+            insertText(mention)
+            continueTyping()
+        }
+    )
     LaunchedEffect(editTextView) {
         if (editTextView == null) return@LaunchedEffect
         // A window without focus cannot open the keyboard

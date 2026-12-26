@@ -24,6 +24,7 @@ import androidx.compose.material.icons.outlined.EmojiEmotions
 import androidx.compose.material.icons.outlined.InsertPhoto
 import androidx.compose.material.icons.outlined.KeyboardVoice
 import androidx.compose.material.icons.outlined.Poll
+import androidx.compose.material.icons.rounded.AlternateEmail
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.runtime.Composable
@@ -31,6 +32,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -39,6 +41,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -56,6 +59,7 @@ import com.huanchengfly.tieba.post.ui.page.destinations.NewThreadPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.ThreadPageDestination
 import com.huanchengfly.tieba.post.ui.page.reply.EmoticonPanel
 import com.huanchengfly.tieba.post.ui.page.reply.ImagePanel
+import com.huanchengfly.tieba.post.ui.page.reply.MentionDialog
 import com.huanchengfly.tieba.post.ui.page.reply.ReplyPanelType
 import com.huanchengfly.tieba.post.ui.page.reply.VoicePanel
 import com.huanchengfly.tieba.post.ui.page.reply.noImageUploads
@@ -76,11 +80,14 @@ import com.huanchengfly.tieba.post.ui.widgets.edittext.widget.UndoableEditText
 import com.huanchengfly.tieba.post.utils.StringUtil
 import com.huanchengfly.tieba.post.utils.appPreferences
 import com.huanchengfly.tieba.post.utils.hideKeyboard
+import com.huanchengfly.tieba.post.utils.showKeyboard
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 import kotlinx.collections.immutable.persistentListOf
 import kotlin.math.max
 import kotlin.math.min
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 @Destination(style = EditorSheetStyle::class)
 @Composable
@@ -144,6 +151,9 @@ fun NewThreadPage(
     val keyboardSpace = rememberKeyboardSpace(waitForKeyboard = false)
     val pollDialogState = rememberDialogState()
     val scoreDialogState = rememberDialogState()
+    val mentionDialogState = rememberDialogState()
+    val coroutineScope = rememberCoroutineScope()
+    val windowInfo = LocalWindowInfo.current
     var editText by remember { mutableStateOf<UndoableEditText?>(null) }
 
     fun hideKeyboard() {
@@ -178,7 +188,7 @@ fun NewThreadPage(
         }
     }
 
-    fun insertEmoticon(content: String) {
+    fun insertText(content: String) {
         editText?.apply {
             val current = text ?: return
             val start = max(0, min(selectionStart, selectionEnd))
@@ -253,6 +263,25 @@ fun NewThreadPage(
             (viewModel.text.isNotBlank() || selectedImages.isNotEmpty() || voice != null ||
                     viewModel.poll != null || viewModel.score != null)
 
+    fun continueTyping() {
+        if (panelType == ReplyPanelType.NONE) coroutineScope.launch {
+            // The dialog has to be gone before the keyboard can open
+            snapshotFlow { windowInfo.isWindowFocused }.first { it }
+            keyboardSpace.waitForKeyboard()
+            editText?.let { showKeyboard(context, it) }
+        }
+    }
+    MentionDialog(
+        dialogState = mentionDialogState,
+        // Nobody was chosen, so the typed @ is only text
+        onDismiss = { if (editText?.isMentionTyped == true) continueTyping() },
+        onSelect = { mention ->
+            editText?.removeTypedMention()
+            insertText(mention)
+            continueTyping()
+        }
+    )
+
     HalfHeightEditorSheet(
         state = sheetState,
         canClose = !isSubmitting,
@@ -297,6 +326,10 @@ fun NewThreadPage(
                 ) as UndoableEditText).apply {
                     setHint(R.string.hint_new_thread_content)
                     setOnFocusChangeListener { _, hasFocus -> if (hasFocus) onTextFocused() }
+                    setOnMentionTypedListener {
+                        hideKeyboard()
+                        mentionDialogState.show()
+                    }
                     addTextChangedListener(
                         afterTextChanged = { viewModel.onTextChange(it?.toString().orEmpty()) }
                     )
@@ -353,7 +386,7 @@ fun NewThreadPage(
             modifier = dragModifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(24.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(
@@ -364,6 +397,20 @@ fun NewThreadPage(
                 Icon(
                     imageVector = Icons.Outlined.EmojiEmotions,
                     contentDescription = stringResource(id = R.string.insert_emotions)
+                )
+            }
+            IconButton(
+                onClick = {
+                    if (panelType == ReplyPanelType.NONE) hideKeyboard()
+                    mentionDialogState.show()
+                },
+                enabled = !isSubmitting,
+                modifier = Modifier.size(24.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.AlternateEmail,
+                    contentDescription = stringResource(id = R.string.insert_mention),
+                    modifier = Modifier.size(24.dp)
                 )
             }
             IconButton(
@@ -475,7 +522,7 @@ fun NewThreadPage(
                         .fillMaxSize()
                         .navigationBarsPadding()
                         .padding(horizontal = 8.dp),
-                    onEmoticonClick = { insertEmoticon("#(${it.name})") }
+                    onEmoticonClick = { insertText("#(${it.name})") }
                 )
 
                 ReplyPanelType.IMAGE -> ImagePanel(

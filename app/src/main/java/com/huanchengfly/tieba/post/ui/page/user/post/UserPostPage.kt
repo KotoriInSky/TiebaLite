@@ -33,6 +33,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastForEach
 import com.airbnb.lottie.compose.LottieAnimation
 import com.airbnb.lottie.compose.LottieCompositionSpec
@@ -57,6 +58,7 @@ import com.huanchengfly.tieba.post.ui.page.destinations.UserProfilePageDestinati
 import com.huanchengfly.tieba.post.ui.widgets.compose.Button
 import com.huanchengfly.tieba.post.ui.widgets.compose.Card
 import com.huanchengfly.tieba.post.ui.widgets.compose.Container
+import com.huanchengfly.tieba.post.ui.widgets.compose.EmoticonText
 import com.huanchengfly.tieba.post.ui.widgets.compose.ErrorScreen
 import com.huanchengfly.tieba.post.ui.widgets.compose.FeedCard
 import com.huanchengfly.tieba.post.ui.widgets.compose.FeedCardPlaceholder
@@ -364,6 +366,8 @@ fun UserPostItem(
             onClickOriginThread = { onClickOriginThread(it.tid.toLong()) },
         )
     } else {
+        // With several replies on one card each of them has its own time
+        val onlyContent = post.contents.singleOrNull()
         Card(
             header = {
                 UserHeader(
@@ -373,7 +377,8 @@ fun UserPostItem(
                     onClick = {
                         onClickUser(item.get { user_id })
                     },
-                    modifier = Modifier.padding(horizontal = 16.dp)
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    timeProvider = onlyContent?.let { { it.createTime.toInt() } }
                 )
             },
             content = {
@@ -392,36 +397,41 @@ fun UserPostItem(
                                 }
                                 .padding(horizontal = 16.dp, vertical = 8.dp)
                         ) {
-                            Text(
+                            EmoticonText(
                                 text = it.contentText,
-                                style = MaterialTheme.typography.body1,
                                 color = ExtendedTheme.colors.text,
                             )
 
-                            Text(
-                                text = DateTimeUtils.getRelativeTimeString(
-                                    LocalContext.current,
-                                    it.createTime
-                                ),
-                                style = MaterialTheme.typography.caption,
-                                color = ExtendedTheme.colors.textSecondary,
-                            )
+                            if (onlyContent == null) {
+                                Text(
+                                    text = DateTimeUtils.getRelativeTimeString(
+                                        LocalContext.current,
+                                        it.createTime
+                                    ),
+                                    style = MaterialTheme.typography.caption,
+                                    color = ExtendedTheme.colors.textSecondary,
+                                )
+                            }
                         }
                     }
                 }
 
-                Text(
-                    text = item.get { title },
+                EmoticonText(
+                    text = stringResource(
+                        id = R.string.text_replied_thread,
+                        repliedThreadTitle(item.get { title })
+                    ),
                     modifier = Modifier
                         .padding(horizontal = 16.dp)
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(6.dp))
-                        .background(ExtendedTheme.colors.floorCard)
                         .clickable {
                             onClickOriginThread(item.get { thread_id })
                         }
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    style = MaterialTheme.typography.body2,
+                        .background(ExtendedTheme.colors.chip)
+                        .padding(8.dp),
+                    color = ExtendedTheme.colors.onChip,
+                    fontSize = 12.sp,
                 )
             },
             modifier = modifier,

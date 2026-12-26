@@ -323,6 +323,10 @@ data class PostListItemData(
     val contents: ImmutableList<PostContentData> = persistentListOf(),
 )
 
+/** The server already says in some titles that it is a reply, which the card says itself. */
+internal fun repliedThreadTitle(title: String): String =
+    title.trim().removePrefix("回复：").removePrefix("回复:").trim()
+
 @Immutable
 data class PostContentData(
     val contentText: String,

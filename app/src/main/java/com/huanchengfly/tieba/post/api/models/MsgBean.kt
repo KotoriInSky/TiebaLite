@@ -15,5 +15,8 @@ class MsgBean : ErrorBean() {
         val atMe: String? = null
         val fans: String? = null
 
+        @SerializedName("pletter")
+        val privateMessages: String? = null
+
     }
 }

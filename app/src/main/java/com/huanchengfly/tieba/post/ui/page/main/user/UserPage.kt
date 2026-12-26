@@ -48,6 +48,7 @@ import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.arch.collectPartialAsState
 import com.huanchengfly.tieba.post.arch.pageViewModel
 import com.huanchengfly.tieba.post.models.database.Account
+import com.huanchengfly.tieba.post.repository.UserRelation
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
 import com.huanchengfly.tieba.post.ui.common.theme.compose.pullRefreshIndicator
 import com.huanchengfly.tieba.post.ui.page.LocalNavigator
@@ -57,6 +58,7 @@ import com.huanchengfly.tieba.post.ui.page.destinations.HistoryPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.SettingsPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.ThreadStorePageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.UserProfilePageDestination
+import com.huanchengfly.tieba.post.ui.page.destinations.UserRelationsPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.WebViewPageDestination
 import com.huanchengfly.tieba.post.ui.widgets.compose.Avatar
 import com.huanchengfly.tieba.post.ui.widgets.compose.ConfirmDialog
@@ -99,6 +101,7 @@ private fun StatCardPlaceholder(modifier: Modifier = Modifier) {
 @Composable
 private fun StatCard(
     account: Account,
+    onShowRelation: (UserRelation) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val postNum by animateIntAsState(targetValue = account.postNum?.toIntOrNull() ?: 0)
@@ -110,12 +113,14 @@ private fun StatCard(
     ) {
         StatCardItem(
             statNum = concernNum,
-            statText = stringResource(id = R.string.text_stat_follow)
+            statText = stringResource(id = R.string.text_stat_follow),
+            onClick = { onShowRelation(UserRelation.FOLLOWS) }
         )
         HorizontalDivider(color = Color(if (ExtendedTheme.colors.isNightMode) 0xFF808080 else 0xFFDEDEDE))
         StatCardItem(
             statNum = fansNum,
-            statText = stringResource(id = R.string.text_stat_fans)
+            statText = stringResource(id = R.string.text_stat_fans),
+            onClick = { onShowRelation(UserRelation.FANS) }
         )
         HorizontalDivider(color = Color(if (ExtendedTheme.colors.isNightMode) 0xFF808080 else 0xFFDEDEDE))
         StatCardItem(
@@ -177,10 +182,14 @@ private fun InfoCard(
 @Composable
 private fun RowScope.StatCardItem(
     statNum: Int,
-    statText: String
+    statText: String,
+    onClick: (() -> Unit)? = null
 ) {
     Column(
-        modifier = Modifier.weight(1f),
+        modifier = Modifier
+            .weight(1f)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(vertical = 18.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
@@ -298,11 +307,19 @@ fun UserPage(
                     )
                     StatCard(
                         account = account!!,
+                        onShowRelation = {
+                            navigator.navigate(
+                                UserRelationsPageDestination(
+                                    uid = account!!.uid.toLong(),
+                                    name = account!!.nameShow ?: account!!.name,
+                                    initialRelation = it
+                                )
+                            )
+                        },
                         modifier = Modifier
                             .padding(16.dp)
                             .clip(RoundedCornerShape(8.dp))
                             .background(color = ExtendedTheme.colors.chip)
-                            .padding(vertical = 18.dp)
                     )
                 } else if (isLoading) {
                     InfoCard(
@@ -316,7 +333,6 @@ fun UserPage(
                             .padding(16.dp)
                             .clip(RoundedCornerShape(8.dp))
                             .background(color = ExtendedTheme.colors.chip)
-                            .padding(vertical = 18.dp)
                     )
                 } else {
                     LoginTipCard(

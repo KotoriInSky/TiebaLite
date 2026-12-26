@@ -3,6 +3,7 @@ package com.huanchengfly.tieba.post.ui.page.main.notifications.list
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.ui.util.fastMap
+import com.huanchengfly.tieba.post.App
 import com.huanchengfly.tieba.post.api.TiebaApi
 import com.huanchengfly.tieba.post.api.models.MessageListBean
 import com.huanchengfly.tieba.post.api.retrofit.exception.getErrorMessage
@@ -13,6 +14,8 @@ import com.huanchengfly.tieba.post.arch.PartialChangeProducer
 import com.huanchengfly.tieba.post.arch.UiEvent
 import com.huanchengfly.tieba.post.arch.UiIntent
 import com.huanchengfly.tieba.post.arch.UiState
+import com.huanchengfly.tieba.post.services.UnreadKind
+import com.huanchengfly.tieba.post.services.UnreadNotifier
 import com.huanchengfly.tieba.post.utils.BlockManager.shouldBlock
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.collections.immutable.ImmutableList
@@ -72,6 +75,9 @@ private class NotificationsListPartialChangeProducer(private val type: Notificat
             NotificationsType.ReplyMe -> TiebaApi.getInstance().replyMeFlow()
             NotificationsType.AtMe -> TiebaApi.getInstance().atMeFlow()
         }).map<MessageListBean, NotificationsListPartialChange.Refresh> { messageListBean ->
+            UnreadNotifier(App.INSTANCE).onRead(
+                if (type == NotificationsType.ReplyMe) UnreadKind.REPLY else UnreadKind.MENTION
+            )
             val data =
                 ((if (type == NotificationsType.ReplyMe) messageListBean.replyList else messageListBean.atList)
                     ?: emptyList()).fastMap {

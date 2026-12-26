@@ -19,6 +19,7 @@ import androidx.compose.ui.text.withStyle
 import com.huanchengfly.tieba.post.App
 import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.components.spans.EmoticonSpanV2
+import com.huanchengfly.tieba.post.components.spans.MentionSpan
 import com.huanchengfly.tieba.post.ui.common.theme.utils.ThemeUtils
 import com.huanchengfly.tieba.post.utils.EmoticonManager.getEmoticonDrawable
 import com.huanchengfly.tieba.post.utils.EmoticonManager.getEmoticonIdByName
@@ -57,6 +58,19 @@ object StringUtil {
                         span,
                         start,
                         start + key.length,
+                        Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
+                    )
+                }
+            }
+            val mentionColor = ThemeUtils.getColorByAttr(tv.context, R.attr.colorNewPrimary)
+            Mentions.PATTERN.findAll(spannableString).forEach { mention ->
+                val start = mention.range.first
+                val end = mention.range.last + 1
+                if (spannableString.getSpans(start, end, MentionSpan::class.java).isEmpty()) {
+                    spannableString.setSpan(
+                        MentionSpan(mention.groupValues[2], mentionColor),
+                        start,
+                        end,
                         Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
                     )
                 }

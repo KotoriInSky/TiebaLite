@@ -59,6 +59,8 @@ import com.huanchengfly.tieba.post.repository.Conversation
 import com.huanchengfly.tieba.post.repository.PrivateMessageRepository
 import com.huanchengfly.tieba.post.repository.hasNews
 import com.huanchengfly.tieba.post.repository.withForumsOf
+import com.huanchengfly.tieba.post.services.UnreadKind
+import com.huanchengfly.tieba.post.services.UnreadNotifier
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
 import com.huanchengfly.tieba.post.ui.page.LocalNavigator
 import com.huanchengfly.tieba.post.ui.page.ProvideNavigator
@@ -81,6 +83,7 @@ import com.huanchengfly.tieba.post.utils.BlockManager
 import com.huanchengfly.tieba.post.utils.DateTimeUtils
 import com.huanchengfly.tieba.post.utils.StringUtil
 import com.huanchengfly.tieba.post.utils.appPreferences
+import com.ramcosta.composedestinations.annotation.DeepLink
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 import kotlinx.collections.immutable.ImmutableList
@@ -117,11 +120,17 @@ class ChatListViewModel : ViewModel() {
 }
 
 /** Everything to chat in, chosen on the left and shown on the right. */
-@Destination
+@Destination(
+    deepLinks = [
+        DeepLink(uriPattern = "tblite://chats/{showPrivate}")
+    ]
+)
 @Composable
 fun ChatListPage(
     navigator: DestinationsNavigator,
+    showPrivate: Boolean = false,
 ) {
+    val context = LocalContext.current
     val account = LocalAccount.current
     val viewModel = viewModel<ChatListViewModel>()
     val channelsViewModel = viewModel(key = "channels${account?.uid}") {
@@ -140,14 +149,20 @@ fun ChatListPage(
         channelsViewModel.forumChannels.filter { it.hasNews(recent.orEmpty()) }
             .map { it.forumId }.toImmutableSet()
     }
-    var selected by rememberSaveable { mutableLongStateOf(lastSelected) }
+    var selected by rememberSaveable {
+        mutableLongStateOf(if (showPrivate) SELECTED_PRIVATE else lastSelected)
+    }
     fun select(id: Long) {
         selected = id
         lastSelected = id
     }
 
     LaunchedEffect(selected) {
-        if (selected != SELECTED_PRIVATE) PrivateMessageRepository.disconnect()
+        if (selected == SELECTED_PRIVATE) {
+            UnreadNotifier(context).dismiss(UnreadKind.PRIVATE)
+        } else {
+            PrivateMessageRepository.disconnect()
+        }
     }
     LifecycleStartEffect(channelsViewModel) {
         channelsViewModel.load()

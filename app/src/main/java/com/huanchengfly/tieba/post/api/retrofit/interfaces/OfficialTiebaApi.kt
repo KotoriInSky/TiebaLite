@@ -10,6 +10,7 @@ import com.huanchengfly.tieba.post.api.getScreenHeight
 import com.huanchengfly.tieba.post.api.getScreenWidth
 import com.huanchengfly.tieba.post.api.models.*
 import com.huanchengfly.tieba.post.api.models.ForumHeadBean
+import com.huanchengfly.tieba.post.api.models.UserRelationBean
 import com.huanchengfly.tieba.post.api.retrofit.ApiResult
 import com.huanchengfly.tieba.post.api.retrofit.body.MyMultipartBody
 import com.huanchengfly.tieba.post.utils.AccountUtil
@@ -659,4 +660,18 @@ interface OfficialTiebaApi {
     fun accountBlacklistFlow(
         @Field("stoken") stoken: String? = AccountUtil.getSToken(),
     ): Flow<AccountBlacklistBean>
+
+    @POST("/c/u/follow/followList")
+    @FormUrlEncoded
+    fun userFollowsFlow(
+        @Field("uid") uid: Long?,
+        @Field("pn") page: Int,
+    ): Flow<UserRelationBean>
+
+    @POST("/c/u/fans/page")
+    @FormUrlEncoded
+    fun userFansFlow(
+        @Field("uid") uid: Long?,
+        @Field("pn") page: Int,
+    ): Flow<UserRelationBean>
 }

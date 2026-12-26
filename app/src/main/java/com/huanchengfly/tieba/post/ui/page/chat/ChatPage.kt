@@ -30,6 +30,7 @@ import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.outlined.EmojiEmotions
+import androidx.compose.material.icons.outlined.InsertPhoto
 import androidx.compose.material.icons.outlined.KeyboardVoice
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Refresh
@@ -64,7 +65,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.huanchengfly.tieba.post.App
 import com.huanchengfly.tieba.post.R
+import com.huanchengfly.tieba.post.api.retrofit.exception.getErrorMessage
 import com.huanchengfly.tieba.post.components.voice.RecordedVoice
 import com.huanchengfly.tieba.post.models.database.PrivateChatPeer
 import com.huanchengfly.tieba.post.models.database.PrivateMessage
@@ -76,9 +79,14 @@ import com.huanchengfly.tieba.post.ui.page.LocalNavigator
 import com.huanchengfly.tieba.post.ui.page.ProvideNavigator
 import com.huanchengfly.tieba.post.ui.page.destinations.UserProfilePageDestination
 import com.huanchengfly.tieba.post.ui.page.reply.EmoticonPanel
+import com.huanchengfly.tieba.post.ui.page.reply.ImagePanel
+import com.huanchengfly.tieba.post.ui.page.reply.ImageUpload
+import com.huanchengfly.tieba.post.ui.page.reply.ImageUploads
 import com.huanchengfly.tieba.post.ui.page.reply.ReplyPanelType
 import com.huanchengfly.tieba.post.ui.page.reply.VoicePanel
+import com.huanchengfly.tieba.post.ui.page.reply.noImageUploads
 import com.huanchengfly.tieba.post.ui.page.reply.rememberVoiceRecorder
+import com.huanchengfly.tieba.post.ui.page.reply.uploadPictures
 import com.huanchengfly.tieba.post.ui.widgets.compose.Avatar
 import com.huanchengfly.tieba.post.ui.widgets.compose.BackNavigationIcon
 import com.huanchengfly.tieba.post.ui.widgets.compose.MyBackHandler
@@ -90,14 +98,17 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.editor.rememberKeyboardSpa
 import com.huanchengfly.tieba.post.utils.StringUtil
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
+import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class ChatViewModel(peerId: Long) : ViewModel() {
     /** Newest first. */
@@ -133,6 +144,58 @@ class ChatViewModel(peerId: Long) : ViewModel() {
             // After a failure it is still there to be sent again
             if (PrivateMessageRepository.sendVoice(peer, voice)) this@ChatViewModel.voice = null
             isSendingVoice = false
+        }
+    }
+
+    /** Picked but not sent yet */
+    var images by mutableStateOf<ImmutableList<String>>(persistentListOf())
+        private set
+
+    var isOriginImage by mutableStateOf(false)
+
+    var uploads by mutableStateOf(noImageUploads())
+        private set
+
+    var isSendingImages by mutableStateOf(false)
+        private set
+
+    fun addImages(uris: List<String>) {
+        images = (images + uris).distinct().take(MAX_IMAGES).toImmutableList()
+    }
+
+    fun removeImage(index: Int) {
+        images.getOrNull(index)?.let(::removeImage)
+    }
+
+    private fun removeImage(image: String) {
+        images = (images - image).toImmutableList()
+        uploads = uploads.remove(image)
+    }
+
+    /** Every picture is a message. After a failure the rest is still there to be sent again. */
+    fun sendImages(peer: PrivateChatPeer) {
+        if (isSendingImages || images.isEmpty()) return
+        isSendingImages = true
+        viewModelScope.launch {
+            // Goes on if the page is left
+            withContext(NonCancellable) {
+                uploadPictures(images, uploads) {
+                    PrivateMessageRepository.uploadPicture(it, isOriginImage)
+                }.collect { (_, image, upload) ->
+                    uploads = uploads.put(image, upload)
+                    when (upload) {
+                        ImageUpload.Uploading -> {}
+                        is ImageUpload.Failed ->
+                            App.INSTANCE.toastShort(upload.error.getErrorMessage())
+
+                        is ImageUpload.Done -> {
+                            PrivateMessageRepository.sendPicture(peer, upload.result)
+                            removeImage(image)
+                        }
+                    }
+                }
+                isSendingImages = false
+            }
         }
     }
 
@@ -236,6 +299,16 @@ fun ChatPage(
                                 onRecorded = viewModel::onVoiceRecorded,
                                 onRemove = viewModel::removeVoice,
                                 onSend = { viewModel.sendVoice(peer) }
+                            ),
+                            imageInput = ImageInput(
+                                images = viewModel.images,
+                                uploads = viewModel.uploads,
+                                isOriginImage = viewModel.isOriginImage,
+                                isSending = viewModel.isSendingImages,
+                                onAdd = viewModel::addImages,
+                                onRemove = viewModel::removeImage,
+                                onIsOriginImageChange = { viewModel.isOriginImage = it },
+                                onSend = { viewModel.sendImages(peer) }
                             )
                         )
                     }
@@ -356,15 +429,27 @@ internal class VoiceInput(
     val onSend: () -> Unit,
 )
 
+internal class ImageInput(
+    val images: ImmutableList<String>,
+    val uploads: ImageUploads,
+    val isOriginImage: Boolean,
+    val isSending: Boolean,
+    val onAdd: (List<String>) -> Unit,
+    val onRemove: (index: Int) -> Unit,
+    val onIsOriginImageChange: (Boolean) -> Unit,
+    val onSend: () -> Unit,
+)
+
 /**
- * The text stays until [onSend] calls the function it is given. Voices are messages of their own,
- * and can only be recorded where there is a [voiceInput].
+ * The text stays until [onSend] calls the function it is given. Voices and pictures are messages
+ * of their own, and can only be sent where there is a [voiceInput] or [imageInput].
  */
 @Composable
 internal fun MessageInput(
     canSend: Boolean,
     onSend: (text: String, clear: () -> Unit) -> Unit,
     voiceInput: VoiceInput? = null,
+    imageInput: ImageInput? = null,
 ) {
     var input by rememberSaveable(stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue())
@@ -375,6 +460,9 @@ internal fun MessageInput(
 
     val recorder = voiceInput?.let { rememberVoiceRecorder(it.onRecorded) }
     val sendsVoice = panel == ReplyPanelType.VOICE && voiceInput?.voice != null
+    val sendsImages = panel == ReplyPanelType.IMAGE && imageInput?.images?.isNotEmpty() == true
+    val isSending = sendsVoice && voiceInput?.isSending == true ||
+            sendsImages && imageInput?.isSending == true
 
     fun closePanel() {
         panel = ReplyPanelType.NONE
@@ -418,6 +506,23 @@ internal fun MessageInput(
                 tint = if (panel == ReplyPanelType.EMOJI) ExtendedTheme.colors.accent
                 else ExtendedTheme.colors.text
             )
+        }
+        if (imageInput != null) {
+            IconButton(
+                onClick = { togglePanel(ReplyPanelType.IMAGE) },
+                modifier = Modifier.size(40.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.InsertPhoto,
+                    contentDescription = stringResource(id = R.string.insert_photo),
+                    // Also shows that there are pictures that were not sent
+                    tint = if (panel == ReplyPanelType.IMAGE || imageInput.images.isNotEmpty()) {
+                        ExtendedTheme.colors.accent
+                    } else {
+                        ExtendedTheme.colors.text
+                    }
+                )
+            }
         }
         if (voiceInput != null) {
             IconButton(
@@ -467,20 +572,20 @@ internal fun MessageInput(
         )
         IconButton(
             onClick = {
-                if (sendsVoice) {
-                    voiceInput?.onSend?.invoke()
-                } else {
-                    onSend(input.text.trim()) { input = TextFieldValue() }
+                when {
+                    sendsVoice -> voiceInput?.onSend?.invoke()
+                    sendsImages -> imageInput?.onSend?.invoke()
+                    else -> onSend(input.text.trim()) { input = TextFieldValue() }
                 }
             },
-            enabled = canSend && if (sendsVoice) {
-                voiceInput?.isSending == false
+            enabled = canSend && if (sendsVoice || sendsImages) {
+                !isSending
             } else {
                 input.text.isNotBlank() && recorder?.isRecording != true
             },
             modifier = Modifier.size(40.dp)
         ) {
-            if (sendsVoice && voiceInput?.isSending == true) {
+            if (isSending) {
                 CircularProgressIndicator(
                     color = ExtendedTheme.colors.textSecondary,
                     strokeWidth = 2.dp,
@@ -503,6 +608,20 @@ internal fun MessageInput(
                     .padding(horizontal = 8.dp),
                 onEmoticonClick = { input = input.insert("#(${it.name})") }
             )
+        } else if (panel == ReplyPanelType.IMAGE && imageInput != null) {
+            ImagePanel(
+                selectedImages = imageInput.images,
+                onNewImageSelected = { uris -> imageInput.onAdd(uris.map { it.toString() }) },
+                onRemoveImage = imageInput.onRemove,
+                isOriginImage = imageInput.isOriginImage,
+                onIsOriginImageChange = imageInput.onIsOriginImageChange,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .navigationBarsPadding()
+                    .padding(16.dp),
+                uploads = imageInput.uploads,
+                enabled = !imageInput.isSending
+            )
         } else if (panel == ReplyPanelType.VOICE && voiceInput != null && recorder != null) {
             VoicePanel(
                 recorder = recorder,
@@ -517,6 +636,8 @@ internal fun MessageInput(
         }
     }
 }
+
+private const val MAX_IMAGES = 9
 
 /** Replaces the selection and puts the cursor behind the new [content]. */
 internal fun TextFieldValue.insert(content: String): TextFieldValue = TextFieldValue(

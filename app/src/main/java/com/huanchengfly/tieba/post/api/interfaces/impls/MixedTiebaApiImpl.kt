@@ -18,6 +18,7 @@ import com.huanchengfly.tieba.post.api.getScreenWidth
 import com.huanchengfly.tieba.post.api.interfaces.ITiebaApi
 import com.huanchengfly.tieba.post.api.models.AccountBlacklistBean
 import com.huanchengfly.tieba.post.api.models.AddScoreBean
+import com.huanchengfly.tieba.post.api.models.UserRelationBean
 import com.huanchengfly.tieba.post.components.voice.UploadedVoice
 import com.huanchengfly.tieba.post.api.models.AgreeBean
 import com.huanchengfly.tieba.post.api.models.ChannelDetailBean
@@ -1730,6 +1731,12 @@ object MixedTiebaApiImpl : ITiebaApi {
             )
         )
     }
+
+    override fun userFollowsFlow(uid: Long?, page: Int): Flow<UserRelationBean> =
+        RetrofitTiebaApi.OFFICIAL_TIEBA_API.userFollowsFlow(uid, page)
+
+    override fun userFansFlow(uid: Long?, page: Int): Flow<UserRelationBean> =
+        RetrofitTiebaApi.OFFICIAL_TIEBA_API.userFansFlow(uid, page)
 }
 
 /** The pages can't do without these. */

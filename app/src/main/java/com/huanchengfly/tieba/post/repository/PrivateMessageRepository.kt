@@ -1,5 +1,6 @@
 package com.huanchengfly.tieba.post.repository
 
+import android.net.Uri
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.snapshotFlow
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -9,7 +10,10 @@ import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.api.TiebaApi
 import com.huanchengfly.tieba.post.api.im.ImServerException
 import com.huanchengfly.tieba.post.api.im.ImSession
+import com.huanchengfly.tieba.post.api.models.PicInfo
+import com.huanchengfly.tieba.post.api.models.UploadPictureResultBean
 import com.huanchengfly.tieba.post.api.retrofit.exception.getErrorMessage
+import com.huanchengfly.tieba.post.components.ImageUploader
 import com.huanchengfly.tieba.post.components.voice.RecordedVoice
 import com.huanchengfly.tieba.post.components.voice.UploadedVoice
 import com.huanchengfly.tieba.post.components.voice.VoicePurpose
@@ -19,6 +23,7 @@ import com.huanchengfly.tieba.post.models.database.Account
 import com.huanchengfly.tieba.post.models.database.PrivateChatPeer
 import com.huanchengfly.tieba.post.models.database.PrivateMessage
 import com.huanchengfly.tieba.post.utils.AccountUtil
+import com.huanchengfly.tieba.post.utils.PostImageFile
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
@@ -175,13 +180,12 @@ object PrivateMessageRepository {
         scope.launch { PrivateMessageStore.markRead(account, peerId) }
     }
 
-    fun sendText(peer: PrivateChatPeer, text: String) {
+    fun sendText(peer: PrivateChatPeer, text: String) =
+        send(peer, ImSession.MESSAGE_TYPE_TEXT, text)
+
+    private fun send(peer: PrivateChatPeer, type: Int, content: String) {
         val account = AccountUtil.currentAccount?.uid ?: return
-        scope.launch {
-            deliver(
-                PrivateMessageStore.addOutgoing(account, peer, ImSession.MESSAGE_TYPE_TEXT, text)
-            )
-        }
+        scope.launch { deliver(PrivateMessageStore.addOutgoing(account, peer, type, content)) }
     }
 
     /** Goes on if the page is left. Returns false if the voice did not even become a message. */
@@ -202,6 +206,29 @@ object PrivateMessageRepository {
             launch { deliver(message) }
             true
         }.await()
+    }
+
+    /** Throws if it did not work. */
+    suspend fun uploadPicture(uri: String, asOrigin: Boolean): UploadPictureResultBean =
+        withContext(Dispatchers.IO) {
+            val image = PostImageFile.create(App.INSTANCE, Uri.parse(uri), asOrigin)
+            try {
+                // As in the official app, pictures belong to the mailbox with the private messages
+                val mailbox = activeSession.value?.session?.mailboxes
+                    ?.find { it.groupType == ImSession.GROUP_TYPE_PRIVATE }?.groupId ?: 0
+                ImageUploader(
+                    forumName = "",
+                    groupId = "$mailbox",
+                    watermarkType = ImageUploader.PIC_WATER_TYPE_NOT_SHOWN
+                ).uploadSinglePicture(image.file.path, image.uploadAsOrigin)
+            } finally {
+                image.file.delete()
+            }
+        }
+
+    fun sendPicture(peer: PrivateChatPeer, picture: UploadPictureResultBean) {
+        val info = picture.picInfo ?: return
+        send(peer, ImSession.MESSAGE_TYPE_PICTURE, pictureMessageContent(info))
     }
 
     /** Keeps the record ID, so the server can tell that it is the same message. */
@@ -326,6 +353,16 @@ internal fun whileCollected(lingerMillis: Long, stopRequests: StateFlow<Int>) =
             }
             .distinctUntilChanged()
     }
+
+/** The same as from the official app. */
+internal fun pictureMessageContent(picture: PicInfo): String = buildJsonArray {
+    addJsonObject {
+        put("big_src", picture.bigPic.picUrl)
+        put("bsize", "${picture.smallPic.width},${picture.smallPic.height}")
+        put("src", picture.smallPic.picUrl)
+        put("type", "3")
+    }
+}.toString()
 
 /** The same as from the official app, where the time is in seconds. */
 internal fun voiceMessageContent(voice: UploadedVoice): String = buildJsonArray {

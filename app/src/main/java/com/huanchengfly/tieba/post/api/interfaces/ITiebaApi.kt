@@ -3,6 +3,7 @@ package com.huanchengfly.tieba.post.api.interfaces
 import com.huanchengfly.tieba.post.api.ForumSortType
 import com.huanchengfly.tieba.post.api.SearchThreadFilter
 import com.huanchengfly.tieba.post.api.SearchThreadOrder
+import com.huanchengfly.tieba.post.api.models.UserRelationBean
 import com.huanchengfly.tieba.post.components.voice.UploadedVoice
 import com.huanchengfly.tieba.post.api.models.*
 import com.huanchengfly.tieba.post.api.models.ForumHeadBean
@@ -1679,4 +1680,14 @@ interface ITiebaApi {
         forbidInteract: Boolean,
         forbidChat: Boolean,
     ): Flow<SetUserBlackResponse>
+
+    /**
+     * 获取用户关注的人，uid 为空时获取当前账号的（需登录）
+     */
+    fun userFollowsFlow(uid: Long?, page: Int): Flow<UserRelationBean>
+
+    /**
+     * 获取用户的粉丝，uid 为空时获取当前账号的（需登录）
+     */
+    fun userFansFlow(uid: Long?, page: Int): Flow<UserRelationBean>
 }
