@@ -2,7 +2,10 @@ package com.huanchengfly.tieba.post.ui.page.main.home
 
 import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -54,6 +57,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Alignment.Companion.Center
 import androidx.compose.ui.Alignment.Companion.CenterVertically
@@ -62,6 +66,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -100,6 +105,7 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.LongClickMenu
 import com.huanchengfly.tieba.post.ui.widgets.compose.MenuState
 import com.huanchengfly.tieba.post.ui.widgets.compose.MyLazyVerticalGrid
 import com.huanchengfly.tieba.post.ui.widgets.compose.MyScaffold
+import com.huanchengfly.tieba.post.ui.widgets.compose.SlideEasing
 import com.huanchengfly.tieba.post.ui.widgets.compose.TextButton
 import com.huanchengfly.tieba.post.ui.widgets.compose.TipScreen
 import com.huanchengfly.tieba.post.ui.widgets.compose.Toolbar
@@ -370,18 +376,17 @@ private fun ForumItemMenuContent(
 @Composable
 private fun ForumItemContent(
     item: HomeUiState.Forum,
-    showAvatar: Boolean
+    showAvatar: Boolean,
+    modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
-        AnimatedVisibility(visible = showAvatar) {
-            Row {
-                Avatar(data = item.avatar, size = 40.dp, contentDescription = null)
-                Spacer(modifier = Modifier.width(14.dp))
-            }
+        if (showAvatar) {
+            Avatar(data = item.avatar, size = 40.dp, contentDescription = null)
+            Spacer(modifier = Modifier.width(14.dp))
         }
         Text(
             color = ExtendedTheme.colors.text,
@@ -438,6 +443,7 @@ private fun ForumItem(
     onUnfollow: (HomeUiState.Forum) -> Unit,
     onAddTopForum: (HomeUiState.Forum) -> Unit,
     onDeleteTopForum: (HomeUiState.Forum) -> Unit,
+    modifier: Modifier = Modifier,
     isTopForum: Boolean = false,
 ) {
     val context = LocalContext.current
@@ -460,7 +466,7 @@ private fun ForumItem(
             onClick(item)
         }
     ) {
-        ForumItemContent(item = item, showAvatar = showAvatar)
+        ForumItemContent(item = item, showAvatar = showAvatar, modifier = modifier)
     }
 }
 
@@ -504,7 +510,23 @@ fun HomePage(
     val showHistoryForum by remember { derivedStateOf { context.appPreferences.homePageShowHistoryForum && historyForums.isNotEmpty() } }
     var listSingle by remember { mutableStateOf(context.appPreferences.listSingle) }
     val isError by remember { derivedStateOf { error != null } }
-    val gridCells by remember { derivedStateOf { getGridCells(context, listSingle) } }
+    // All of the forums change places at once: out of sight, and then they come back together
+    var shownSingle by remember { mutableStateOf(listSingle) }
+    val forumsAppearance = remember { Animatable(1f) }
+    LaunchedEffect(listSingle) {
+        if (shownSingle != listSingle) {
+            forumsAppearance.animateTo(0f, tween(100, easing = FastOutLinearInEasing))
+            shownSingle = listSingle
+            // The frame that builds the new list is a long one, and not a part of the animation
+            withFrameNanos { }
+        }
+        forumsAppearance.animateTo(1f, tween(250, easing = SlideEasing))
+    }
+    val forumsModifier = Modifier.graphicsLayer {
+        alpha = forumsAppearance.value
+        translationY = (1f - forumsAppearance.value) * 12.dp.toPx()
+    }
+    val gridCells by remember { derivedStateOf { getGridCells(context, shownSingle) } }
 
     onGlobalEvent<GlobalEvent.Refresh>(
         filter = { it.key == "home" }
@@ -593,7 +615,7 @@ fun HomePage(
                     },
                     loadingScreen = {
                         HomePageSkeletonScreen(
-                            listSingle = listSingle,
+                            listSingle = shownSingle,
                             showHistoryForum = context.appPreferences.homePageShowHistoryForum &&
                                     expandHistoryForum,
                             gridCells = gridCells
@@ -693,7 +715,8 @@ fun HomePage(
                             ) { item ->
                                 ForumItem(
                                     item,
-                                    listSingle,
+                                    shownSingle,
+                                    modifier = forumsModifier,
                                     onClick = {
                                         navigator.navigate(ForumPageDestination(it.forumName))
                                     },
@@ -714,7 +737,9 @@ fun HomePage(
                         if (showHistoryForum || hasTopForum) {
                             item(key = "ForumHeader", span = { GridItemSpan(maxLineSpan) }) {
                                 Column(
-                                    modifier = Modifier.padding(vertical = 8.dp)
+                                    // Moves only if there are forums above it
+                                    modifier = (if (hasTopForum) forumsModifier else Modifier)
+                                        .padding(vertical = 8.dp)
                                 ) {
                                     Header(text = stringResource(id = R.string.forum_list_title))
                                 }
@@ -726,7 +751,8 @@ fun HomePage(
                         ) { item ->
                             ForumItem(
                                 item,
-                                listSingle,
+                                shownSingle,
+                                modifier = forumsModifier,
                                 onClick = {
                                     navigator.navigate(ForumPageDestination(it.forumName))
                                 },
