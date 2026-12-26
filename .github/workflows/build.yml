@@ -1,10 +1,13 @@
 name: Build, Deploy
 
-on: [ push, pull_request ]
+on: [ push, pull_request, workflow_dispatch ]
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      # Without a keystore, and in pull requests, the app is signed with a debug key
+      HAS_KEYSTORE: ${{ secrets.KEYSTORE != '' }}
 
     steps:
       - name: Checkout
@@ -18,7 +21,7 @@ jobs:
 
       - name: Decode Keystore
         id: decode_keystore
-        if: ${{ github.event_name != 'pull_request' || github.ref_type == 'tag' }}
+        if: env.HAS_KEYSTORE == 'true'
         uses: timheuer/base64-to-file@v1.2
         with:
           fileName: ${{ vars.RELEASE_KEYSTORE }}
@@ -26,7 +29,7 @@ jobs:
           encodedString: ${{ secrets.KEYSTORE }}
 
       - name: Generate keystore.properties
-        if: ${{ github.event_name != 'pull_request' || github.ref_type == 'tag' }}
+        if: env.HAS_KEYSTORE == 'true'
         run: |
           if [ -n "${{ secrets.RELEASEKEYPASSWORD }}" ]; then
             echo keystore.file="${{ vars.RELEASE_KEYSTORE }}" >> keystore.properties
