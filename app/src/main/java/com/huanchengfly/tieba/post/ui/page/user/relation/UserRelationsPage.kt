@@ -37,6 +37,7 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.Sizes
 import com.huanchengfly.tieba.post.ui.widgets.compose.TabRow
 import com.huanchengfly.tieba.post.ui.widgets.compose.TitleCentredToolbar
 import com.huanchengfly.tieba.post.ui.widgets.compose.UserHeader
+import com.huanchengfly.tieba.post.ui.widgets.compose.slideToPage
 import com.huanchengfly.tieba.post.ui.widgets.compose.states.StateScreen
 import com.huanchengfly.tieba.post.ui.widgets.compose.userNameString
 import com.huanchengfly.tieba.post.utils.StringUtil
@@ -57,6 +58,10 @@ fun UserRelationsPage(
         UserRelation.entries.size
     }
     val coroutineScope = rememberCoroutineScope()
+    // Both at once, or the second list would only begin to load, and change, while it slides in
+    val viewModels = UserRelation.entries.map { relation ->
+        viewModel(key = "$relation$uid") { UserRelationsViewModel(uid, relation) }
+    }
     MyScaffold(
         backgroundColor = Color.Transparent,
         topBar = {
@@ -87,7 +92,7 @@ fun UserRelationsPage(
                             selected = pagerState.currentPage == relation.ordinal,
                             onClick = {
                                 coroutineScope.launch {
-                                    pagerState.animateScrollToPage(relation.ordinal)
+                                    pagerState.slideToPage(relation.ordinal)
                                 }
                             },
                         )
@@ -106,8 +111,7 @@ fun UserRelationsPage(
             userScrollEnabled = true,
         ) {
             RelatedUserList(
-                uid = uid,
-                relation = UserRelation.entries[it],
+                viewModel = viewModels[it],
                 onClick = { user -> navigator.navigate(UserProfilePageDestination(user.uid)) }
             )
         }
@@ -122,11 +126,9 @@ private val UserRelation.titleId: Int
 
 @Composable
 private fun RelatedUserList(
-    uid: Long,
-    relation: UserRelation,
+    viewModel: UserRelationsViewModel,
     onClick: (RelatedUser) -> Unit,
 ) {
-    val viewModel = viewModel(key = "$relation$uid") { UserRelationsViewModel(uid, relation) }
     val state = viewModel.state
     val lazyListState = rememberLazyListState()
     StateScreen(

@@ -34,6 +34,7 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.MyScaffold
 import com.huanchengfly.tieba.post.ui.widgets.compose.PagerTabIndicator
 import com.huanchengfly.tieba.post.ui.widgets.compose.TabRow
 import com.huanchengfly.tieba.post.ui.widgets.compose.TitleCentredToolbar
+import com.huanchengfly.tieba.post.ui.widgets.compose.slideToPage
 import com.huanchengfly.tieba.post.utils.HistoryUtil
 import com.ramcosta.composedestinations.annotation.DeepLink
 import com.ramcosta.composedestinations.annotation.Destination
@@ -117,7 +118,7 @@ fun HistoryPage(
                             selected = pagerState.currentPage == 0,
                             onClick = {
                                 coroutineScope.launch {
-                                    pagerState.animateScrollToPage(0)
+                                    pagerState.slideToPage(0)
                                 }
                             },
                             selectedContentColor = ExtendedTheme.colors.onTopBar,
@@ -133,7 +134,7 @@ fun HistoryPage(
                             selected = pagerState.currentPage == 1,
                             onClick = {
                                 coroutineScope.launch {
-                                    pagerState.animateScrollToPage(1)
+                                    pagerState.slideToPage(1)
                                 }
                             },
                             selectedContentColor = ExtendedTheme.colors.onTopBar,

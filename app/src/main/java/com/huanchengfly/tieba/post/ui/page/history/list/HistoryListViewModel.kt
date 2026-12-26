@@ -103,6 +103,7 @@ private class HistoryListPartialChangeProducer(val type: Int) :
         flow { emit(LitePal.deleteAll<History>("id = ?", "$id")) }
             .flowOn(Dispatchers.IO)
             .map {
+                if (it > 0) HistoryUtil.onChanged()
                 if (it > 0) HistoryListPartialChange.Delete.Success(id)
                 else HistoryListPartialChange.Delete.Failure(IllegalStateException("未知错误"))
             }

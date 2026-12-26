@@ -18,9 +18,7 @@ import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -96,7 +94,9 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.AvatarIcon
 import com.huanchengfly.tieba.post.ui.widgets.compose.Dialog
 import com.huanchengfly.tieba.post.ui.widgets.compose.DialogNegativeButton
 import com.huanchengfly.tieba.post.ui.widgets.compose.DialogPositiveButton
+import com.huanchengfly.tieba.post.ui.widgets.compose.SLIDE_MILLIS
 import com.huanchengfly.tieba.post.ui.widgets.compose.Sizes
+import com.huanchengfly.tieba.post.ui.widgets.compose.SlideEasing
 import com.huanchengfly.tieba.post.ui.widgets.compose.rememberDialogState
 import com.huanchengfly.tieba.post.utils.AccountUtil
 import com.huanchengfly.tieba.post.utils.AppPreferencesUtils.Companion.PREDICTIVE_BACK_KEY
@@ -169,6 +169,7 @@ fun rememberBottomSheetNavigator(
 @AndroidEntryPoint
 class MainActivityV2 : BaseComposeActivity() {
     private val handler = Handler(Looper.getMainLooper())
+    private var pageBackDispatcher: PageBackDispatcher? = null
     private val newMessageReceiver: BroadcastReceiver = NewMessageReceiver()
 
     private val notificationCountFlow: MutableSharedFlow<Int> =
@@ -325,7 +326,9 @@ class MainActivityV2 : BaseComposeActivity() {
 
     private fun initPageBack() {
         var isPredictive = appPreferences.predictiveBack
-        val pageBackDispatcher = PageBackDispatcher(onBackPressedDispatcher) { isPredictive }
+        val pageBackDispatcher =
+            PageBackDispatcher(onBackPressedDispatcher, isPredictive = { isPredictive })
+        this.pageBackDispatcher = pageBackDispatcher
         // Closer to the pages than the one of the activity, so they find it first
         findViewById<View>(android.R.id.content)
             .setViewTreeNavigationEventDispatcherOwner(pageBackDispatcher)
@@ -480,7 +483,9 @@ class MainActivityV2 : BaseComposeActivity() {
         TiebaLiteLocalProvider {
             TranslucentThemeBackground {
                 val navController = rememberNavController()
-                val engine = TiebaNavHostDefaults.rememberNavHostEngine()
+                val engine = TiebaNavHostDefaults.rememberNavHostEngine(
+                    isGestureShown = { pageBackDispatcher?.isGestureShown == true }
+                )
                 val navigator = TiebaNavHostDefaults.rememberBottomSheetNavigator()
                 val currentDestination by navController.currentDestinationAsState()
 
@@ -564,24 +569,20 @@ class MainActivityV2 : BaseComposeActivity() {
 }
 
 private object TiebaNavHostDefaults {
-    private val AnimationSpec = spring(
-        stiffness = Spring.StiffnessMediumLow,
-        visibilityThreshold = IntOffset.VisibilityThreshold
-    )
+    private val AnimationSpec = tween<IntOffset>(SLIDE_MILLIS, easing = SlideEasing)
 
     /**
-     * A gesture goes through the animation by its duration. Most of a spring happens at the very
-     * beginning, so the page would run ahead of the finger.
+     * A gesture goes through the animation by its duration. Most of the usual one happens at the
+     * very beginning, so the page would run ahead of the finger.
      */
-    private fun popAnimationSpec(): FiniteAnimationSpec<IntOffset> =
-        if (App.INSTANCE.appPreferences.predictiveBack) tween(350, easing = PopEasing)
-        else AnimationSpec
-
-    private val PopEasing = CubicBezierEasing(0.2f, 0.2f, 0.2f, 1f)
+    private val GestureSpec = tween<IntOffset>(
+        SLIDE_MILLIS,
+        easing = CubicBezierEasing(0.2f, 0.2f, 0.2f, 1f)
+    )
 
     @Composable
     @OptIn(ExperimentalAnimationApi::class)
-    fun rememberNavHostEngine() = rememberAnimatedNavHostEngine(
+    fun rememberNavHostEngine(isGestureShown: () -> Boolean) = rememberAnimatedNavHostEngine(
         navHostContentAlignment = Alignment.TopStart,
         rootDefaultAnimations = RootNavGraphDefaultAnimations(
             enterTransition = {
@@ -601,14 +602,14 @@ private object TiebaNavHostDefaults {
             popEnterTransition = {
                 slideIntoContainer(
                     AnimatedContentTransitionScope.SlideDirection.Start,
-                    animationSpec = popAnimationSpec(),
+                    animationSpec = if (isGestureShown()) GestureSpec else AnimationSpec,
                     initialOffset = { -it }
                 )
             },
             popExitTransition = {
                 slideOutOfContainer(
                     AnimatedContentTransitionScope.SlideDirection.End,
-                    animationSpec = popAnimationSpec(),
+                    animationSpec = if (isGestureShown()) GestureSpec else AnimationSpec,
                     targetOffset = { it }
                 )
             },

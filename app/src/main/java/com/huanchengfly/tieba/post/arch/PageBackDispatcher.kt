@@ -17,12 +17,19 @@ import androidx.navigationevent.NavigationEventInput
 class PageBackDispatcher(
     private val window: OnBackPressedDispatcher,
     private val isPredictive: () -> Boolean,
+    private val nanoTime: () -> Long = System::nanoTime,
 ) : NavigationEventDispatcherOwner {
     // Nothing in the pages wants it, so it is for the system: usually to leave the app
     override val navigationEventDispatcher = NavigationEventDispatcher { leave() }
 
     private var isWanted = false
     private var isFollowing = false
+    private var completedNanos: Long? = null
+
+    /** If the page moves with the finger, or still goes the rest of the way after it was lifted. */
+    val isGestureShown: Boolean
+        get() = isFollowing ||
+                completedNanos?.let { nanoTime() - it < COMPLETION_NANOS } == true
 
     private val pages = object : NavigationEventInput() {
         override fun onHasEnabledHandlersChanged(hasEnabledHandlers: Boolean) {
@@ -53,6 +60,7 @@ class PageBackDispatcher(
         }
 
         override fun handleOnBackPressed() {
+            completedNanos = if (isFollowing) nanoTime() else null
             isFollowing = false
             pages.complete()
         }
@@ -76,5 +84,9 @@ class PageBackDispatcher(
         callback.isEnabled = false
         window.onBackPressed()
         update()
+    }
+
+    private companion object {
+        const val COMPLETION_NANOS = 400_000_000L
     }
 }

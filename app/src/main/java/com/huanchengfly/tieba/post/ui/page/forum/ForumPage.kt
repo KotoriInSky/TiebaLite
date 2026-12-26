@@ -147,6 +147,7 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.rememberMenuState
 import com.huanchengfly.tieba.post.ui.widgets.compose.share.ForumShareCard
 import com.huanchengfly.tieba.post.ui.widgets.compose.share.ShareSheet
 import com.huanchengfly.tieba.post.ui.widgets.compose.share.toShareCard
+import com.huanchengfly.tieba.post.ui.widgets.compose.slideToPage
 import com.huanchengfly.tieba.post.ui.widgets.compose.states.StateScreen
 import com.huanchengfly.tieba.post.utils.AccountUtil.LocalAccount
 import com.huanchengfly.tieba.post.utils.HistoryUtil
@@ -640,9 +641,12 @@ fun ForumPage(
         )
     }
 
+    // Coming back to it is not another visit: the last one opened stays the first of the recent ones
+    var visitedForum by rememberSaveable { mutableStateOf<Long?>(null) }
     LaunchedEffect(forumInfo) {
-        if (forumInfo != null) {
+        if (forumInfo != null && visitedForum != forumInfo!!.get { id }) {
             val (forum) = forumInfo as ImmutableHolder<ForumInfo>
+            visitedForum = forum.id
             HistoryUtil.saveHistory(
                 History(
                     title = context.getString(R.string.title_forum, forum.name),
@@ -997,7 +1001,7 @@ fun ForumPage(
                                     selected = currentPage == 0,
                                     onClick = {
                                         coroutineScope.launch {
-                                            pagerState.animateScrollToPage(0)
+                                            pagerState.slideToPage(0)
                                         }
                                     },
                                     text = {
@@ -1038,7 +1042,7 @@ fun ForumPage(
                                     selected = currentPage == 1,
                                     onClick = {
                                         coroutineScope.launch {
-                                            pagerState.animateScrollToPage(1)
+                                            pagerState.slideToPage(1)
                                         }
                                     },
                                     selectedContentColor = ExtendedTheme.colors.primary,
@@ -1064,7 +1068,7 @@ fun ForumPage(
                                         selected = currentPage == page,
                                         onClick = {
                                             coroutineScope.launch {
-                                                pagerState.animateScrollToPage(page)
+                                                pagerState.slideToPage(page)
                                             }
                                         },
                                         onSortChanged = {

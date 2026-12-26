@@ -56,6 +56,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.debugInspectorInfo
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
@@ -63,6 +64,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.launch
@@ -398,35 +402,48 @@ fun PagerTabIndicator(
     pagerState: PagerState,
     tabPositions: List<TabPosition>,
 ) {
-    if (tabPositions.isNotEmpty()) {
-        val tabWidth = 16.dp
-        val currentPage = minOf(tabPositions.lastIndex, pagerState.currentPage)
-        val currentTab = tabPositions[currentPage]
-        val prevTab = tabPositions.getOrNull(currentPage - 1)
-        val nextTab = tabPositions.getOrNull(currentPage + 1)
-        val fraction = pagerState.currentPageOffsetFraction
-        val currentTabLeft = currentTab.left + (currentTab.width / 2 - tabWidth / 2)
-        val indicatorOffset = if (fraction > 0 && nextTab != null) {
-            val nextTabLeft = nextTab.left + (nextTab.width / 2 - tabWidth / 2)
-            lerp(currentTabLeft, nextTabLeft, fraction)
-        } else if (fraction < 0 && prevTab != null) {
-            val prevTabLeft = prevTab.left + (prevTab.width / 2 - tabWidth / 2)
-            lerp(currentTabLeft, prevTabLeft, -fraction)
-        } else {
-            currentTabLeft
-        }
-        val animatedIndicatorOffset by animateDpAsState(targetValue = indicatorOffset)
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .wrapContentSize(Alignment.BottomStart)
-                .offset(x = animatedIndicatorOffset, y = (-8).dp)
-                .width(16.dp)
-                .height(3.dp)
-                .clip(RoundedCornerShape(100))
-                .background(color = LocalContentColor.current)
-        )
-    }
+    if (tabPositions.isEmpty()) return
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .wrapContentSize(Alignment.BottomStart)
+            // Only laid out again while the pages move, not composed
+            .layout { measurable, _ ->
+                val (left, right) = tabIndicatorBounds(
+                    position = pagerState.currentPage + pagerState.currentPageOffsetFraction,
+                    centers = tabPositions.map { (it.left + it.width / 2).toPx() },
+                    width = 16.dp.toPx()
+                )
+                val placeable = measurable.measure(
+                    Constraints.fixed((right - left).roundToInt(), 3.dp.roundToPx())
+                )
+                layout(placeable.width, placeable.height) {
+                    placeable.placeRelative(left.roundToInt(), -8.dp.roundToPx())
+                }
+            }
+            .clip(RoundedCornerShape(100))
+            .background(color = LocalContentColor.current)
+    )
+}
+
+/**
+ * The left and right end of the indicator. The one in front hurries ahead and the other one catches
+ * up, so it stretches on its way.
+ *
+ * @param position the page, with the fraction of the way to the next one
+ */
+internal fun tabIndicatorBounds(
+    position: Float,
+    centers: List<Float>,
+    width: Float
+): Pair<Float, Float> {
+    val from = position.toInt().coerceIn(0, max(centers.lastIndex - 1, 0))
+    val to = min(from + 1, centers.lastIndex)
+    val progress = (position - from).coerceIn(0f, 1f)
+    val distance = centers[to] - centers[from]
+    val left = centers[from] + distance * progress * progress
+    val right = centers[from] + distance * (1 - (1 - progress) * (1 - progress))
+    return left - width / 2 to right + width / 2
 }
 
 @Composable

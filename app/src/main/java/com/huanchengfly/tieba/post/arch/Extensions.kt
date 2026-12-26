@@ -43,13 +43,21 @@ fun <T> Flow<T>.collectIn(
     flowWithLifecycle(lifecycleOwner.lifecycle, minActiveState).collect(action)
 }
 
+/**
+ * [initial] is only for a page that has just been opened. One that comes back, or a tab, shows
+ * what it had right from the first frame, or it would be built twice during the animation.
+ */
 @Composable
 inline fun <reified T : UiState, A> Flow<T>.collectPartialAsState(
     prop1: KProperty1<T, A>,
     initial: A,
 ): State<A> {
+    val firstValue = remember(this, prop1) {
+        val restored = (this as? UiStateFlow<T>)?.restored
+        if (restored != null) prop1.get(restored) else initial
+    }
     return produceState(
-        initialValue = initial,
+        initialValue = firstValue,
         key1 = this,
         key2 = prop1,
         key3 = initial

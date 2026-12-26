@@ -13,8 +13,9 @@ import org.junit.Test
 class PageBackDispatcherTest {
     private val events = mutableListOf<String>()
     private var isPredictive = true
+    private var nanos = 0L
     private val window = OnBackPressedDispatcher { events += "left" }
-    private val dispatcher = PageBackDispatcher(window) { isPredictive }
+    private val dispatcher = PageBackDispatcher(window, { isPredictive }, { nanos })
 
     private val page = object : NavigationEventHandler<NavigationEventInfo>(
         initialInfo = NavigationEventInfo.None,
@@ -50,6 +51,20 @@ class PageBackDispatcherTest {
         swipe()
         window.onBackPressed()
         assertEquals(listOf("started", "progress 0.5", "completed"), events)
+    }
+
+    @Test
+    fun `the page goes on like the gesture until it is gone`() {
+        dispatcher.navigationEventDispatcher.addHandler(page)
+        assertFalse(dispatcher.isGestureShown)
+        swipe()
+        assertTrue(dispatcher.isGestureShown)
+        window.onBackPressed()
+        assertTrue(dispatcher.isGestureShown)
+        nanos += 1_000_000_000
+        assertFalse(dispatcher.isGestureShown)
+        window.onBackPressed()
+        assertFalse(dispatcher.isGestureShown)
     }
 
     @Test

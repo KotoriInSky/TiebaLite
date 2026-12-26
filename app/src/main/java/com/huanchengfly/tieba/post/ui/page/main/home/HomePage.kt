@@ -21,11 +21,13 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.DropdownMenuItem
@@ -45,10 +47,12 @@ import androidx.compose.material.pullrefresh.pullRefresh
 import androidx.compose.material.pullrefresh.rememberPullRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Alignment.Companion.Center
@@ -216,6 +220,23 @@ private fun RecentForumItem(
             overflow = TextOverflow.Ellipsis
         )
     }
+}
+
+/**
+ * A list holds on to the item that was in front, so a new one would come in beside the screen.
+ * This one goes back to the front with every new [first] forum.
+ */
+@Composable
+private fun rememberRecentForumsState(first: String?): LazyListState {
+    val state = rememberLazyListState()
+    var shownFirst by rememberSaveable { mutableStateOf(first) }
+    SideEffect {
+        if (shownFirst != first) {
+            shownFirst = first
+            state.requestScrollToItem(0)
+        }
+    }
+    return state
 }
 
 @Composable
@@ -509,10 +530,6 @@ fun HomePage(
         )
     }
 
-    LaunchedEffect(Unit) {
-        if (viewModel.initialized) viewModel.send(HomeUiIntent.RefreshHistory)
-    }
-
     MyScaffold(
         backgroundColor = Color.Transparent,
         topBar = {
@@ -631,6 +648,9 @@ fun HomePage(
                                     }
                                     AnimatedVisibility(visible = expandHistoryForum) {
                                         LazyRow(
+                                            state = rememberRecentForumsState(
+                                                historyForums.firstOrNull()?.data
+                                            ),
                                             contentPadding = PaddingValues(
                                                 start = 8.dp,
                                                 end = 8.dp,

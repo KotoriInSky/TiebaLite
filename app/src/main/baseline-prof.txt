@@ -1,0 +1,10 @@
+# What is compiled when the app is installed, so that the pages do not stutter the first times they
+# are opened after an update. R8 replaces the names.
+HPLcom/huanchengfly/tieba/post/*;->**(**)**
+HPLcom/huanchengfly/tieba/post/arch/**;->**(**)**
+HPLcom/huanchengfly/tieba/post/ui/**;->**(**)**
+HPLcom/huanchengfly/tieba/post/utils/**;->**(**)**
+Lcom/huanchengfly/tieba/post/*;
+Lcom/huanchengfly/tieba/post/arch/**;
+Lcom/huanchengfly/tieba/post/ui/**;
+Lcom/huanchengfly/tieba/post/utils/**;

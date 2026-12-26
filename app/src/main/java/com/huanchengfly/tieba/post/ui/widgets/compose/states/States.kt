@@ -1,5 +1,7 @@
 package com.huanchengfly.tieba.post.ui.widgets.compose.states
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
@@ -12,6 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.airbnb.lottie.compose.LottieAnimation
@@ -92,9 +95,19 @@ fun StateScreen(
         enabled = isEmpty && !isLoading,
         onClick = onReload
     ) else Modifier
+    val isAnimationShown = isEmpty && isLoading && loadingScreen === DefaultLoadingScreen
+    // Skeletons already have the shape of what comes, and would only blink
+    val appearance = animateFloatAsState(
+        targetValue = if (isAnimationShown) 0f else 1f,
+        animationSpec = tween(200),
+        label = "appearance"
+    )
     Box(
         modifier = modifier
-                then clickableModifier,
+                then clickableModifier
+                then Modifier.graphicsLayer {
+            alpha = if (isAnimationShown) 1f else appearance.value
+        },
         contentAlignment = Alignment.Center
     ) {
         if (!isEmpty) {

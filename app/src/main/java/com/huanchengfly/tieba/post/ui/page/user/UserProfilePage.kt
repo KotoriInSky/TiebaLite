@@ -114,6 +114,7 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.ScrollableTabRow
 import com.huanchengfly.tieba.post.ui.widgets.compose.Sizes
 import com.huanchengfly.tieba.post.ui.widgets.compose.Toolbar
 import com.huanchengfly.tieba.post.ui.widgets.compose.UserHeader
+import com.huanchengfly.tieba.post.ui.widgets.compose.slideToPage
 import com.huanchengfly.tieba.post.ui.widgets.compose.states.StateScreen
 import com.huanchengfly.tieba.post.utils.AccountUtil.LocalAccount
 import com.huanchengfly.tieba.post.utils.BlockManager
@@ -825,7 +826,7 @@ private fun UserProfileTabRow(
                 selected = pagerState.currentPage == i,
                 onClick = {
                     coroutineScope.launch {
-                        pagerState.animateScrollToPage(i)
+                        pagerState.slideToPage(i)
                     }
                 },
                 selectedContentColor = ExtendedTheme.colors.primary,

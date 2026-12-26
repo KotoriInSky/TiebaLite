@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Size as PixelSize
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -20,6 +21,7 @@ import androidx.camera.view.LifecycleCameraController
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -69,6 +71,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -78,8 +81,10 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.withResumed
 import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.toastShort
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
@@ -122,7 +127,11 @@ fun ScanPage(navigator: DestinationsNavigator) {
         isAllowed = it
         isRefused = !it
     }
-    LaunchedEffect(Unit) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    // Opening the camera takes a while, and would hold up the animation between the pages
+    var isSettled by remember { mutableStateOf(false) }
+    LaunchedEffect(lifecycle) {
+        lifecycle.withResumed { isSettled = true }
         if (!isAllowed) permissionRequest.launch(Manifest.permission.CAMERA)
     }
     // It can also be allowed in the settings
@@ -185,13 +194,18 @@ fun ScanPage(navigator: DestinationsNavigator) {
     ) {
         var isTorchOn by remember { mutableStateOf(false) }
         if (isAllowed) {
-            Camera(
-                isPaused = target != null || isLeaving,
-                isTorchOn = isTorchOn,
-                onStop = { isTorchOn = false },
-                onScan = ::onScan,
-                modifier = Modifier.fillMaxSize()
-            )
+            if (isSettled) {
+                Camera(
+                    isPaused = target != null || isLeaving,
+                    isTorchOn = isTorchOn,
+                    onStop = { isTorchOn = false },
+                    onScan = {
+                        // Not any more while the page slides out
+                        if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) onScan(it)
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
             ScanFrame(isMoving = target == null, modifier = Modifier.fillMaxSize())
         } else if (isRefused) {
             Column(
@@ -372,6 +386,8 @@ private fun Camera(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    // The page is stopped as soon as it begins to slide out. The camera goes on until it is gone.
+    val cameraOwner = LocalActivity.current as? LifecycleOwner ?: lifecycleOwner
     val currentIsPaused by rememberUpdatedState(isPaused)
     val currentOnScan by rememberUpdatedState(onScan)
     val controller = remember {
@@ -389,7 +405,7 @@ private fun Camera(
                 .build()
         }
     }
-    DisposableEffect(controller, lifecycleOwner) {
+    DisposableEffect(controller, cameraOwner) {
         val executor = Executors.newSingleThreadExecutor()
         val mainExecutor = ContextCompat.getMainExecutor(context)
         val decoder = CameraQrDecoder()
@@ -397,7 +413,7 @@ private fun Camera(
             val text = image.use { if (currentIsPaused) null else decoder.decode(it) }
             if (text != null) mainExecutor.execute { currentOnScan(text) }
         }
-        controller.bindToLifecycle(lifecycleOwner)
+        controller.bindToLifecycle(cameraOwner)
         onDispose {
             controller.clearImageAnalysisAnalyzer()
             controller.unbind()
@@ -407,15 +423,24 @@ private fun Camera(
     LaunchedEffect(isTorchOn) { controller.enableTorch(isTorchOn) }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { onStop() }
 
+    var isStreaming by remember { mutableStateOf(false) }
+    val appearance = animateFloatAsState(
+        targetValue = if (isStreaming) 1f else 0f,
+        animationSpec = tween(200),
+        label = "camera"
+    )
     AndroidView(
         factory = {
             PreviewView(it).apply {
+                previewStreamState.observe(lifecycleOwner) { state ->
+                    if (state == PreviewView.StreamState.STREAMING) isStreaming = true
+                }
                 // The other one does not follow the animation between pages
                 implementationMode = PreviewView.ImplementationMode.COMPATIBLE
                 this.controller = controller
             }
         },
-        modifier = modifier
+        modifier = modifier.graphicsLayer { alpha = appearance.value }
     )
 }
 

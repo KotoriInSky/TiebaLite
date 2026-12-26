@@ -2,6 +2,7 @@ package com.huanchengfly.tieba.post.ui.page.main.home
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
+import androidx.lifecycle.viewModelScope
 import com.huanchengfly.tieba.post.api.TiebaApi
 import com.huanchengfly.tieba.post.api.models.CommonResponse
 import com.huanchengfly.tieba.post.api.retrofit.exception.getErrorMessage
@@ -32,10 +33,18 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.zip
+import kotlinx.coroutines.launch
 import org.litepal.LitePal
 
 @Stable
 class HomeViewModel : BaseViewModel<HomeUiIntent, HomePartialChange, HomeUiState, HomeUiEvent>() {
+    init {
+        // While the forum is still open, so that nothing moves any more when the user comes back
+        viewModelScope.launch {
+            HistoryUtil.changes.collect { send(HomeUiIntent.RefreshHistory) }
+        }
+    }
+
     override fun createInitialState(): HomeUiState = HomeUiState()
 
     override fun createPartialChangeProducer(): PartialChangeProducer<HomeUiIntent, HomePartialChange, HomeUiState> =
@@ -180,7 +189,7 @@ sealed interface HomePartialChange : PartialChange<HomeUiState> {
                     isLoading = false,
                     forums = forums.toImmutableList(),
                     topForums = topForums.toImmutableList(),
-                    historyForums = historyForums.toImmutableList(),
+                    historyForums = historyForums.distinctBy { it.data }.toImmutableList(),
                     error = null
                 )
 
@@ -205,7 +214,7 @@ sealed interface HomePartialChange : PartialChange<HomeUiState> {
         override fun reduce(oldState: HomeUiState): HomeUiState =
             when (this) {
                 is Success -> oldState.copy(
-                    historyForums = historyForums.toImmutableList(),
+                    historyForums = historyForums.distinctBy { it.data }.toImmutableList(),
                 )
 
                 else -> oldState

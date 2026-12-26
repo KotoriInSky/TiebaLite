@@ -2,7 +2,10 @@ package com.huanchengfly.tieba.post.utils
 
 import com.huanchengfly.tieba.post.models.database.History
 import com.huanchengfly.tieba.post.utils.extension.findFlow
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
 import org.litepal.LitePal
 import org.litepal.crud.async.FindMultiExecutor
 import org.litepal.extension.deleteAll
@@ -14,16 +17,31 @@ object HistoryUtil {
     const val PAGE_SIZE = 100
     const val TYPE_FORUM = 1
     const val TYPE_THREAD = 2
+
+    private val _changes = MutableSharedFlow<Unit>(
+        extraBufferCapacity = 1,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST
+    )
+
+    /** Something was visited or deleted. */
+    val changes: SharedFlow<Unit> = _changes
+
+    fun onChanged() {
+        _changes.tryEmit(Unit)
+    }
+
     fun deleteAll() {
         LitePal.deleteAll<History>()
+        onChanged()
     }
 
     @JvmOverloads
     fun saveHistory(history: History, async: Boolean = true) {
         if (async) {
-            saveOrUpdateAsync(history)
+            saveOrUpdateAsync(history) { onChanged() }
         } else {
             saveOrUpdate(history)
+            onChanged()
         }
     }
 
@@ -108,7 +126,9 @@ object HistoryUtil {
         callback: ((Boolean) -> Unit)? = null
     ) {
         updateAsync(history) { success ->
-            if (!success) {
+            if (success) {
+                callback?.invoke(true)
+            } else {
                 history.copy(count = 1, timestamp = System.currentTimeMillis())
                     .saveAsync()
                     .listen {

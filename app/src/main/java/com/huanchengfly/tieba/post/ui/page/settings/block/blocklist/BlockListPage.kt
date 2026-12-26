@@ -61,6 +61,7 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.TabRow
 import com.huanchengfly.tieba.post.ui.widgets.compose.TitleCentredToolbar
 import com.huanchengfly.tieba.post.ui.widgets.compose.placeholder.placeholder
 import com.huanchengfly.tieba.post.ui.widgets.compose.rememberDialogState
+import com.huanchengfly.tieba.post.ui.widgets.compose.slideToPage
 import com.huanchengfly.tieba.post.ui.widgets.compose.states.StateScreen
 import com.huanchengfly.tieba.post.utils.BlockManager
 import com.huanchengfly.tieba.post.utils.GsonUtil
@@ -147,12 +148,12 @@ fun BlockListPage(
                     ) {
                         Tab(
                             selected = pagerState.currentPage == 0,
-                            onClick = { coroutineScope.launch { pagerState.animateScrollToPage(0) } },
+                            onClick = { coroutineScope.launch { pagerState.slideToPage(0) } },
                             text = { Text(text = stringResource(id = R.string.title_black_list)) },
                         )
                         Tab(
                             selected = pagerState.currentPage == 1,
-                            onClick = { coroutineScope.launch { pagerState.animateScrollToPage(1) } },
+                            onClick = { coroutineScope.launch { pagerState.slideToPage(1) } },
                             text = { Text(text = stringResource(id = R.string.title_white_list)) },
                         )
                     }

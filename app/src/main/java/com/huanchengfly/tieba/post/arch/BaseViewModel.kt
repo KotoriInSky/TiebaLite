@@ -66,6 +66,7 @@ abstract class BaseViewModel<
         .distinctUntilChanged()
         .flowOn(Dispatchers.IO)
         .stateIn(viewModelScope, SharingStarted.Eagerly, initialState)
+        .let { UiStateFlow(it, initialState) }
 
     protected open fun dispatchEvent(partialChange: PC): UiEvent? = null
 

@@ -41,6 +41,7 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.PagerTabIndicator
 import com.huanchengfly.tieba.post.ui.widgets.compose.TabRow
 import com.huanchengfly.tieba.post.ui.widgets.compose.Toolbar
 import com.huanchengfly.tieba.post.ui.widgets.compose.accountNavIconIfCompact
+import com.huanchengfly.tieba.post.ui.widgets.compose.slideToPage
 import com.huanchengfly.tieba.post.utils.AccountUtil.LocalAccount
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
@@ -86,7 +87,7 @@ private fun ColumnScope.ExplorePageTab(
                         if (pagerState.currentPage == index) {
                             emitGlobalEvent(GlobalEvent.Refresh(item.id))
                         } else {
-                            pagerState.animateScrollToPage(index)
+                            pagerState.slideToPage(index)
                         }
                     }
                 },
