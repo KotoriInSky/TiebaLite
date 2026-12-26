@@ -39,7 +39,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v5
         with:
           cache-cleanup: on-success
-          cache-read-only: ${{ github.ref != 'refs/heads/master' && github.ref != 'refs/heads/4.0-dev' }}
+          cache-read-only: ${{ github.ref != 'refs/heads/dev' }}
 
       - name: Build with Gradle
         run: ./gradlew assembleRelease
