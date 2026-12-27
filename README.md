@@ -86,27 +86,6 @@
 
 应用的包名是 `io.github.kotoriinsky.tiebalite`，可以和原版同时安装。
 
-## 自行编译
-
-需要 JDK 17 和 Android SDK。
-
-```shell
-git clone https://github.com/KotoriInSky/TiebaLite.git
-cd TiebaLite
-./gradlew assembleRelease
-```
-
-安装包在 `app/build/outputs/apk/release`。默认使用调试签名，如果要用自己的签名，在项目根目录新建 `keystore.properties`：
-
-```properties
-keystore.file=签名文件，相对于项目根目录
-keystore.password=签名文件的密码
-keystore.key.alias=密钥别名
-keystore.key.password=密钥的密码
-```
-
-签名文件和 `keystore.properties` 不要提交到仓库。
-
 ## 参与贡献
 
 1. Fork 本仓库，从 `dev` 新建分支
