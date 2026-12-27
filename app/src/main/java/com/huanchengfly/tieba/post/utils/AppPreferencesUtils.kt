@@ -30,6 +30,7 @@ import kotlin.reflect.KProperty
 open class AppPreferencesUtils private constructor(ctx: Context) {
     companion object {
         const val PREDICTIVE_BACK_KEY = "predictive_back"
+        const val CHECK_POST_VISIBILITY_KEY = "check_post_visibility"
 
         private var instance: AppPreferencesUtils? = null
 
@@ -161,6 +162,11 @@ open class AppPreferencesUtils private constructor(ctx: Context) {
     )
 
     var postOrReplyWarning by DataStoreDelegates.boolean(defaultValue = true)
+
+    var checkPostVisibility by DataStoreDelegates.boolean(
+        defaultValue = true,
+        key = CHECK_POST_VISIBILITY_KEY
+    )
 
     var radius by DataStoreDelegates.int(defaultValue = 8)
 

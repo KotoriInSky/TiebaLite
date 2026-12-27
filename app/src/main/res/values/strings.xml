@@ -735,4 +735,7 @@
     <string name="title_scan_text">扫码结果</string>
     <string name="button_scan_open">打开</string>
     <string name="button_scan_copy">复制</string>
+    <string name="title_check_post_visibility">吞楼检测</string>
+    <string name="summary_check_post_visibility">发贴、回贴后自动检查，别人看不到时在那一楼标出“仅自己可见”</string>
+    <string name="tip_only_visible_to_me">仅自己可见</string>
 </resources>

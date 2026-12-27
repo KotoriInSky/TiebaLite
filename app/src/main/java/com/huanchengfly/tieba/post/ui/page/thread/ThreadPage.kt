@@ -85,6 +85,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -123,6 +124,7 @@ import com.huanchengfly.tieba.post.arch.wrapImmutable
 import com.huanchengfly.tieba.post.models.ThreadHistoryInfoBean
 import com.huanchengfly.tieba.post.models.database.History
 import com.huanchengfly.tieba.post.repository.DeletionRepository
+import com.huanchengfly.tieba.post.repository.PostedItem
 import com.huanchengfly.tieba.post.repository.without
 import com.huanchengfly.tieba.post.toJson
 import com.huanchengfly.tieba.post.toastShort
@@ -164,6 +166,7 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.MyLazyColumn
 import com.huanchengfly.tieba.post.ui.widgets.compose.MyScaffold
 import com.huanchengfly.tieba.post.ui.widgets.compose.OriginThreadCard
 import com.huanchengfly.tieba.post.ui.widgets.compose.PollCard
+import com.huanchengfly.tieba.post.ui.widgets.compose.PostDescription
 import com.huanchengfly.tieba.post.ui.widgets.compose.PromptDialog
 import com.huanchengfly.tieba.post.ui.widgets.compose.Sizes
 import com.huanchengfly.tieba.post.ui.widgets.compose.TextWithMinWidth
@@ -175,6 +178,7 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.VerticalDivider
 import com.huanchengfly.tieba.post.ui.widgets.compose.VerticalGrid
 import com.huanchengfly.tieba.post.ui.widgets.compose.buildChipInlineContent
 import com.huanchengfly.tieba.post.ui.widgets.compose.buildLevelChipInlineContent
+import com.huanchengfly.tieba.post.ui.widgets.compose.isPostBlocked
 import com.huanchengfly.tieba.post.ui.widgets.compose.rememberDialogState
 import com.huanchengfly.tieba.post.ui.widgets.compose.rememberMenuState
 import com.huanchengfly.tieba.post.ui.widgets.compose.share.ShareAuthor
@@ -973,6 +977,7 @@ fun ThreadPage(
             subPosts = remember(subPosts, hiddenPostIds) {
                 subPosts.without(hiddenPostIds) { it.id }
             },
+            threadId = threadId,
             threadAuthorId = author?.get { id } ?: 0L,
             blocked = blocked,
             canDelete = { it.resolvedAuthorId == user.get { id } },
@@ -1390,6 +1395,7 @@ fun ThreadPage(
                                                 PostCard(
                                                     postHolder = firstPost!!,
                                                     contentRenders = firstPostContentRenders,
+                                                    threadId = threadId,
                                                     canDelete = { it.resolvedAuthorId == user.get { id } },
                                                     immersiveMode = isImmersiveMode,
                                                     isCollected = {
@@ -1828,6 +1834,7 @@ fun PostCard(
     postHolder: ImmutableHolder<Post>,
     contentRenders: ImmutableList<PbContentRender>,
     subPosts: ImmutableList<SubPostItemData> = persistentListOf(),
+    threadId: Long = 0L,
     threadAuthorId: Long = 0L,
     blocked: Boolean = false,
     canDelete: (Post) -> Boolean = { false },
@@ -1847,6 +1854,13 @@ fun PostCard(
     val navigator = LocalNavigator.current
     val coroutineScope = rememberCoroutineScope()
     val post = remember(postHolder) { postHolder.get() }
+    val postedItem = remember(post, threadId) {
+        when {
+            threadId == 0L -> null
+            post.floor <= 1 -> PostedItem.Thread(threadId)
+            else -> PostedItem.Floor(threadId, post.id)
+        }
+    }
     val hasPadding = remember(key1 = postHolder, key2 = immersiveMode) {
         postHolder.get { floor > 1 } && !immersiveMode
     }
@@ -1964,12 +1978,13 @@ fun PostCard(
                                 )
                             },
                             desc = {
-                                Text(
+                                PostDescription(
                                     text = getDescText(
                                         post.time.toLong(),
                                         post.floor,
                                         author.ip_address
-                                    )
+                                    ),
+                                    item = postedItem
                                 )
                             },
                             onClick = {
@@ -2044,6 +2059,9 @@ fun PostCard(
                                     SubPostItem(
                                         subPostList = item.subPost,
                                         subPostContent = item.subPostContent,
+                                        postedItem = remember(item, threadId) {
+                                            PostedItem.SubPost(threadId, post.id, item.id)
+                                        },
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .padding(horizontal = 12.dp),
@@ -2088,6 +2106,7 @@ fun PostCard(
 private fun SubPostItem(
     subPostList: ImmutableHolder<SubPostList>,
     subPostContent: AnnotatedString,
+    postedItem: PostedItem,
     modifier: Modifier = Modifier,
     onReplyClick: ((SubPostList) -> Unit)?,
     onOpenSubPosts: (Long) -> Unit,
@@ -2136,9 +2155,13 @@ private fun SubPostItem(
             onOpenSubPosts(subPostList.get { id })
         }
     ) {
+        val blockedMark = AnnotatedString(
+            " " + stringResource(id = R.string.tip_only_visible_to_me),
+            SpanStyle(color = MaterialTheme.colors.error, fontSize = 11.sp)
+        )
         ProvideTextStyle(value = MaterialTheme.typography.body2.copy(color = ExtendedTheme.colors.text)) {
             PbContentText(
-                text = subPostContent,
+                text = if (isPostBlocked(postedItem)) subPostContent + blockedMark else subPostContent,
                 modifier = modifier,
                 fontSize = 13.sp,
                 emoticonSize = 0.9f,

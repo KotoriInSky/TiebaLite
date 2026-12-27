@@ -8,6 +8,7 @@ import com.huanchengfly.tieba.post.api.retrofit.exception.TiebaNotLoggedInExcept
 import com.huanchengfly.tieba.post.components.voice.UploadedVoice
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 
 sealed interface NewThreadResult {
     data class Posted(val threadId: Long, val message: String) : NewThreadResult
@@ -42,6 +43,11 @@ object NewThreadRepository {
                 voice = voice
             )
             .map { it.toNewThreadResult() }
+            .onEach {
+                if (it is NewThreadResult.Posted) {
+                    BlockedPosts.checkAfterPosting(PostedItem.Thread(it.threadId))
+                }
+            }
 
     /**
      * Whether the server definitely refused the thread. After any other error, such as a

@@ -259,6 +259,17 @@ object RetrofitTiebaApi {
         createOfficialProtobufApi(ClientVersion.TIEBA_V22)
     }
 
+    /** Has nothing that tells who the user is, see [com.huanchengfly.tieba.post.api.GuestApi]. */
+    val GUEST_PROTOBUF_TIEBA_API: OfficialProtobufTiebaApi by lazy {
+        createProtobufApi<OfficialProtobufTiebaApi>(
+            "https://tiebac.baidu.com/",
+            CommonHeaderInterceptor(
+                Header.CHARSET to { "UTF-8" },
+                Header.X_BD_DATA_TYPE to { "protobuf" },
+            ),
+        )
+    }
+
     val OFFICIAL_PROTOBUF_TIEBA_POST_API: OfficialProtobufTiebaApi by lazy {
         createProtobufApi<OfficialProtobufTiebaApi>(
             "https://tiebac.baidu.com/",

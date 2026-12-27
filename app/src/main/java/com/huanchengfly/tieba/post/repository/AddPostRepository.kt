@@ -38,6 +38,13 @@ object AddPostRepository {
             )
             .onEach {
                 val newPostId = checkNotNull(it.data_?.pid?.toLongOrNull())
+                BlockedPosts.checkAfterPosting(
+                    if (postId != null) {
+                        PostedItem.SubPost(threadId, postId, newPostId)
+                    } else {
+                        PostedItem.Floor(threadId, newPostId)
+                    }
+                )
                 GlobalScope.launch {
                     if (postId != null) {
                         emitGlobalEvent(

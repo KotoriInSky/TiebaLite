@@ -60,6 +60,7 @@ import com.huanchengfly.tieba.post.arch.onGlobalEvent
 import com.huanchengfly.tieba.post.arch.pageViewModel
 import com.huanchengfly.tieba.post.arch.wrapImmutable
 import com.huanchengfly.tieba.post.repository.DeletionRepository
+import com.huanchengfly.tieba.post.repository.PostedItem
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
 import com.huanchengfly.tieba.post.ui.common.theme.compose.threadBottomBar
 import com.huanchengfly.tieba.post.ui.page.LocalNavigator
@@ -84,6 +85,7 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.LoadMoreLayout
 import com.huanchengfly.tieba.post.ui.widgets.compose.LongClickMenu
 import com.huanchengfly.tieba.post.ui.widgets.compose.MyLazyColumn
 import com.huanchengfly.tieba.post.ui.widgets.compose.MyScaffold
+import com.huanchengfly.tieba.post.ui.widgets.compose.PostDescription
 import com.huanchengfly.tieba.post.ui.widgets.compose.Sizes
 import com.huanchengfly.tieba.post.ui.widgets.compose.TitleCentredToolbar
 import com.huanchengfly.tieba.post.ui.widgets.compose.UserHeader
@@ -502,6 +504,7 @@ internal fun SubPostsContent(
                                 PostCard(
                                     postHolder = it,
                                     contentRenders = postContentRenders,
+                                    threadId = threadId,
                                     canDelete = { it.resolvedAuthorId == account?.uid?.toLongOrNull() },
                                     showSubPosts = false,
                                     onUserClick = {
@@ -574,6 +577,9 @@ internal fun SubPostsContent(
                         ) {
                             SubPostItem(
                                 item = item,
+                                postedItem = remember(item.id, threadId, resolvedPostId) {
+                                    PostedItem.SubPost(threadId, resolvedPostId, item.id)
+                                },
                                 canDelete = { it.resolvedAuthorId == account?.uid?.toLongOrNull() },
                                 threadAuthorId = thread?.get { author?.id },
                                 onUserClick = {
@@ -633,6 +639,7 @@ internal fun SubPostsContent(
 @Composable
 private fun SubPostItem(
     item: SubPostItemData,
+    postedItem: PostedItem,
     threadAuthorId: Long? = null,
     canDelete: (SubPostList) -> Boolean = { false },
     onUserClick: (User) -> Unit = {},
@@ -732,11 +739,12 @@ private fun SubPostItem(
                                 )
                             },
                             desc = {
-                                Text(
+                                PostDescription(
                                     text = DateTimeUtils.getRelativeTimeString(
                                         App.INSTANCE,
                                         subPost.get { time }.toLong()
-                                    )
+                                    ),
+                                    item = postedItem
                                 )
                             },
                             onClick = {

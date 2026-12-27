@@ -20,6 +20,7 @@ import androidx.compose.material.icons.outlined.SpeakerNotesOff
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.Swipe
 import androidx.compose.material.icons.outlined.Verified
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.WatchLater
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -46,6 +47,7 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.BackNavigationIcon
 import com.huanchengfly.tieba.post.ui.widgets.compose.MyScaffold
 import com.huanchengfly.tieba.post.ui.widgets.compose.Sizes
 import com.huanchengfly.tieba.post.ui.widgets.compose.TitleCentredToolbar
+import com.huanchengfly.tieba.post.utils.AppPreferencesUtils.Companion.CHECK_POST_VISIBILITY_KEY
 import com.huanchengfly.tieba.post.utils.AppPreferencesUtils.Companion.PREDICTIVE_BACK_KEY
 import com.huanchengfly.tieba.post.utils.isPhotoPickerAvailable
 import com.ramcosta.composedestinations.annotation.Destination
@@ -338,6 +340,23 @@ fun HabitSettingsPage(
                         )
                     }
                 }
+            }
+            prefsItem {
+                SwitchPref(
+                    key = CHECK_POST_VISIBILITY_KEY,
+                    title = stringResource(id = R.string.title_check_post_visibility),
+                    defaultChecked = true,
+                    leadingIcon = {
+                        LeadingIcon {
+                            AvatarIcon(
+                                icon = Icons.Outlined.VisibilityOff,
+                                size = Sizes.Small,
+                                contentDescription = null,
+                            )
+                        }
+                    },
+                    summary = stringResource(id = R.string.summary_check_post_visibility)
+                )
             }
             prefsItem {
                 SwitchPref(
