@@ -21,6 +21,7 @@ import com.huanchengfly.tieba.post.components.ImageUploader
 import com.huanchengfly.tieba.post.components.voice.RecordedVoice
 import com.huanchengfly.tieba.post.components.voice.VoiceUploader
 import com.huanchengfly.tieba.post.repository.AddPostRepository
+import com.huanchengfly.tieba.post.ui.page.pictureeditor.replacePicture
 import com.huanchengfly.tieba.post.utils.PostImageFile
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.collections.immutable.ImmutableList
@@ -105,6 +106,10 @@ class ReplyViewModel @Inject constructor() :
                     .flatMapConcat { it.producePartialChange() },
                 intentFlow.filterIsInstance<ReplyUiIntent.RemoveImage>()
                     .flatMapConcat { it.producePartialChange() },
+                intentFlow.filterIsInstance<ReplyUiIntent.ReplaceImage>()
+                    .flatMapConcat {
+                        flowOf(ReplyPartialChange.ReplaceImage(it.original, it.edited))
+                    },
                 intentFlow.filterIsInstance<ReplyUiIntent.ToggleIsOriginImage>()
                     .flatMapConcat { it.producePartialChange() },
                 intentFlow.filterIsInstance<ReplyUiIntent.SetVoice>()
@@ -220,6 +225,8 @@ sealed interface ReplyUiIntent : UiIntent {
 
     data class RemoveImage(val imageIndex: Int) : ReplyUiIntent
 
+    data class ReplaceImage(val original: String, val edited: String) : ReplyUiIntent
+
     data class ToggleIsOriginImage(val isOriginImage: Boolean) : ReplyUiIntent
 }
 
@@ -294,6 +301,15 @@ sealed interface ReplyPartialChange : PartialChange<ReplyUiState> {
                     uploads = oldState.uploads.remove(image)
                 )
             } ?: oldState
+    }
+
+    data class ReplaceImage(val original: String, val edited: String) : ReplyPartialChange {
+        override fun reduce(oldState: ReplyUiState): ReplyUiState = oldState.copy(
+            selectedImageList = oldState.selectedImageList
+                .replacePicture(original, edited)
+                .toImmutableList(),
+            uploads = oldState.uploads.remove(original)
+        )
     }
 
     data class SetVoice(val voice: RecordedVoice?) : ReplyPartialChange {

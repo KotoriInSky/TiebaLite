@@ -531,6 +531,9 @@ fun NewThreadPage(
                         viewModel.send(NewThreadUiIntent.AddImages(uris.map { it.toString() }))
                     },
                     onRemoveImage = { viewModel.send(NewThreadUiIntent.RemoveImage(it)) },
+                    onReplaceImage = { original, edited ->
+                        viewModel.send(NewThreadUiIntent.ReplaceImage(original, edited))
+                    },
                     isOriginImage = isOriginImage,
                     onIsOriginImageChange = {
                         viewModel.send(NewThreadUiIntent.SetOriginImage(it))

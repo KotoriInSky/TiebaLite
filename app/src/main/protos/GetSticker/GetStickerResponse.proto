@@ -1,0 +1,13 @@
+syntax = "proto3";
+
+package tieba.getSticker;
+
+option java_package = "com.huanchengfly.tieba.post.api.models.protos.getSticker";
+
+import "Error.proto";
+import "GetSticker/GetStickerResponseData.proto";
+
+message GetStickerResponse {
+  Error error = 1;
+  GetStickerResponseData data = 2;
+}

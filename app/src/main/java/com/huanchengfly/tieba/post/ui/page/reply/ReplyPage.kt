@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.util.Log
 import android.view.View
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -80,11 +81,13 @@ import com.huanchengfly.tieba.post.arch.onGlobalEvent
 import com.huanchengfly.tieba.post.arch.pageViewModel
 import com.huanchengfly.tieba.post.models.database.Draft
 import com.huanchengfly.tieba.post.pxToDpFloat
+import com.huanchengfly.tieba.post.repository.runCatchingExceptions
 import com.huanchengfly.tieba.post.repository.toContentTag
 import com.huanchengfly.tieba.post.toMD5
 import com.huanchengfly.tieba.post.toastShort
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
 import com.huanchengfly.tieba.post.ui.page.destinations.ReplyPageDestination
+import com.huanchengfly.tieba.post.ui.page.pictureeditor.EditPictureContract
 import com.huanchengfly.tieba.post.ui.page.reply.ReplyPanelType.EMOJI
 import com.huanchengfly.tieba.post.ui.page.reply.ReplyPanelType.IMAGE
 import com.huanchengfly.tieba.post.ui.page.reply.ReplyPanelType.NONE
@@ -108,6 +111,7 @@ import com.huanchengfly.tieba.post.utils.AccountUtil
 import com.huanchengfly.tieba.post.utils.Emoticon
 import com.huanchengfly.tieba.post.utils.EmoticonManager
 import com.huanchengfly.tieba.post.utils.PickMediasRequest
+import com.huanchengfly.tieba.post.utils.PostImageFile
 import com.huanchengfly.tieba.post.utils.StringUtil
 import com.huanchengfly.tieba.post.utils.TiebaEmoticons
 import com.huanchengfly.tieba.post.utils.appPreferences
@@ -128,6 +132,8 @@ import org.litepal.extension.deleteAllAsync
 import org.litepal.extension.findFirstAsync
 import java.util.UUID
 import kotlin.concurrent.thread
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 data class ReplyArgs(
     val forumId: Long,
@@ -675,6 +681,9 @@ internal fun ReplyPageContent(
                         onRemoveImage = {
                             viewModel.send(ReplyUiIntent.RemoveImage(it))
                         },
+                        onReplaceImage = { original, edited ->
+                            viewModel.send(ReplyUiIntent.ReplaceImage(original, edited))
+                        },
                         isOriginImage = isOriginImage,
                         onIsOriginImageChange = {
                             viewModel.send(ReplyUiIntent.ToggleIsOriginImage(it))
@@ -882,6 +891,7 @@ internal fun ImagePanel(
     selectedImages: ImmutableList<String>,
     onNewImageSelected: (List<Uri>) -> Unit,
     onRemoveImage: (Int) -> Unit,
+    onReplaceImage: (original: String, edited: String) -> Unit,
     isOriginImage: Boolean,
     onIsOriginImageChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
@@ -895,6 +905,27 @@ internal fun ImagePanel(
         filter = { it.id == id }
     ) {
         onNewImageSelected(it.images)
+    }
+    val context = LocalContext.current
+    val editorLauncher = rememberLauncherForActivityResult(EditPictureContract) {
+        if (it != null) onReplaceImage(it.original, it.edited)
+    }
+
+    fun editImage(image: String) {
+        coroutineScope.launch {
+            // If it cannot be read, the editor says so
+            val isGif = withContext(Dispatchers.IO) {
+                runCatchingExceptions {
+                    context.contentResolver.openInputStream(Uri.parse(image))
+                        ?.use(PostImageFile::isGif)
+                }.getOrNull() == true
+            }
+            if (isGif) {
+                context.toastShort(R.string.toast_gif_not_editable)
+            } else {
+                editorLauncher.launch(image)
+            }
+        }
     }
 
     Column(
@@ -916,6 +947,7 @@ internal fun ImagePanel(
                 )
             },
             onRemove = onRemoveImage,
+            onEdit = ::editImage,
             modifier = Modifier.fillMaxHeight(0.5f)
         )
         Row(

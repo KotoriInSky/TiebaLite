@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.huanchengfly.tieba.post.R
+import com.huanchengfly.tieba.post.repository.runCatchingExceptions
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -116,6 +117,11 @@ fun PickedImage(
             }
         }
     }
+}
+
+/** Lets [PickedImage] show the picture at once. */
+internal suspend fun preloadPickedImage(context: Context, imageUri: String) {
+    runCatchingExceptions { PickedImagePreviews.load(context, imageUri) }
 }
 
 private object PickedImagePreviews {

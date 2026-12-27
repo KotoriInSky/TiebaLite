@@ -78,6 +78,7 @@ import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
 import com.huanchengfly.tieba.post.ui.page.LocalNavigator
 import com.huanchengfly.tieba.post.ui.page.ProvideNavigator
 import com.huanchengfly.tieba.post.ui.page.destinations.UserProfilePageDestination
+import com.huanchengfly.tieba.post.ui.page.pictureeditor.replacePicture
 import com.huanchengfly.tieba.post.ui.page.reply.EmoticonPanel
 import com.huanchengfly.tieba.post.ui.page.reply.ImagePanel
 import com.huanchengfly.tieba.post.ui.page.reply.ImageUpload
@@ -165,6 +166,11 @@ class ChatViewModel(peerId: Long) : ViewModel() {
 
     fun removeImage(index: Int) {
         images.getOrNull(index)?.let(::removeImage)
+    }
+
+    fun replaceImage(original: String, edited: String) {
+        images = images.replacePicture(original, edited).toImmutableList()
+        uploads = uploads.remove(original)
     }
 
     private fun removeImage(image: String) {
@@ -307,6 +313,7 @@ fun ChatPage(
                                 isSending = viewModel.isSendingImages,
                                 onAdd = viewModel::addImages,
                                 onRemove = viewModel::removeImage,
+                                onReplace = viewModel::replaceImage,
                                 onIsOriginImageChange = { viewModel.isOriginImage = it },
                                 onSend = { viewModel.sendImages(peer) }
                             )
@@ -436,6 +443,7 @@ internal class ImageInput(
     val isSending: Boolean,
     val onAdd: (List<String>) -> Unit,
     val onRemove: (index: Int) -> Unit,
+    val onReplace: (original: String, edited: String) -> Unit,
     val onIsOriginImageChange: (Boolean) -> Unit,
     val onSend: () -> Unit,
 )
@@ -613,6 +621,7 @@ internal fun MessageInput(
                 selectedImages = imageInput.images,
                 onNewImageSelected = { uris -> imageInput.onAdd(uris.map { it.toString() }) },
                 onRemoveImage = imageInput.onRemove,
+                onReplaceImage = imageInput.onReplace,
                 isOriginImage = imageInput.isOriginImage,
                 onIsOriginImageChange = imageInput.onIsOriginImageChange,
                 modifier = Modifier

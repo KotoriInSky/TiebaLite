@@ -1,6 +1,9 @@
 package com.huanchengfly.tieba.post.api
 
 import com.huanchengfly.tieba.post.api.models.protos.CommonRequest
+import com.huanchengfly.tieba.post.api.models.protos.getSticker.GetStickerRequest
+import com.huanchengfly.tieba.post.api.models.protos.getSticker.GetStickerRequestData
+import com.huanchengfly.tieba.post.api.models.protos.getSticker.GetStickerResponse
 import com.huanchengfly.tieba.post.api.models.protos.pbFloor.PbFloorRequest
 import com.huanchengfly.tieba.post.api.models.protos.pbFloor.PbFloorRequestData
 import com.huanchengfly.tieba.post.api.models.protos.pbFloor.PbFloorResponse
@@ -30,6 +33,15 @@ object GuestApi {
             buildProtobufRequestBody(
                 guestFloorRequest(threadId, postId, subPostId),
                 clientVersion = ClientVersion.TIEBA_V22,
+                needSToken = false
+            )
+        ).first()
+
+    suspend fun stickers(): GetStickerResponse =
+        RetrofitTiebaApi.GUEST_PROTOBUF_TIEBA_API.getStickerFlow(
+            buildProtobufRequestBody(
+                guestStickerRequest(),
+                clientVersion = ClientVersion.TIEBA_V12,
                 needSToken = false
             )
         ).first()
@@ -73,3 +85,6 @@ internal fun guestFloorRequest(threadId: Long, postId: Long, subPostId: Long) = 
         scr_dip = GUEST_SCREEN_DENSITY,
     )
 )
+
+internal fun guestStickerRequest() =
+    GetStickerRequest(GetStickerRequestData(common = guestCommon(ClientVersion.TIEBA_V12)))

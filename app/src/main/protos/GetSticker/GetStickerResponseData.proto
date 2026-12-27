@@ -1,0 +1,9 @@
+syntax = "proto3";
+
+package tieba.getSticker;
+
+option java_package = "com.huanchengfly.tieba.post.api.models.protos.getSticker";
+
+message GetStickerResponseData {
+  repeated string pic_info = 1;
+}

@@ -28,6 +28,7 @@ import com.huanchengfly.tieba.post.repository.NewThreadRepository
 import com.huanchengfly.tieba.post.repository.NewThreadResult
 import com.huanchengfly.tieba.post.repository.buildPostContent
 import com.huanchengfly.tieba.post.repository.toContentTag
+import com.huanchengfly.tieba.post.ui.page.pictureeditor.replacePicture
 import com.huanchengfly.tieba.post.ui.page.reply.ImageUpload
 import com.huanchengfly.tieba.post.ui.page.reply.ImageUploads
 import com.huanchengfly.tieba.post.ui.page.reply.ReplyPanelType
@@ -210,6 +211,8 @@ class NewThreadViewModel @Inject constructor() :
                     .map { NewThreadPartialChange.AddImages(it.imageUris) },
                 intentFlow.filterIsInstance<NewThreadUiIntent.RemoveImage>()
                     .map { NewThreadPartialChange.RemoveImage(it.index) },
+                intentFlow.filterIsInstance<NewThreadUiIntent.ReplaceImage>()
+                    .map { NewThreadPartialChange.ReplaceImage(it.original, it.edited) },
                 intentFlow.filterIsInstance<NewThreadUiIntent.SetOriginImage>()
                     .map { NewThreadPartialChange.SetOriginImage(it.isOriginImage) },
                 intentFlow.filterIsInstance<NewThreadUiIntent.SetVoice>()
@@ -340,6 +343,8 @@ sealed interface NewThreadUiIntent : UiIntent {
 
     data class RemoveImage(val index: Int) : NewThreadUiIntent
 
+    data class ReplaceImage(val original: String, val edited: String) : NewThreadUiIntent
+
     data class SetOriginImage(val isOriginImage: Boolean) : NewThreadUiIntent
 
     data class SetVoice(val voice: RecordedVoice?) : NewThreadUiIntent
@@ -420,6 +425,15 @@ sealed interface NewThreadPartialChange : PartialChange<NewThreadUiState> {
                 .toImmutableList(),
             uploads = oldState.selectedImages.getOrNull(index)
                 ?.let { oldState.uploads.remove(it) } ?: oldState.uploads
+        )
+    }
+
+    data class ReplaceImage(val original: String, val edited: String) : NewThreadPartialChange {
+        override fun reduce(oldState: NewThreadUiState) = oldState.copy(
+            selectedImages = oldState.selectedImages
+                .replacePicture(original, edited)
+                .toImmutableList(),
+            uploads = oldState.uploads.remove(original)
         )
     }
 

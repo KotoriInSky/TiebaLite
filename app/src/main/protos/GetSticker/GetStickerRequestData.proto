@@ -1,0 +1,11 @@
+syntax = "proto3";
+
+package tieba.getSticker;
+
+option java_package = "com.huanchengfly.tieba.post.api.models.protos.getSticker";
+
+import "CommonRequest.proto";
+
+message GetStickerRequestData {
+  CommonRequest common = 1;
+}

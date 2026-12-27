@@ -452,6 +452,13 @@
             android:label="@string/title_activity_edit_profile"
             android:windowSoftInputMode="adjustResize" />
 
+        <activity
+            android:name=".ui.page.pictureeditor.PictureEditorActivity"
+            android:enableOnBackInvokedCallback="false"
+            android:configChanges="screenSize|screenLayout|orientation|smallestScreenSize|keyboardHidden"
+            android:exported="false"
+            android:label="@string/title_edit_picture" />
+
         <receiver android:name=".receivers.AutoSignAlarm" />
 
         <provider

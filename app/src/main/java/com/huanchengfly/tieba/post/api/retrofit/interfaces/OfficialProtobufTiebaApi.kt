@@ -14,6 +14,7 @@ import com.huanchengfly.tieba.post.api.models.protos.getForumDetail.GetForumDeta
 import com.huanchengfly.tieba.post.api.models.protos.getHistoryForum.GetHistoryForumResponse
 import com.huanchengfly.tieba.post.api.models.protos.getLevelInfo.GetLevelInfoResponse
 import com.huanchengfly.tieba.post.api.models.protos.getMemberInfo.GetMemberInfoResponse
+import com.huanchengfly.tieba.post.api.models.protos.getSticker.GetStickerResponse
 import com.huanchengfly.tieba.post.api.models.protos.getUserInfo.GetUserInfoResponse
 import com.huanchengfly.tieba.post.api.models.protos.hotThreadList.HotThreadListResponse
 import com.huanchengfly.tieba.post.api.models.protos.pbFloor.PbFloorResponse
@@ -89,6 +90,12 @@ interface OfficialProtobufTiebaApi {
     fun pbFloorFlow(
         @Body body: MyMultipartBody,
     ): Flow<PbFloorResponse>
+
+    /** The stickers that the official app offers for editing pictures. */
+    @POST("/c/f/story/getSticker?cmd=309475")
+    fun getStickerFlow(
+        @Body body: MyMultipartBody,
+    ): Flow<GetStickerResponse>
 
     @POST("/c/c/post/add?cmd=309731&format=protobuf")
     fun addPostFlow(

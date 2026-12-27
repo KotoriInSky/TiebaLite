@@ -30,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -48,6 +49,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
+import com.huanchengfly.tieba.post.ui.page.pictureeditor.isReplacement
 import com.huanchengfly.tieba.post.ui.widgets.compose.PickedImage
 import kotlin.math.exp
 
@@ -79,19 +81,26 @@ internal fun PickedImageRow(
     canAdd: Boolean,
     onAdd: () -> Unit,
     onRemove: (index: Int) -> Unit,
+    onEdit: (image: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val imagesAtStart = remember { images }
+    // An edited picture takes the place of the one before without moving the others
+    val imagesInPlace = remember { images.toMutableSet() }
     // Also holds the removed pictures until they have shrunk away
     var shownImages by remember { mutableStateOf(images) }
-    LaunchedEffect(images) { shownImages = keepRemovedImages(shownImages, images) }
-
     val scrollState = rememberScrollState()
     var previousImages by remember { mutableStateOf(images) }
     LaunchedEffect(images) {
+        val isEdited = isReplacement(previousImages, images)
         val hasNew = images.any { it !in previousImages }
         previousImages = images
-        if (hasNew) scrollState.followEnd()
+        if (isEdited) {
+            imagesInPlace += images
+            shownImages = images
+        } else {
+            shownImages = keepRemovedImages(shownImages, images)
+            if (hasNew) scrollState.followEnd()
+        }
     }
 
     Row(
@@ -101,7 +110,7 @@ internal fun PickedImageRow(
         shownImages.forEach { image ->
             key(image) {
                 val isSelected = image in images
-                val visibleState = remember { MutableTransitionState(image in imagesAtStart) }
+                val visibleState = remember { MutableTransitionState(image in imagesInPlace) }
                 visibleState.targetState = isSelected
                 LaunchedEffect(isSelected, visibleState.isIdle) {
                     if (!isSelected && visibleState.isIdle) shownImages = shownImages - image
@@ -122,7 +131,24 @@ internal fun PickedImageRow(
                             modifier = Modifier
                                 .fillMaxHeight()
                                 .aspectRatio(1f)
+                                .clickable(
+                                    enabled = enabled && isSelected,
+                                    onClickLabel = stringResource(id = R.string.title_edit_picture)
+                                ) { onEdit(image) }
                         )
+                        if (enabled) {
+                            Icon(
+                                imageVector = Icons.Rounded.Edit,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier
+                                    .align(Alignment.BottomStart)
+                                    .padding(6.dp)
+                                    .background(Color.Black.copy(alpha = 0.4f), CircleShape)
+                                    .padding(3.dp)
+                                    .size(12.dp)
+                            )
+                        }
                         UploadMark(upload = uploads[image], modifier = Modifier.matchParentSize())
                         if (enabled) {
                             IconButton(

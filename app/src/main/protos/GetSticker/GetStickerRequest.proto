@@ -1,0 +1,11 @@
+syntax = "proto3";
+
+package tieba.getSticker;
+
+option java_package = "com.huanchengfly.tieba.post.api.models.protos.getSticker";
+
+import "GetSticker/GetStickerRequestData.proto";
+
+message GetStickerRequest {
+  GetStickerRequestData data = 1;
+}

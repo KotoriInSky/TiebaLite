@@ -11,6 +11,7 @@ import android.media.ExifInterface
 import android.net.Uri
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import kotlin.math.max
 import kotlin.math.min
 
@@ -84,10 +85,13 @@ class PostImageFile private constructor(
             return BitmapFactory.decodeFile(file.path, options)
         }
 
-        private fun isGif(file: File): Boolean {
+        private fun isGif(file: File): Boolean = file.inputStream().use(::isGif)
+
+        /** Reads the start of a picture. */
+        fun isGif(input: InputStream): Boolean {
             val header = ByteArray(3)
-            val read = file.inputStream().use { it.read(header) }
-            return read == header.size && String(header, Charsets.US_ASCII) == "GIF"
+            return input.read(header) == header.size &&
+                    String(header, Charsets.US_ASCII) == "GIF"
         }
 
         /** Compressing drops the EXIF data, so a photo that relies on it would end up sideways. */

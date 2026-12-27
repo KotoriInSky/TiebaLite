@@ -738,4 +738,18 @@
     <string name="title_check_post_visibility">吞楼检测</string>
     <string name="summary_check_post_visibility">发贴、回贴后自动检查，别人看不到时在那一楼标出“仅自己可见”</string>
     <string name="tip_only_visible_to_me">仅自己可见</string>
+    <string name="title_edit_picture">编辑图片</string>
+    <string name="btn_mirror_picture">翻转</string>
+    <string name="btn_turn_picture">旋转</string>
+    <string name="btn_crop_picture">裁切</string>
+    <string name="btn_reset_crop">还原</string>
+    <string name="desc_sticker">贴纸 %1$d</string>
+    <string name="desc_remove_sticker">删除贴纸</string>
+    <string name="tip_stickers_failed">贴纸加载失败，点按重试</string>
+    <string name="toast_picture_not_opened">这张图片打不开</string>
+    <string name="toast_picture_not_saved">图片保存失败，请重试</string>
+    <string name="toast_gif_not_editable">动图不能编辑</string>
+    <string name="title_discard_edit">放弃编辑？</string>
+    <string name="message_discard_edit">刚才的修改不会保留。</string>
+    <string name="button_discard_edit">放弃</string>
 </resources>
