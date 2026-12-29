@@ -126,31 +126,37 @@ private fun UserHeader(
     val time = remember(timeProvider) { timeProvider() }
     UserHeader(
         avatar = {
+            val avatarUrl = remember(user) { user.get { StringUtil.getAvatarUrl(portrait) } }
             Avatar(
-                data = user.get { StringUtil.getAvatarUrl(portrait) },
+                data = avatarUrl,
                 size = Sizes.Small,
                 contentDescription = null
             )
         },
         name = {
-            Text(
-                text = StringUtil.getUsernameAnnotatedString(
-                    context = LocalContext.current,
+            val contentColor = LocalContentColor.current
+            val username = remember(context, user, contentColor) {
+                StringUtil.getUsernameAnnotatedString(
+                    context = context,
                     username = user.get { name },
                     nickname = user.get { nameShow },
-                    color = LocalContentColor.current
-                ),
+                    color = contentColor
+                )
+            }
+            Text(
+                text = username,
                 color = ExtendedTheme.colors.text
             )
         },
         onClick = onClick,
         desc = {
-            Text(
-                text = DateTimeUtils.getRelativeTimeString(
+            val timeText = remember(context, time) {
+                DateTimeUtils.getRelativeTimeString(
                     context,
                     time.toString()
                 )
-            )
+            }
+            Text(text = timeText)
         },
         content = content,
         modifier = modifier
@@ -174,31 +180,37 @@ fun UserHeader(
     val time = remember(timeProvider) { timeProvider?.invoke() }
     UserHeader(
         avatar = {
+            val avatarUrl = remember(portrait) { StringUtil.getAvatarUrl(portrait) }
             Avatar(
-                data = StringUtil.getAvatarUrl(portrait),
+                data = avatarUrl,
                 size = Sizes.Small,
                 contentDescription = null
             )
         },
         name = {
-            Text(
-                text = StringUtil.getUsernameAnnotatedString(
-                    context = LocalContext.current,
+            val contentColor = LocalContentColor.current
+            val username = remember(context, name, nameShow, contentColor) {
+                StringUtil.getUsernameAnnotatedString(
+                    context = context,
                     username = name,
                     nickname = nameShow,
-                    color = LocalContentColor.current
-                ),
+                    color = contentColor
+                )
+            }
+            Text(
+                text = username,
                 color = ExtendedTheme.colors.text
             )
         },
         onClick = onClick,
         desc = (@Composable {
-            Text(
-                text = DateTimeUtils.getRelativeTimeString(
+            val timeText = remember(context, time) {
+                DateTimeUtils.getRelativeTimeString(
                     context,
                     time.toString()
                 )
-            )
+            }
+            Text(text = timeText)
         }).takeIf { time != null },
         content = content,
         modifier = modifier
@@ -276,29 +288,42 @@ fun ThreadContent(
     maxLines: Int = 5,
     highlightKeywords: ImmutableList<String> = persistentListOf(),
 ) {
-    val content = buildAnnotatedString {
-        if (showTitle) {
-            withStyle(style = SpanStyle(fontWeight = FontWeight.Bold)) {
-                if (isGood) {
-                    withStyle(style = SpanStyle(color = ExtendedTheme.colors.accent)) {
-                        append(stringResource(id = R.string.tip_good))
+    val goodTip = if (showTitle && isGood) stringResource(id = R.string.tip_good) else ""
+    val accentColor = ExtendedTheme.colors.accent
+    val content = remember(
+        title,
+        abstractText,
+        tabName,
+        showTitle,
+        showAbstract,
+        isGood,
+        goodTip,
+        accentColor
+    ) {
+        buildAnnotatedString {
+            if (showTitle) {
+                withStyle(style = SpanStyle(fontWeight = FontWeight.Bold)) {
+                    if (isGood) {
+                        withStyle(style = SpanStyle(color = accentColor)) {
+                            append(goodTip)
+                        }
+                        append(" ")
                     }
-                    append(" ")
-                }
 
-                if (tabName.isNotBlank()) {
-                    append(tabName)
-                    append(" | ")
-                }
+                    if (tabName.isNotBlank()) {
+                        append(tabName)
+                        append(" | ")
+                    }
 
-                append(title)
+                    append(title)
+                }
             }
-        }
-        if (showTitle && showAbstract) {
-            append('\n')
-        }
-        if (showAbstract) {
-            append(abstractText.emoticonString)
+            if (showTitle && showAbstract) {
+                append('\n')
+            }
+            if (showAbstract) {
+                append(abstractText.emoticonString)
+            }
         }
     }
 
@@ -598,12 +623,14 @@ private fun ThreadMedia(
     item: ImmutableHolder<ThreadInfo>,
     modifier: Modifier = Modifier,
 ) {
+    val medias = remember(item) { item.getImmutableList { media } }
+    val videoInfo = remember(item) { item.get { videoInfo }?.wrapImmutable() }
     ThreadMedia(
         forumId = item.get { forumId },
         forumName = item.get { forumName },
         threadId = item.get { threadId },
-        medias = item.getImmutableList { media },
-        videoInfo = item.get { videoInfo }?.wrapImmutable(),
+        medias = medias,
+        videoInfo = videoInfo,
         modifier = modifier,
     )
 }
@@ -614,6 +641,9 @@ fun OriginThreadCard(
     modifier: Modifier = Modifier,
 ) {
     val contentRenders = remember(originThreadInfo) { originThreadInfo.get { content.renders } }
+    val medias = remember(originThreadInfo) { originThreadInfo.getImmutableList { media } }
+    val videoInfo = remember(originThreadInfo) { originThreadInfo.get { video_info }?.wrapImmutable() }
+    val poll = remember(originThreadInfo) { originThreadInfo.getNullableImmutable { poll } }
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -627,11 +657,10 @@ fun OriginThreadCard(
             forumId = originThreadInfo.get { fid },
             forumName = originThreadInfo.get { fname },
             threadId = originThreadInfo.get { tid.toLong() },
-            medias = originThreadInfo.getImmutableList { media },
-            videoInfo = originThreadInfo.get { video_info }?.wrapImmutable()
+            medias = medias,
+            videoInfo = videoInfo
         )
-        remember(originThreadInfo) { originThreadInfo.getNullableImmutable { poll } }
-            ?.let { PollCard(poll = it) }
+        poll?.let { PollCard(poll = it) }
     }
 }
 
@@ -779,12 +808,19 @@ fun FeedCard(
             }
         },
         content = {
+            val abstractText = remember(item) { item.get { abstractText } }
+            val title = remember(item) { item.get { title } }
+            val poll = remember(item) { item.getNullableImmutable { poll } }
+            val originThreadInfo = remember(item) {
+                item.getNullableImmutable { origin_thread_info }
+                    .takeIf { item.get { is_share_thread } == 1 }
+            }
             ThreadContent(
-                title = item.get { title },
-                abstractText = item.get { abstractText },
+                title = title,
+                abstractText = abstractText,
                 tabName = item.get { tabName },
-                showTitle = item.get { isNoTitle != 1 && title.isNotBlank() },
-                showAbstract = item.get { abstractText.isNotBlank() },
+                showTitle = item.get { isNoTitle != 1 } && title.isNotBlank(),
+                showAbstract = abstractText.isNotBlank(),
                 isGood = item.get { isGood == 1 },
             )
 
@@ -792,21 +828,20 @@ fun FeedCard(
                 item = item,
             )
 
-            remember(item) { item.getNullableImmutable { poll } }?.let { PollCard(poll = it) }
+            poll?.let { PollCard(poll = it) }
 
-            item.getNullableImmutable { origin_thread_info }
-                .takeIf { item.get { is_share_thread } == 1 }?.let {
-                    OriginThreadCard(
-                        originThreadInfo = it,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(ExtendedTheme.colors.floorCard)
-                            .clickable {
-                                onClickOriginThread(it.get())
-                            }
-                            .padding(16.dp)
-                    )
-                }
+            originThreadInfo?.let {
+                OriginThreadCard(
+                    originThreadInfo = it,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(ExtendedTheme.colors.floorCard)
+                        .clickable {
+                            onClickOriginThread(it.get())
+                        }
+                        .padding(16.dp)
+                )
+            }
 
             ThreadForumInfo(item = item, onClick = onClickForum)
         },
@@ -864,36 +899,44 @@ fun FeedCard(
             )
         },
         content = {
+            val abstractText = remember(item) { item.get { abstractText } }
+            val title = remember(item) { item.get { title } }
+            val medias = remember(item) { item.getImmutableList { media } }
+            val videoInfo = remember(item) { item.getNullableImmutable { video_info } }
+            val poll = remember(item) { item.getNullableImmutable { poll } }
+            val originThreadInfo = remember(item) {
+                item.getNullableImmutable { origin_thread_info }
+                    .takeIf { item.get { is_share_thread } == 1 }
+            }
             ThreadContent(
-                title = item.get { title },
-                abstractText = item.get { abstractText },
-                showTitle = item.get { is_ntitle != 1 && title.isNotBlank() },
-                showAbstract = item.get { abstractText.isNotBlank() },
+                title = title,
+                abstractText = abstractText,
+                showTitle = item.get { is_ntitle != 1 } && title.isNotBlank(),
+                showAbstract = abstractText.isNotBlank(),
             )
 
             ThreadMedia(
                 forumId = item.get { forum_id },
                 forumName = item.get { forum_name },
                 threadId = item.get { thread_id },
-                medias = item.getImmutableList { media },
-                videoInfo = item.getNullableImmutable { video_info }
+                medias = medias,
+                videoInfo = videoInfo
             )
 
-            remember(item) { item.getNullableImmutable { poll } }?.let { PollCard(poll = it) }
+            poll?.let { PollCard(poll = it) }
 
-            item.getNullableImmutable { origin_thread_info }
-                .takeIf { item.get { is_share_thread } == 1 }?.let {
-                    OriginThreadCard(
-                        originThreadInfo = it,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(ExtendedTheme.colors.floorCard)
-                            .clickable {
-                                onClickOriginThread(it.get())
-                            }
-                            .padding(16.dp)
-                    )
-                }
+            originThreadInfo?.let {
+                OriginThreadCard(
+                    originThreadInfo = it,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(ExtendedTheme.colors.floorCard)
+                        .clickable {
+                            onClickOriginThread(it.get())
+                        }
+                        .padding(16.dp)
+                )
+            }
 
             ThreadForumInfo(
                 forumName = item.get { forum_name },

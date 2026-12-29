@@ -126,7 +126,7 @@ fun HotPage(
                 .fillMaxWidth(),
         ) {
             if (topics.isNotEmpty()) {
-                item(key = "TopicHeader") {
+                item(key = "TopicHeader", contentType = "TopicHeader") {
                     Container {
                         Box(
                             modifier = Modifier
@@ -135,7 +135,7 @@ fun HotPage(
                         ) { ChipHeader(text = stringResource(id = R.string.hot_topic_rank)) }
                     }
                 }
-                item(key = "TopicList") {
+                item(key = "TopicList", contentType = "TopicList") {
                     Container {
                         VerticalGrid(
                             column = 2,
@@ -228,7 +228,7 @@ fun HotPage(
                         }
                     }
                 }
-                item(key = "TopicDivider") {
+                item(key = "TopicDivider", contentType = "TopicDivider") {
                     Container {
                         VerticalDivider(
                             modifier = Modifier
@@ -241,7 +241,7 @@ fun HotPage(
             }
             if (threadList.isNotEmpty()) {
                 if (tabList.isNotEmpty()) {
-                    item(key = "ThreadTabs") {
+                    item(key = "ThreadTabs", contentType = "ThreadTabs") {
                         Container {
                             VerticalGrid(
                                 column = 5,
@@ -281,7 +281,7 @@ fun HotPage(
                         }
                     }
                 }
-                item(key = "ThreadListTip") {
+                item(key = "ThreadListTip", contentType = "ThreadListTip") {
                     Container(
                         modifier = Modifier
                             .padding(bottom = 8.dp)
@@ -296,11 +296,19 @@ fun HotPage(
                     }
                 }
                 if (isLoadingThreadList) {
-                    items(10) { ThreadListItemPlaceholder() }
+                    items(10, contentType = { "ThreadPlaceholder" }) { ThreadListItemPlaceholder() }
                 } else {
                     itemsIndexed(
                         items = threadList,
-                        key = { _, item -> "Thread_${item.get { threadId }}" }
+                        key = { _, item -> "Thread_${item.get { threadId }}" },
+                        contentType = { _, item ->
+                            when {
+                                item.get { videoInfo } != null -> "FeedCard_Video"
+                                item.get { media }.size == 1 -> "FeedCard_SingleMedia"
+                                item.get { media }.size > 1 -> "FeedCard_MultiMedia"
+                                else -> "FeedCard_Text"
+                            }
+                        }
                     ) { index, item ->
                         Container {
                             val blocked = remember(item) { item.get { shouldBlock() } }

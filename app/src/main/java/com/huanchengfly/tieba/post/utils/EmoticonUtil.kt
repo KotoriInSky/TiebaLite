@@ -23,6 +23,8 @@ object EmoticonUtil {
 
     @RegExp
     private val REGEX = "#\\((([一-龥\\w~])+)\\)"
+    private val PATTERN_DEFAULT: Pattern = Pattern.compile(REGEX)
+    private val PATTERN_WEB: Pattern = Pattern.compile(REGEX_WEB)
     private val EMPTY_MAP: Map<String, Int> = emptyMap()
     private val EMOTICON_ALL_WEB_MAP: MutableMap<String, Int> = mutableMapOf()
     private val EMOTICON_CLASSIC_WEB_MAP: MutableMap<String, Int> = mutableMapOf()
@@ -119,53 +121,62 @@ object EmoticonUtil {
     @OptIn(ExperimentalTextApi::class)
     val String.emoticonString: AnnotatedString
         get() {
-            val regexPattern = Pattern.compile(getRegex(EMOTICON_ALL_TYPE))
-            val matcher = regexPattern.matcher(this)
+            if (!contains("#(")) {
+                return AnnotatedString(this)
+            }
+            val matcher = PATTERN_DEFAULT.matcher(this)
+            if (!matcher.find()) {
+                return AnnotatedString(this)
+            }
             return buildAnnotatedString {
                 withAnnotation("Emoticon", "true") {
                     append(this@emoticonString)
                 }
-                while (matcher.find()) {
+                do {
                     val start = matcher.start()
                     val end = matcher.end()
                     val emoticonName = matcher.group(1)
-                    if (emoticonName != null) {
+                    val emoticonId = emoticonName?.let { EmoticonManager.getEmoticonIdByName(it) }
+                    if (emoticonId != null) {
                         addStringAnnotation(
                             INLINE_CONTENT_TAG,
-                            "Emoticon#${EmoticonManager.getEmoticonIdByName(emoticonName)}",
+                            "Emoticon#$emoticonId",
                             start,
                             end,
                         )
                     }
-                }
+                } while (matcher.find())
             }
         }
 
     @OptIn(ExperimentalTextApi::class)
     val AnnotatedString.emoticonString: AnnotatedString
         get() {
-            if (hasStringAnnotations("Emoticon", 0, length)) {
+            if (hasStringAnnotations("Emoticon", 0, length) || !text.contains("#(")) {
                 return this
             }
-            val regexPattern = Pattern.compile(getRegex(EMOTICON_ALL_TYPE))
-            val matcher = regexPattern.matcher(this.text)
+            val matcher = PATTERN_DEFAULT.matcher(this.text)
+            if (!matcher.find()) {
+                return this
+            }
             return buildAnnotatedString {
                 withAnnotation("Emoticon", "true") {
                     append(this@emoticonString)
                 }
-                while (matcher.find()) {
+                do {
                     val start = matcher.start()
                     val end = matcher.end()
                     val emoticonName = matcher.group(1)
-                    if (emoticonName != null) {
+                    val emoticonId = emoticonName?.let { EmoticonManager.getEmoticonIdByName(it) }
+                    if (emoticonId != null) {
                         addStringAnnotation(
                             INLINE_CONTENT_TAG,
-                            "Emoticon#${EmoticonManager.getEmoticonIdByName(emoticonName)}",
+                            "Emoticon#$emoticonId",
                             start,
                             end,
                         )
                     }
-                }
+                } while (matcher.find())
             }
         }
 }

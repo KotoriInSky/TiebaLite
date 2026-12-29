@@ -631,7 +631,7 @@ fun HomePage(
                         modifier = Modifier.fillMaxSize(),
                     ) {
                         if (showHistoryForum) {
-                            item(key = "HistoryForums", span = { GridItemSpan(maxLineSpan) }) {
+                            item(key = "HistoryForums", span = { GridItemSpan(maxLineSpan) }, contentType = "HistoryForums") {
                                 val rotate by animateFloatAsState(
                                     targetValue = if (expandHistoryForum) 90f else 0f,
                                     label = "rotate"
@@ -681,7 +681,8 @@ fun HomePage(
                                         ) {
                                             items(
                                                 historyForums,
-                                                key = { it.data }
+                                                key = { it.data },
+                                                contentType = { "RecentForumItem" }
                                             ) {
                                                 RecentForumItem(
                                                     forum = it,
@@ -699,7 +700,7 @@ fun HomePage(
                             }
                         }
                         if (hasTopForum) {
-                            item(key = "TopForumHeader", span = { GridItemSpan(maxLineSpan) }) {
+                            item(key = "TopForumHeader", span = { GridItemSpan(maxLineSpan) }, contentType = "TopForumHeader") {
                                 Column(
                                     modifier = Modifier.padding(vertical = 8.dp)
                                 ) {
@@ -711,7 +712,8 @@ fun HomePage(
                             }
                             items(
                                 items = topForums,
-                                key = { "Top${it.forumId}" }
+                                key = { "Top${it.forumId}" },
+                                contentType = { "ForumItem" }
                             ) { item ->
                                 ForumItem(
                                     item,
@@ -735,7 +737,7 @@ fun HomePage(
                             }
                         }
                         if (showHistoryForum || hasTopForum) {
-                            item(key = "ForumHeader", span = { GridItemSpan(maxLineSpan) }) {
+                            item(key = "ForumHeader", span = { GridItemSpan(maxLineSpan) }, contentType = "ForumHeader") {
                                 Column(
                                     // Moves only if there are forums above it
                                     modifier = (if (hasTopForum) forumsModifier else Modifier)
@@ -747,7 +749,8 @@ fun HomePage(
                         }
                         items(
                             items = forums,
-                            key = { it.forumId }
+                            key = { it.forumId },
+                            contentType = { "ForumItem" }
                         ) { item ->
                             ForumItem(
                                 item,
@@ -796,7 +799,7 @@ private fun HomePageSkeletonScreen(
             .fillMaxSize(),
     ) {
         if (showHistoryForum) {
-            item(key = "HistoryForumsPlaceholder", span = { GridItemSpan(maxLineSpan) }) {
+            item(key = "HistoryForumsPlaceholder", span = { GridItemSpan(maxLineSpan) }, contentType = "HistoryForumsPlaceholder") {
                 Column {
                     // As high as the arrow in the real one
                     Box(
@@ -820,7 +823,7 @@ private fun HomePageSkeletonScreen(
                 }
             }
         }
-        item(key = "TopForumHeaderPlaceholder", span = { GridItemSpan(maxLineSpan) }) {
+        item(key = "TopForumHeaderPlaceholder", span = { GridItemSpan(maxLineSpan) }, contentType = "TopForumHeaderPlaceholder") {
             Column(
                 modifier = Modifier.padding(vertical = 8.dp)
             ) {
@@ -835,19 +838,20 @@ private fun HomePageSkeletonScreen(
                 )
             }
         }
-        items(6, key = { "TopPlaceholder$it" }) {
+        items(6, key = { "TopPlaceholder$it" }, contentType = { "ForumItemPlaceholder" }) {
             ForumItemPlaceholder(listSingle)
         }
         item(
             key = "Spacer",
-            span = { GridItemSpan(maxLineSpan) }) {
+            span = { GridItemSpan(maxLineSpan) },
+            contentType = "Spacer") {
             Spacer(
                 modifier = Modifier.height(
                     16.dp
                 )
             )
         }
-        item(key = "ForumHeaderPlaceholder", span = { GridItemSpan(maxLineSpan) }) {
+        item(key = "ForumHeaderPlaceholder", span = { GridItemSpan(maxLineSpan) }, contentType = "ForumHeaderPlaceholder") {
             Column {
                 Header(
                     text = stringResource(id = R.string.forum_list_title),
@@ -861,7 +865,7 @@ private fun HomePageSkeletonScreen(
                 Spacer(modifier = Modifier.height(8.dp))
             }
         }
-        items(12, key = { "Placeholder$it" }) {
+        items(12, key = { "Placeholder$it" }, contentType = { "ForumItemPlaceholder" }) {
             ForumItemPlaceholder(listSingle)
         }
     }

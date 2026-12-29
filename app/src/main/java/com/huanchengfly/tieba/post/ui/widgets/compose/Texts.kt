@@ -64,6 +64,7 @@ import com.huanchengfly.tieba.post.spToPxFloat
 import com.huanchengfly.tieba.post.ui.common.PbContentText
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
 import com.huanchengfly.tieba.post.utils.EmoticonManager
+import com.huanchengfly.tieba.post.utils.EmoticonUtil
 import com.huanchengfly.tieba.post.utils.EmoticonUtil.emoticonString
 import com.huanchengfly.tieba.post.utils.calcLineHeightPx
 import java.util.regex.Pattern
@@ -115,6 +116,79 @@ fun EmoticonText(
 }
 
 @Composable
+private fun buildIconInlineContent(
+    neededIds: Set<String>,
+    sizePx: Int,
+): Map<String, InlineTextContent> {
+    val sizeSp = sizePx.pxToSp(LocalContext.current).sp
+    val sizeDp = sizePx.pxToDp().dp
+    return remember(neededIds, sizeSp, sizeDp) {
+        buildMap(3) {
+            if ("link_icon" in neededIds) {
+                put(
+                    "link_icon",
+                    InlineTextContent(
+                        placeholder = Placeholder(
+                            width = sizeSp,
+                            height = sizeSp,
+                            placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter
+                        ),
+                        children = {
+                            Icon(
+                                Icons.Rounded.Link,
+                                contentDescription = stringResource(id = R.string.link),
+                                modifier = Modifier.size(sizeDp),
+                                tint = ExtendedTheme.colors.accent,
+                            )
+                        }
+                    )
+                )
+            }
+            if ("video_icon" in neededIds) {
+                put(
+                    "video_icon",
+                    InlineTextContent(
+                        placeholder = Placeholder(
+                            width = sizeSp,
+                            height = sizeSp,
+                            placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter
+                        ),
+                        children = {
+                            Icon(
+                                Icons.Rounded.SlowMotionVideo,
+                                contentDescription = stringResource(id = R.string.desc_video),
+                                modifier = Modifier.size(sizeDp),
+                                tint = ExtendedTheme.colors.accent,
+                            )
+                        }
+                    )
+                )
+            }
+            if ("user_icon" in neededIds) {
+                put(
+                    "user_icon",
+                    InlineTextContent(
+                        placeholder = Placeholder(
+                            width = sizeSp,
+                            height = sizeSp,
+                            placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter
+                        ),
+                        children = {
+                            Icon(
+                                Icons.Rounded.AccountCircle,
+                                contentDescription = stringResource(id = R.string.user),
+                                modifier = Modifier.size(sizeDp),
+                                tint = ExtendedTheme.colors.accent,
+                            )
+                        }
+                    )
+                )
+            }
+        }
+    }
+}
+
+@Composable
 fun EmoticonText(
     text: AnnotatedString,
     modifier: Modifier = Modifier,
@@ -137,31 +211,95 @@ fun EmoticonText(
     onTextLayout: (TextLayoutResult) -> Unit = {},
     style: TextStyle = LocalTextStyle.current
 ) {
-    val textColor = color.takeOrElse {
-        style.color.takeOrElse {
-            LocalContentColor.current.copy(alpha = LocalContentAlpha.current)
+    val processedText = remember(text) { text.emoticonString }
+    val neededIds = remember(processedText) {
+        val annotations = processedText.getStringAnnotations(
+            EmoticonUtil.INLINE_CONTENT_TAG,
+            0,
+            processedText.length
+        )
+        if (annotations.isEmpty()) {
+            emptySet()
+        } else {
+            annotations.mapTo(HashSet(annotations.size)) { it.item }
         }
     }
-    val mergedStyle = style.merge(
-        TextStyle(
-            color = textColor,
-            fontSize = fontSize,
-            fontWeight = fontWeight,
-            textAlign = textAlign ?: TextAlign.Unspecified,
-            lineHeight = lineHeight,
-            fontFamily = fontFamily,
-            textDecoration = textDecoration,
-            fontStyle = fontStyle,
-            letterSpacing = letterSpacing
+    val hasLineSpacing = lineSpacing != 0.sp && lineSpacing != TextUnit.Unspecified
+    val sizePx = if (hasLineSpacing || neededIds.isNotEmpty()) {
+        val textColor = color.takeOrElse {
+            style.color.takeOrElse {
+                LocalContentColor.current.copy(alpha = LocalContentAlpha.current)
+            }
+        }
+        val mergedStyle = style.merge(
+            TextStyle(
+                color = textColor,
+                fontSize = fontSize,
+                fontWeight = fontWeight,
+                textAlign = textAlign ?: TextAlign.Unspecified,
+                lineHeight = lineHeight,
+                fontFamily = fontFamily,
+                textDecoration = textDecoration,
+                fontStyle = fontStyle,
+                letterSpacing = letterSpacing
+            )
         )
-    )
-    val sizePx = calcLineHeightPx(mergedStyle)
-    val spacingLineHeight =
-        remember(sizePx) { (sizePx + lineSpacing.value.spToPxFloat()).pxToSpFloat().sp }
-    val emoticonInlineContent =
-        remember(sizePx) { EmoticonManager.getEmoticonInlineContent(sizePx * emoticonSize) }
-    IconText(
-        text.emoticonString,
+        calcLineHeightPx(mergedStyle)
+    } else {
+        0
+    }
+    val spacingLineHeight = if (hasLineSpacing) {
+        remember(sizePx, lineSpacing) {
+            (sizePx + lineSpacing.value.spToPxFloat()).pxToSpFloat().sp
+        }
+    } else {
+        lineHeight
+    }
+    val resolvedInlineContent = if (neededIds.isEmpty()) {
+        if (inlineContent.isEmpty()) emptyMap() else inlineContent
+    } else {
+        val hasEmoticons = remember(neededIds) { neededIds.any { it.startsWith("Emoticon#") } }
+        val neededIconIds = remember(neededIds) {
+            buildSet(3) {
+                if ("link_icon" in neededIds) add("link_icon")
+                if ("video_icon" in neededIds) add("video_icon")
+                if ("user_icon" in neededIds) add("user_icon")
+            }
+        }
+        val emoticonInlineContent = if (hasEmoticons) {
+            remember(neededIds, sizePx, emoticonSize) {
+                val allEmoticons = EmoticonManager.getEmoticonInlineContent(sizePx * emoticonSize)
+                buildMap(neededIds.size) {
+                    for (id in neededIds) {
+                        if (id.startsWith("Emoticon#")) {
+                            allEmoticons[id]?.let { put(id, it) }
+                        }
+                    }
+                }
+            }
+        } else {
+            emptyMap()
+        }
+        val iconInlineContent = if (neededIconIds.isNotEmpty()) {
+            buildIconInlineContent(neededIconIds, sizePx * 9 / 10)
+        } else {
+            emptyMap()
+        }
+        when {
+            emoticonInlineContent.isEmpty() && iconInlineContent.isEmpty() -> inlineContent
+            iconInlineContent.isEmpty() && inlineContent.isEmpty() -> emoticonInlineContent
+            emoticonInlineContent.isEmpty() && inlineContent.isEmpty() -> iconInlineContent
+            else -> remember(iconInlineContent, emoticonInlineContent, inlineContent) {
+                buildMap(iconInlineContent.size + emoticonInlineContent.size + inlineContent.size) {
+                    putAll(iconInlineContent)
+                    putAll(emoticonInlineContent)
+                    putAll(inlineContent)
+                }
+            }
+        }
+    }
+    Text(
+        processedText,
         modifier,
         color,
         fontSize,
@@ -176,7 +314,7 @@ fun EmoticonText(
         softWrap,
         maxLines,
         minLines,
-        emoticonInlineContent + inlineContent,
+        resolvedInlineContent,
         onTextLayout,
         style
     )
@@ -203,77 +341,56 @@ fun IconText(
     onTextLayout: (TextLayoutResult) -> Unit = {},
     style: TextStyle = LocalTextStyle.current
 ) {
-    val textColor = color.takeOrElse {
-        style.color.takeOrElse {
-            LocalContentColor.current.copy(alpha = LocalContentAlpha.current)
+    val neededIconIds = remember(text) {
+        val annotations = text.getStringAnnotations(
+            EmoticonUtil.INLINE_CONTENT_TAG,
+            0,
+            text.length
+        )
+        if (annotations.isEmpty()) {
+            emptySet()
+        } else {
+            buildSet(3) {
+                for (annotation in annotations) {
+                    val item = annotation.item
+                    if (item == "link_icon" || item == "video_icon" || item == "user_icon") {
+                        add(item)
+                    }
+                }
+            }
         }
     }
-    val mergedStyle = style.merge(
-        TextStyle(
-            color = textColor,
-            fontSize = fontSize,
-            fontWeight = fontWeight,
-            textAlign = textAlign ?: TextAlign.Unspecified,
-            lineHeight = lineHeight,
-            fontFamily = fontFamily,
-            textDecoration = textDecoration,
-            fontStyle = fontStyle,
-            letterSpacing = letterSpacing
-        )
-    )
-    val sizePx = calcLineHeightPx(mergedStyle) * 9 / 10
-    val sizeSp = sizePx.pxToSp(LocalContext.current).sp
-    val sizeDp = sizePx.pxToDp().dp
-    val iconInlineContent =
-        remember(sizeSp) {
-            mapOf(
-                "link_icon" to InlineTextContent(
-                    placeholder = Placeholder(
-                        width = sizeSp,
-                        height = sizeSp,
-                        placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter
-                    ),
-                    children = {
-                        Icon(
-                            Icons.Rounded.Link,
-                            contentDescription = stringResource(id = R.string.link),
-                            modifier = Modifier.size(sizeDp),
-                            tint = ExtendedTheme.colors.accent,
-                        )
-                    }
-                ),
-                "video_icon" to InlineTextContent(
-                    placeholder = Placeholder(
-                        width = sizeSp,
-                        height = sizeSp,
-                        placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter
-                    ),
-                    children = {
-                        Icon(
-                            Icons.Rounded.SlowMotionVideo,
-                            contentDescription = stringResource(id = R.string.desc_video),
-                            modifier = Modifier.size(sizeDp),
-                            tint = ExtendedTheme.colors.accent,
-                        )
-                    }
-                ),
-                "user_icon" to InlineTextContent(
-                    placeholder = Placeholder(
-                        width = sizeSp,
-                        height = sizeSp,
-                        placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter
-                    ),
-                    children = {
-                        Icon(
-                            Icons.Rounded.AccountCircle,
-                            contentDescription = stringResource(id = R.string.user),
-                            modifier = Modifier.size(sizeDp),
-                            tint = ExtendedTheme.colors.accent,
-                        )
-                    }
-                ),
-            )
+    val resolvedInlineContent = if (neededIconIds.isEmpty()) {
+        inlineContent
+    } else {
+        val textColor = color.takeOrElse {
+            style.color.takeOrElse {
+                LocalContentColor.current.copy(alpha = LocalContentAlpha.current)
+            }
         }
+        val mergedStyle = style.merge(
+            TextStyle(
+                color = textColor,
+                fontSize = fontSize,
+                fontWeight = fontWeight,
+                textAlign = textAlign ?: TextAlign.Unspecified,
+                lineHeight = lineHeight,
+                fontFamily = fontFamily,
+                textDecoration = textDecoration,
+                fontStyle = fontStyle,
+                letterSpacing = letterSpacing
+            )
+        )
+        val sizePx = calcLineHeightPx(mergedStyle) * 9 / 10
+        val iconInlineContent = buildIconInlineContent(neededIconIds, sizePx)
+        if (inlineContent.isEmpty()) {
+            iconInlineContent
+        } else {
+            remember(iconInlineContent, inlineContent) {
+                iconInlineContent + inlineContent
+            }
+        }
+    }
     Text(
         text,
         modifier,
@@ -290,7 +407,7 @@ fun IconText(
         softWrap,
         maxLines,
         minLines,
-        iconInlineContent + inlineContent,
+        resolvedInlineContent,
         onTextLayout,
         style
     )

@@ -365,8 +365,9 @@ fun PbContentText(
     onTextLayout: (TextLayoutResult) -> Unit = {},
     style: TextStyle = LocalTextStyle.current,
 ) {
+    val emoticonText = remember(text) { text.emoticonString }
     PbContentText(
-        text = text.emoticonString,
+        text = emoticonText,
         modifier = modifier,
         color = color,
         fontSize = fontSize,

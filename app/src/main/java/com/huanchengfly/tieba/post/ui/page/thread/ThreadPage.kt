@@ -1079,7 +1079,7 @@ fun ThreadPage(
     fun LazyListScope.latestPosts(desc: Boolean) {
         if (latestPosts.isNotEmpty()) {
             if (!desc) {
-                item("LatestPostsTip") {
+                item("LatestPostsTip", contentType = "LatestPostsTip") {
                     Container {
                         Row(
                             modifier = Modifier
@@ -1101,7 +1101,8 @@ fun ThreadPage(
             }
             items(
                 items = latestPosts,
-                key = { (item) -> "LatestPost_${item.get { id }}" }
+                key = { (item) -> "LatestPost_${item.get { id }}" },
+                contentType = { "PostItem" }
             ) { (item, blocked, renders, subPosts) ->
                 CollapsibleItem(visible = item.get { id } !in hiddenPostIds) {
                     Container {
@@ -1115,7 +1116,7 @@ fun ThreadPage(
                 }
             }
             if (desc) {
-                item("LatestPostsTip") {
+                item("LatestPostsTip", contentType = "LatestPostsTip") {
                     Container {
                         Row(
                             modifier = Modifier
@@ -1388,7 +1389,7 @@ fun ThreadPage(
                                 state = lazyListState,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                item(key = "FirstPost") {
+                                item(key = "FirstPost", contentType = "FirstPost") {
                                     if (firstPost != null) {
                                         Container {
                                             Column {
@@ -1505,7 +1506,7 @@ fun ThreadPage(
                                         }
                                     }
                                 }
-                                stickyHeader(key = "ThreadHeader") {
+                                stickyHeader(key = "ThreadHeader", contentType = "ThreadHeader") {
                                     Container {
                                         Row(
                                             modifier = Modifier
@@ -1583,7 +1584,7 @@ fun ThreadPage(
                                 if (curSortType == ThreadSortType.SORT_TYPE_DESC) {
                                     latestPosts(true)
                                 }
-                                item(key = "LoadPreviousBtn") {
+                                item(key = "LoadPreviousBtn", contentType = "LoadPreviousBtn") {
                                     if (hasPrevious) {
                                         Container {
                                             Row(
@@ -1625,7 +1626,7 @@ fun ThreadPage(
                                     }
                                 }
                                 if (!isRefreshing && visiblePosts.isEmpty()) {
-                                    item(key = "EmptyTip") {
+                                    item(key = "EmptyTip", contentType = "EmptyTip") {
                                         Container {
                                             TipScreen(
                                                 title = { Text(text = stringResource(id = R.string.title_empty)) },
@@ -1656,7 +1657,8 @@ fun ThreadPage(
                                 }
                                 items(
                                     items = data,
-                                    key = { (item) -> "Post_${item.get { id }}" }
+                                    key = { (item) -> "Post_${item.get { id }}" },
+                                    contentType = { "PostItem" }
                                 ) { (item, blocked, renders, subPosts) ->
                                     CollapsibleItem(visible = item.get { id } !in hiddenPostIds) {
                                         Container {

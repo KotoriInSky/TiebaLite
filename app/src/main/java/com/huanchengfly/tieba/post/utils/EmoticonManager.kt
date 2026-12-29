@@ -14,12 +14,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFontFamilyResolver
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.github.panpf.sketch.compose.AsyncImage
@@ -44,14 +51,44 @@ import java.io.File
 import java.lang.ref.WeakReference
 import kotlin.math.roundToInt
 
+data class LineHeightCacheKey(
+    val fontSize: TextUnit,
+    val fontWeight: FontWeight?,
+    val fontStyle: FontStyle?,
+    val fontFamily: FontFamily?,
+    val lineHeight: TextUnit,
+    val letterSpacing: TextUnit,
+    val density: Float,
+    val fontScale: Float,
+)
+
 @Composable
 fun calcLineHeightPx(style: TextStyle): Int {
-    val textMeasurer = rememberTextMeasurer()
-    val textLayoutResult = textMeasurer.measure(
-        AnnotatedString(stringResource(id = R.string.single_chinese_char)),
-        style
+    val density = LocalDensity.current
+    val fontFamilyResolver = LocalFontFamilyResolver.current
+    val layoutDirection = LocalLayoutDirection.current
+    val singleChar = stringResource(id = R.string.single_chinese_char)
+    val key = LineHeightCacheKey(
+        fontSize = style.fontSize,
+        fontWeight = style.fontWeight,
+        fontStyle = style.fontStyle,
+        fontFamily = style.fontFamily,
+        lineHeight = style.lineHeight,
+        letterSpacing = style.letterSpacing,
+        density = density.density,
+        fontScale = density.fontScale,
     )
-    return textLayoutResult.size.height
+    return EmoticonManager.getOrComputeLineHeightPx(key) {
+        TextMeasurer(
+            fontFamilyResolver,
+            density,
+            layoutDirection,
+            cacheSize = 1
+        ).measure(
+            AnnotatedString(singleChar),
+            style
+        ).size.height
+    }
 }
 
 data class Emoticon(
@@ -83,11 +120,36 @@ object EmoticonManager {
                 return size > MAX_INLINE_CONTENT_CACHE_SIZE
             }
         }
+    private const val MAX_LINE_HEIGHT_CACHE_SIZE = 64
+    private val lineHeightCache: MutableMap<LineHeightCacheKey, Int> =
+        object : LinkedHashMap<LineHeightCacheKey, Int>(
+            MAX_LINE_HEIGHT_CACHE_SIZE,
+            0.75f,
+            true
+        ) {
+            override fun removeEldestEntry(
+                eldest: MutableMap.MutableEntry<LineHeightCacheKey, Int>?
+            ): Boolean {
+                return size > MAX_LINE_HEIGHT_CACHE_SIZE
+            }
+        }
     private val coroutineScope: CoroutineScope = CoroutineScope(Dispatchers.IO)
+
+    fun getOrComputeLineHeightPx(key: LineHeightCacheKey, compute: () -> Int): Int {
+        synchronized(lineHeightCache) {
+            lineHeightCache[key]?.let { return it }
+        }
+        val measured = compute()
+        synchronized(lineHeightCache) {
+            lineHeightCache[key] = measured
+        }
+        return measured
+    }
 
     fun clearDrawableCache() {
         synchronized(drawableCache) { drawableCache.clear() }
         synchronized(inlineContentCache) { inlineContentCache.clear() }
+        synchronized(lineHeightCache) { lineHeightCache.clear() }
     }
 
     fun getEmoticonInlineContent(
