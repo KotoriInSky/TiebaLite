@@ -171,6 +171,7 @@ class MainActivityV2 : BaseComposeActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private var pageBackDispatcher: PageBackDispatcher? = null
     private val newMessageReceiver: BroadcastReceiver = NewMessageReceiver()
+    private var isNewMessageReceiverRegistered = false
 
     private val notificationCountFlow: MutableSharedFlow<Int> =
         MutableSharedFlow(replay = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
@@ -290,12 +291,15 @@ class MainActivityV2 : BaseComposeActivity() {
     override fun onStart() {
         super.onStart()
         runCatching {
-            ContextCompat.registerReceiver(
-                this,
-                newMessageReceiver,
-                newIntentFilter(NotifyJobService.ACTION_NEW_MESSAGE),
-                ContextCompat.RECEIVER_NOT_EXPORTED
-            )
+            if (!isNewMessageReceiverRegistered) {
+                ContextCompat.registerReceiver(
+                    this,
+                    newMessageReceiver,
+                    newIntentFilter(NotifyJobService.ACTION_NEW_MESSAGE),
+                    ContextCompat.RECEIVER_NOT_EXPORTED
+                )
+                isNewMessageReceiverRegistered = true
+            }
             startService(Intent(this, NotifyJobService::class.java))
             val builder = JobInfo.Builder(
                 JobServiceUtil.getJobId(this),
@@ -310,6 +314,21 @@ class MainActivityV2 : BaseComposeActivity() {
         handler.postDelayed({
             requestNotificationPermission()
         }, 100)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (isNewMessageReceiverRegistered) {
+            runCatching {
+                unregisterReceiver(newMessageReceiver)
+            }
+            isNewMessageReceiverRegistered = false
+        }
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacksAndMessages(null)
+        super.onDestroy()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

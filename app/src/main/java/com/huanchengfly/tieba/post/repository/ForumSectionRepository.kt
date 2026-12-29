@@ -13,7 +13,6 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
-import java.util.concurrent.ConcurrentHashMap
 
 /** A section of a forum (分区) whose content is a plain list of threads. */
 @Immutable
@@ -34,7 +33,12 @@ data class ForumSectionThreads(val threads: List<ThreadInfo>, val hasMore: Boole
 object ForumSectionRepository {
     private class ForumState(val sections: List<ForumSection>, val openSection: ForumSection?)
 
-    private val forums = ConcurrentHashMap<Long, ForumState>()
+    private const val MAX_CACHED_FORUMS = 64
+
+    private val forums = object : LinkedHashMap<Long, ForumState>(MAX_CACHED_FORUMS, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, ForumState>): Boolean =
+            size > MAX_CACHED_FORUMS
+    }
 
     /** Tells the editor for new threads what the forum page of [forumId] shows now. */
     fun onSectionOpened(
@@ -42,14 +46,17 @@ object ForumSectionRepository {
         sections: List<ForumSection>,
         openSection: ForumSection?,
     ) {
-        forums[forumId] = ForumState(sections, openSection)
+        synchronized(forums) {
+            forums[forumId] = ForumState(sections, openSection)
+        }
     }
 
     /** The sections of a forum that accept new threads, if its page was opened. */
     fun getPostSections(forumId: Long): List<ForumSection> =
-        forums[forumId]?.sections.orEmpty().filter { it.canPost }
+        synchronized(forums) { forums[forumId]?.sections.orEmpty() }.filter { it.canPost }
 
-    fun getOpenSection(forumId: Long): ForumSection? = forums[forumId]?.openSection
+    fun getOpenSection(forumId: Long): ForumSection? =
+        synchronized(forums) { forums[forumId]?.openSection }
 
     fun threadList(section: ForumSection, page: Int, sortType: Int): Flow<ForumSectionThreads> =
         TiebaApi.getInstance()

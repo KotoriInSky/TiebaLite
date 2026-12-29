@@ -15,6 +15,11 @@ object FrsPageRepository {
     var lastHash: String = ""
     var lastResponse: FrsPageResponse? = null
 
+    fun clearCache() {
+        lastHash = ""
+        lastResponse = null
+    }
+
     fun frsPage(
         forumName: String,
         page: Int,

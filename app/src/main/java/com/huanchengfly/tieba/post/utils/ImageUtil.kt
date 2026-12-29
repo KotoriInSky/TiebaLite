@@ -127,15 +127,11 @@ object ImageUtil {
             bitmap.compress(CompressFormat.JPEG, quality, baos) //这里压缩options%，把压缩后的数据存放到baos中
         }
         try {
-            val fos = FileOutputStream(output)
-            try {
+            FileOutputStream(output).use { fos ->
                 fos.write(baos.toByteArray())
                 fos.flush()
-                fos.close()
-            } catch (e: IOException) {
-                e.printStackTrace()
             }
-        } catch (e: FileNotFoundException) {
+        } catch (e: IOException) {
             e.printStackTrace()
         }
         return output
@@ -150,15 +146,11 @@ object ImageUtil {
         val baos = ByteArrayOutputStream()
         bitmap.compress(format, 100, baos)
         try {
-            val fos = FileOutputStream(output)
-            try {
+            FileOutputStream(output).use { fos ->
                 fos.write(baos.toByteArray())
                 fos.flush()
-                fos.close()
-            } catch (e: IOException) {
-                e.printStackTrace()
             }
-        } catch (e: FileNotFoundException) {
+        } catch (e: IOException) {
             e.printStackTrace()
         }
         return output
@@ -179,23 +171,17 @@ object ImageUtil {
         if (src == null || dest == null) {
             return false
         }
-        val srcChannel: FileChannel?
-        val dstChannel: FileChannel?
-        try {
-            srcChannel = src.channel
-            dstChannel = dest.channel
-            srcChannel.transferTo(0, srcChannel.size(), dstChannel)
+        return try {
+            src.channel.use { srcCh ->
+                dest.channel.use { dstCh ->
+                    srcCh.transferTo(0, srcCh.size(), dstCh)
+                }
+            }
+            true
         } catch (e: IOException) {
             e.printStackTrace()
-            return false
+            false
         }
-        try {
-            srcChannel.close()
-            dstChannel.close()
-        } catch (e: IOException) {
-            e.printStackTrace()
-        }
-        return true
     }
 
     fun copyFile(src: File?, dest: File?): Boolean {
@@ -210,23 +196,17 @@ object ImageUtil {
         } catch (e: IOException) {
             e.printStackTrace()
         }
-        val srcChannel: FileChannel?
-        val dstChannel: FileChannel?
-        try {
-            srcChannel = FileInputStream(src).channel
-            dstChannel = FileOutputStream(dest).channel
-            srcChannel.transferTo(0, srcChannel.size(), dstChannel)
+        return try {
+            FileInputStream(src).channel.use { srcCh ->
+                FileOutputStream(dest).channel.use { dstCh ->
+                    srcCh.transferTo(0, srcCh.size(), dstCh)
+                }
+            }
+            true
         } catch (e: IOException) {
             e.printStackTrace()
-            return false
+            false
         }
-        try {
-            srcChannel.close()
-            dstChannel.close()
-        } catch (e: IOException) {
-            e.printStackTrace()
-        }
-        return true
     }
 
     private fun changeBrightness(imageView: ImageView, brightness: Int) {
@@ -247,11 +227,11 @@ object ImageUtil {
 
     private fun downloadForShare(context: Context, url: String?, taskCallback: ShareTaskCallback) {
         if (url == null) return
+        val appContext = context.applicationContext
         CoroutineScope(Dispatchers.IO).launch {
-            val downloadResult = DownloadRequest(context, url).execute()
+            val downloadResult = DownloadRequest(appContext, url).execute()
             if (downloadResult is DownloadResult.Success) {
-                val inputStream = downloadResult.data.data.newInputStream()
-                val pictureFolder = File(context.cacheDir, ".shareTemp")
+                val pictureFolder = File(appContext.cacheDir, ".shareTemp")
                 if (pictureFolder.exists() || pictureFolder.mkdirs()) {
                     val fileName = "share_" + System.currentTimeMillis()
                     val destFile = File(pictureFolder, fileName)
@@ -260,7 +240,7 @@ object ImageUtil {
                             destFile.createNewFile()
                         }
                     }
-                    inputStream.use { input ->
+                    downloadResult.data.data.newInputStream().use { input ->
                         if (destFile.canWrite()) {
                             destFile.outputStream().use { output ->
                                 input.copyTo(output)
@@ -268,8 +248,8 @@ object ImageUtil {
                         }
                     }
                     val shareUri = FileProvider.getUriForFile(
-                        context,
-                        context.packageName + ".share.FileProvider",
+                        appContext,
+                        appContext.packageName + ".share.FileProvider",
                         destFile
                     )
                     withContext(Dispatchers.Main) {
@@ -314,8 +294,9 @@ object ImageUtil {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             return
         }
+        val appContext = context.applicationContext
         CoroutineScope(Dispatchers.IO).launch {
-            val downloadResult = DownloadRequest(context, url).execute()
+            val downloadResult = DownloadRequest(appContext, url).execute()
             if (downloadResult is DownloadResult.Success) {
                 var mimeType = MimeType.JPEG.toString()
                 var fileName = URLUtil.guessFileName(url, null, mimeType)
@@ -334,7 +315,7 @@ object ImageUtil {
                         put(MediaStore.Images.Media.MIME_TYPE, mimeType)
                         put(MediaStore.Images.Media.DESCRIPTION, fileName)
                     }
-                    val cr = context.contentResolver
+                    val cr = appContext.contentResolver
                     val uri: Uri = runCatching {
                         cr.insert(
                             MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
@@ -349,8 +330,8 @@ object ImageUtil {
                         }
                         withContext(Dispatchers.Main) {
                             Toast.makeText(
-                                context,
-                                context.getString(R.string.toast_photo_saved, relativePath),
+                                appContext,
+                                appContext.getString(R.string.toast_photo_saved, relativePath),
                                 Toast.LENGTH_SHORT
                             ).show()
                         }
@@ -364,8 +345,9 @@ object ImageUtil {
     }
 
     private fun downloadBelowQ(context: Context, url: String?) {
+        val appContext = context.applicationContext
         CoroutineScope(Dispatchers.IO).launch {
-            val downloadResult = DownloadRequest(context, url).execute()
+            val downloadResult = DownloadRequest(appContext, url).execute()
             if (downloadResult is DownloadResult.Success) {
                 var fileName = URLUtil.guessFileName(url, null, MimeType.JPEG.toString())
                 downloadResult.data.data.newInputStream().use { inputStream ->
@@ -389,7 +371,7 @@ object ImageUtil {
                         destFile.outputStream().use { outputStream ->
                             inputStream.copyTo(outputStream)
                         }
-                        context.sendBroadcast(
+                        appContext.sendBroadcast(
                             Intent(
                                 Intent.ACTION_MEDIA_SCANNER_SCAN_FILE,
                                 Uri.fromFile(File(destFile.path))
@@ -397,8 +379,8 @@ object ImageUtil {
                         )
                         withContext(Dispatchers.Main) {
                             Toast.makeText(
-                                context,
-                                context.getString(R.string.toast_photo_saved, destFile.path),
+                                appContext,
+                                appContext.getString(R.string.toast_photo_saved, destFile.path),
                                 Toast.LENGTH_SHORT
                             ).show()
                         }

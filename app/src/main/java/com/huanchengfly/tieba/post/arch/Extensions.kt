@@ -3,13 +3,13 @@ package com.huanchengfly.tieba.post.arch
 import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.InternalComposeApi
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
-import androidx.compose.runtime.currentComposer
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel as androidxHiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -20,7 +20,6 @@ import androidx.lifecycle.flowWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
@@ -79,41 +78,39 @@ inline fun <reified Event : UiEvent> Flow<UiEvent>.onEvent(
     noinline listener: suspend (Event) -> Unit
 ) {
     val coroutineScope = rememberCoroutineScope()
-    DisposableEffect(key1 = listener, key2 = this) {
-        with(coroutineScope) {
-            val job = launch {
-                this@onEvent
-                    .filterIsInstance<Event>()
-                    .cancellable()
-                    .flowOn(Dispatchers.IO)
-                    .collect {
-                        launch {
-                            listener(it)
-                        }
+    val currentListener by rememberUpdatedState(listener)
+    DisposableEffect(key1 = this, key2 = coroutineScope) {
+        val job = coroutineScope.launch {
+            this@onEvent
+                .filterIsInstance<Event>()
+                .cancellable()
+                .flowOn(Dispatchers.IO)
+                .collect {
+                    launch {
+                        currentListener(it)
                     }
-            }
-
-            onDispose { job.cancel() }
+                }
         }
+
+        onDispose { job.cancel() }
     }
 }
 
-@OptIn(InternalComposeApi::class)
 @Composable
 inline fun <reified Event : UiEvent> BaseViewModel<*, *, *, *>.onEvent(
     noinline listener: suspend (Event) -> Unit
 ) {
-    val applyContext = currentComposer.applyCoroutineContext
-    val coroutineScope = remember(applyContext) { CoroutineScope(applyContext) }
-    DisposableEffect(key1 = listener, key2 = this) {
+    val coroutineScope = rememberCoroutineScope()
+    val currentListener by rememberUpdatedState(listener)
+    DisposableEffect(key1 = this, key2 = coroutineScope) {
         val job = coroutineScope.launch {
             uiEventFlow
                 .filterIsInstance<Event>()
                 .cancellable()
                 .flowOn(Dispatchers.IO)
                 .collect {
-                    coroutineScope.launch {
-                        listener(it)
+                    launch {
+                        currentListener(it)
                     }
                 }
         }

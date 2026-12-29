@@ -116,7 +116,7 @@ fun VideoPlayer(
         videoPlayerController.enableGestures(gesturesEnabled)
     }
 
-    DisposableEffect(Unit) {
+    DisposableEffect(videoPlayerController) {
         videoPlayerController.initialize()
         onDispose {
             videoPlayerController.release()

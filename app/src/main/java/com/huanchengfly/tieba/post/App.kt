@@ -28,6 +28,7 @@ import com.github.panpf.sketch.http.OkHttpStack
 import com.github.panpf.sketch.request.PauseLoadWhenScrollingDrawableDecodeInterceptor
 import com.huanchengfly.tieba.post.components.ClipBoardLinkDetector
 import com.huanchengfly.tieba.post.components.OAIDGetter
+import com.huanchengfly.tieba.post.repository.FrsPageRepository
 import com.huanchengfly.tieba.post.ui.common.theme.compose.dynamicTonalPalette
 import com.huanchengfly.tieba.post.ui.common.theme.interfaces.ThemeSwitcher
 import com.huanchengfly.tieba.post.ui.common.theme.utils.ThemeUtils
@@ -89,6 +90,24 @@ class App : Application(), SketchFactory {
             BlockManager.init()
             EmoticonManager.init(this@App)
         }
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= TRIM_MEMORY_RUNNING_LOW) {
+            clearMemoryCaches()
+        }
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        clearMemoryCaches()
+    }
+
+    private fun clearMemoryCaches() {
+        FrsPageRepository.clearCache()
+        EmoticonManager.clearDrawableCache()
+        translucentBackground = null
     }
 
     //解决魅族 Flyme 系统夜间模式强制反色

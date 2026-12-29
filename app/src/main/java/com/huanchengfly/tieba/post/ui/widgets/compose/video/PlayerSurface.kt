@@ -17,6 +17,7 @@ fun PlayerSurface(
                 onPlayerViewAvailable(this)
             }
         },
-        modifier = modifier
+        modifier = modifier,
+        onRelease = { it.player = null }
     )
 }

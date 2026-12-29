@@ -208,6 +208,7 @@ class PhotoViewActivity : BaseComposeActivityWithParcelable<PhotoViewData>() {
                                         items[index].originUrl,
                                         true
                                     ) { uri: Uri ->
+                                        if (isFinishing || isDestroyed) return@download
                                         val chooser = Intent(Intent.ACTION_SEND).apply {
                                             type = Intent.normalizeMimeType("image/jpeg")
                                             putExtra(Intent.EXTRA_STREAM, uri)

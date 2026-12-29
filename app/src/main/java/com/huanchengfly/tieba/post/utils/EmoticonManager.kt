@@ -3,6 +3,7 @@ package com.huanchengfly.tieba.post.utils
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import androidx.appcompat.content.res.AppCompatResources
@@ -61,8 +62,16 @@ object EmoticonManager {
     private lateinit var contextRef: WeakReference<Context>
     private val emoticonIds: MutableList<String> = mutableListOf()
     private val emoticonMapping: MutableMap<String, String> = mutableMapOf()
-    private val drawableCache: MutableMap<String, Drawable> = mutableMapOf()
+    private const val MAX_DRAWABLE_CACHE_SIZE = 128
+    private val drawableCache: MutableMap<String, Drawable> =
+        object : LinkedHashMap<String, Drawable>(MAX_DRAWABLE_CACHE_SIZE, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Drawable>?): Boolean {
+                return size > MAX_DRAWABLE_CACHE_SIZE
+            }
+        }
     private val coroutineScope: CoroutineScope = CoroutineScope(Dispatchers.IO)
+
+    fun clearDrawableCache() = synchronized(drawableCache) { drawableCache.clear() }
 
     fun getEmoticonInlineContent(
         sizePx: Float
@@ -164,21 +173,28 @@ object EmoticonManager {
         if (id == null) {
             return null
         }
-        if (drawableCache.containsKey(id)) {
-            return drawableCache[id]
+        synchronized(drawableCache) {
+            drawableCache[id]?.let { return it }
         }
         val resId = getEmoticonResId(context, id)
         if (resId != 0) {
-            return AppCompatResources.getDrawable(context, resId).also { drawableCache[id] = it!! }
+            val appContext = context.applicationContext ?: App.INSTANCE
+            val drawable = AppCompatResources.getDrawable(appContext, resId) ?: return null
+            synchronized(drawableCache) {
+                drawableCache[id] = drawable
+            }
+            return drawable
         }
         val emoticonFile = getEmoticonFile(id)
         if (!emoticonFile.exists()) {
             return null
         }
-        return BitmapDrawable(
-            getContext().resources,
-            emoticonFile.inputStream()
-        ).also { drawableCache[id] = it }
+        val bitmap = emoticonFile.inputStream().use { BitmapFactory.decodeStream(it) } ?: return null
+        return BitmapDrawable(getContext().resources, bitmap).also { drawable ->
+            synchronized(drawableCache) {
+                drawableCache[id] = drawable
+            }
+        }
     }
 
     fun getEmoticonUri(context: Context, id: String?): String {

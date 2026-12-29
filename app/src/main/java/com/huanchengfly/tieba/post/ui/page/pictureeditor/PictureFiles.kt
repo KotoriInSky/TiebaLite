@@ -20,7 +20,11 @@ import kotlin.math.roundToInt
 internal object EditedPictures {
     class Entry(val source: String, val edit: PictureEdit)
 
-    private val entries = HashMap<String, Entry>()
+    private const val MAX_ENTRIES = 64
+    private val entries = object : LinkedHashMap<String, Entry>(MAX_ENTRIES, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Entry>?): Boolean =
+            size > MAX_ENTRIES
+    }
 
     private val directory by lazy {
         File(App.INSTANCE.cacheDir, "edited_pictures").apply {
@@ -202,7 +206,9 @@ internal fun decodeSticker(file: File): Bitmap? {
         right = maxOf(right, row.indexOfLast { it.isVisible })
     }
     if (right < 0) return bitmap
-    return Bitmap.createBitmap(bitmap, left, top, right - left + 1, bottom - top + 1)
+    val cropped = Bitmap.createBitmap(bitmap, left, top, right - left + 1, bottom - top + 1)
+    if (cropped !== bitmap) bitmap.recycle()
+    return cropped
 }
 
 private val Int.isVisible get() = this ushr 24 > 8

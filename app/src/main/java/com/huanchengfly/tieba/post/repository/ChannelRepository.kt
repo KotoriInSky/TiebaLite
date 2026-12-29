@@ -26,17 +26,21 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
-import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Reading neither enters a channel nor tells the server what was read. Only writing enters it,
  * until the page is closed.
  */
 object ChannelRepository {
+    private const val MAX_CACHED_FORUMS = 128
+
     private val recentKey = stringPreferencesKey("recent_channels")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val messageApi by lazy { ChannelMessageApi() }
-    private val forums = ConcurrentHashMap<Long, ForumChannels>()
+    private val forums = object : LinkedHashMap<Long, ForumChannels>(MAX_CACHED_FORUMS, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, ForumChannels>): Boolean =
+            size > MAX_CACHED_FORUMS
+    }
     private val consentKey = booleanPreferencesKey("channel_connection_risk_accepted")
 
     private val rooms = ChannelRooms(
@@ -150,16 +154,19 @@ object ChannelRepository {
         App.INSTANCE.dataStore.edit { it[forumsKey(uid)] = encodeChannelForumIndex(index) }
     }
 
-    fun cachedForumChannels(forumId: Long): ForumChannels? = forums[forumId]
+    fun cachedForumChannels(forumId: Long): ForumChannels? = synchronized(forums) { forums[forumId] }
 
     suspend fun loadForumChannels(forumId: Long, forumName: String): ForumChannels {
         val data = TiebaApi.getInstance().forumChannelsFlow(forumId).first().data
-        return parseForumChannels(data, forumName).also { forums[forumId] = it }
+        return parseForumChannels(data, forumName).also {
+            synchronized(forums) { forums[forumId] = it }
+        }
     }
 
     /** Most forums have none. Asks the server once per forum. */
     suspend fun hasChannels(forumId: Long, forumName: String): Boolean = try {
-        (forums[forumId] ?: loadForumChannels(forumId, forumName)).channels.isNotEmpty()
+        (synchronized(forums) { forums[forumId] } ?: loadForumChannels(forumId, forumName))
+            .channels.isNotEmpty()
     } catch (e: CancellationException) {
         throw e
     } catch (_: Exception) {

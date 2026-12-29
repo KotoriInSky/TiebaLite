@@ -167,8 +167,6 @@ internal class DefaultVideoPlayerController(
     private val previewSeekDebouncer = FlowDebouncer<Long>(200L)
 
     init {
-        exoPlayer.playWhenReady = initialState.isPlaying
-
         coroutineScope.launch {
             previewSeekDebouncer.collect { position ->
                 previewExoPlayer.seekTo(position)
@@ -295,13 +293,14 @@ internal class DefaultVideoPlayerController(
     }
 
     private fun updateDurationAndPosition() {
-        if (exoPlayer.playbackState == STATE_READY || exoPlayer.playbackState == STATE_ENDED) {
+        val player = _exoPlayer ?: return
+        if (player.playbackState == STATE_READY || player.playbackState == STATE_ENDED) {
             _state.set {
                 copy(
-                    duration = exoPlayer.duration.coerceAtLeast(0),
-                    currentPosition = exoPlayer.currentPosition.coerceAtLeast(0),
-                    secondaryProgress = exoPlayer.bufferedPosition.coerceAtLeast(0),
-                    isPlaying = exoPlayer.isPlaying
+                    duration = player.duration.coerceAtLeast(0),
+                    currentPosition = player.currentPosition.coerceAtLeast(0),
+                    secondaryProgress = player.bufferedPosition.coerceAtLeast(0),
+                    isPlaying = player.isPlaying
                 )
             }
         }
@@ -363,12 +362,19 @@ internal class DefaultVideoPlayerController(
     }
 
     override fun reset() {
-        exoPlayer.stop()
-        previewExoPlayer.stop()
+        _exoPlayer?.stop()
+        _previewExoPlayer?.stop()
     }
 
     override fun release() {
         Log.i("VideoPlayerController", "$this release")
+        updateDurationAndPositionJob?.cancel()
+        updateDurationAndPositionJob = null
+        autoHideControllerJob?.cancel()
+        autoHideControllerJob = null
+        _exoPlayer?.removeListener(playerListener)
+        playerView?.player = null
+        playerView = null
         // initialize() lazily creates new players after a release, so release whatever
         // instances exist now instead of guarding with a one-shot flag
         _exoPlayer?.release()

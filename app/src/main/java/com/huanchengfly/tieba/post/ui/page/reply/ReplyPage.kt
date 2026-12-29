@@ -46,6 +46,7 @@ import androidx.compose.material.icons.outlined.InsertPhoto
 import androidx.compose.material.icons.outlined.KeyboardVoice
 import androidx.compose.material.icons.rounded.AlternateEmail
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -72,6 +73,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog as PlatformDialog
 import androidx.core.widget.addTextChangedListener
+import androidx.lifecycle.HasDefaultViewModelProviderFactory
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.viewmodel.CreationExtras
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import com.github.panpf.sketch.compose.AsyncImage
 import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.arch.GlobalEvent
@@ -185,38 +192,62 @@ fun ReplyDialog(
     state: DialogState = rememberDialogState(),
 ) {
     if (!state.show) return
-    // Without a new one each time, the next reply would start with the pictures of the last one
-    val viewModelKey = remember { "reply_${UUID.randomUUID()}" }
+    val parentOwner = checkNotNull(LocalViewModelStoreOwner.current) {
+        "No ViewModelStoreOwner was provided via LocalViewModelStoreOwner"
+    }
+    val dialogViewModelStoreOwner = remember(parentOwner) {
+        val store = ViewModelStore()
+        if (parentOwner is HasDefaultViewModelProviderFactory) {
+            object : ViewModelStoreOwner, HasDefaultViewModelProviderFactory {
+                override val viewModelStore: ViewModelStore = store
+                override val defaultViewModelProviderFactory: ViewModelProvider.Factory
+                    get() = parentOwner.defaultViewModelProviderFactory
+                override val defaultViewModelCreationExtras: CreationExtras
+                    get() = parentOwner.defaultViewModelCreationExtras
+            }
+        } else {
+            object : ViewModelStoreOwner {
+                override val viewModelStore: ViewModelStore = store
+            }
+        }
+    }
+    DisposableEffect(dialogViewModelStoreOwner) {
+        onDispose {
+            dialogViewModelStoreOwner.viewModelStore.clear()
+        }
+    }
     val sheetState = rememberEditorSheetState()
-    PlatformDialog(
-        onDismissRequest = { sheetState.close() },
-        properties = EditorSheetStyle.properties
-    ) {
-        val keyboardSpace = rememberReplyKeyboardSpace()
-        FittedEditorSheet(
-            state = sheetState,
-            keyboardSpace = keyboardSpace,
-            onBack = { sheetState.close() },
-            onClosed = { state.show = false }
-        ) { dragModifier, fillHeight ->
-            ReplyPageContent(
-                viewModel = pageViewModel<ReplyViewModel>(key = viewModelKey),
-                onBack = { sheetState.close() },
-                forumId = args.forumId,
-                forumName = args.forumName,
-                threadId = args.threadId,
-                postId = args.postId,
-                subPostId = args.subPostId,
-                replyUserId = args.replyUserId,
-                replyUserName = args.replyUserName,
-                replyUserPortrait = args.replyUserPortrait,
-                tbs = args.tbs,
+    CompositionLocalProvider(LocalViewModelStoreOwner provides dialogViewModelStoreOwner) {
+        PlatformDialog(
+            onDismissRequest = { sheetState.close() },
+            properties = EditorSheetStyle.properties
+        ) {
+            val keyboardSpace = rememberReplyKeyboardSpace()
+            FittedEditorSheet(
+                state = sheetState,
                 keyboardSpace = keyboardSpace,
-                modifier = if (fillHeight) Modifier.weight(1f) else Modifier,
-                fillHeight = fillHeight,
-                headerModifier = dragModifier,
-                isDialog = true
-            )
+                onBack = { sheetState.close() },
+                onClosed = { state.show = false }
+            ) { dragModifier, fillHeight ->
+                ReplyPageContent(
+                    viewModel = pageViewModel<ReplyViewModel>(),
+                    onBack = { sheetState.close() },
+                    forumId = args.forumId,
+                    forumName = args.forumName,
+                    threadId = args.threadId,
+                    postId = args.postId,
+                    subPostId = args.subPostId,
+                    replyUserId = args.replyUserId,
+                    replyUserName = args.replyUserName,
+                    replyUserPortrait = args.replyUserPortrait,
+                    tbs = args.tbs,
+                    keyboardSpace = keyboardSpace,
+                    modifier = if (fillHeight) Modifier.weight(1f) else Modifier,
+                    fillHeight = fillHeight,
+                    headerModifier = dragModifier,
+                    isDialog = true
+                )
+            }
         }
     }
 }

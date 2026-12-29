@@ -25,7 +25,6 @@ import com.huanchengfly.tieba.post.models.database.PrivateMessage
 import com.huanchengfly.tieba.post.utils.AccountUtil
 import com.huanchengfly.tieba.post.utils.PostImageFile
 import java.io.IOException
-import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -88,7 +87,11 @@ object PrivateMessageRepository {
 
     /** Counts the attempts to get new messages, whether they worked or not. */
     private val finishedFetches = MutableStateFlow(0)
-    private val askedUserNames = ConcurrentHashMap.newKeySet<Long>()
+    private var askedUserNamesAccount: String? = null
+    private val askedUserNames = object : LinkedHashMap<Long, Unit>(MAX_ASKED_USER_NAMES, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, Unit>): Boolean =
+            size > MAX_ASKED_USER_NAMES
+    }
     private val mutableSendErrors = MutableSharedFlow<String>(extraBufferCapacity = 1)
 
     private val account: Flow<Account?> =
@@ -161,18 +164,25 @@ object PrivateMessageRepository {
 
     /** Asks for the user names that were not saved, a few each time. */
     suspend fun loadUserNames(peers: List<PrivateChatPeer>) {
-        peers.asSequence()
-            .filter { !it.official && it.userName == null && askedUserNames.add(it.uid) }
-            .take(USER_NAMES_AT_ONCE)
-            .toList()
-            .forEach { peer ->
-                runCatchingExceptions {
-                    val user = TiebaApi.getInstance().userProfileFlow(peer.uid).first().data_?.user
-                    if (user != null) withContext(Dispatchers.IO) {
-                        PrivateMessageStore.setUserName(peer.account, peer.uid, user.name)
-                    }
+        val currentAccount = AccountUtil.currentAccount?.uid
+        val targets = synchronized(askedUserNames) {
+            if (askedUserNamesAccount != currentAccount) {
+                askedUserNames.clear()
+                askedUserNamesAccount = currentAccount
+            }
+            peers.asSequence()
+                .filter { !it.official && it.userName == null && askedUserNames.put(it.uid, Unit) == null }
+                .take(USER_NAMES_AT_ONCE)
+                .toList()
+        }
+        targets.forEach { peer ->
+            runCatchingExceptions {
+                val user = TiebaApi.getInstance().userProfileFlow(peer.uid).first().data_?.user
+                if (user != null) withContext(Dispatchers.IO) {
+                    PrivateMessageStore.setUserName(peer.account, peer.uid, user.name)
                 }
             }
+        }
     }
 
     fun markRead(peerId: Long) {
@@ -323,6 +333,7 @@ object PrivateMessageRepository {
     private const val POLL_MILLIS = 30_000L
     private const val REFRESH_TIMEOUT_MILLIS = 15_000L
     private const val USER_NAMES_AT_ONCE = 20
+    private const val MAX_ASKED_USER_NAMES = 500
     private const val FIRST_RETRY_MILLIS = 2_000L
     private const val MAX_RETRIES = 5
 }

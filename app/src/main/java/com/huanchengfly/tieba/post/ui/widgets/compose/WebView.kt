@@ -232,6 +232,12 @@ fun WebView(
         modifier = modifier,
         onRelease = {
             onDispose(it)
+            if (state.webView === it) state.webView = null
+            it.stopLoading()
+            it.webChromeClient = null
+            it.webViewClient = WebViewClient()
+            it.removeAllViews()
+            it.destroy()
         }
     )
 }
