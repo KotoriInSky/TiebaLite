@@ -839,37 +839,58 @@ fun ThreadPage(
 
     val confirmDeleteDialogState = rememberDialogState()
     var deletePost by remember { mutableStateOf<ImmutableHolder<Post>?>(null) }
+    var deleteSubPost by remember { mutableStateOf<ImmutableHolder<SubPostList>?>(null) }
     ConfirmDialog(
         dialogState = confirmDeleteDialogState,
         onConfirm = {
             curForumId ?: return@ConfirmDialog
-            if (deletePost == null) {
-                val isSelfThread = author?.get { id } == user.get { id }
-                DeletionRepository.deleteThread(
-                    forumId = curForumId,
-                    forumName = curForumName.orEmpty(),
-                    threadId = threadId,
-                    isMine = isSelfThread,
-                    tbs = curTbs
-                )
-            } else {
-                val isSelfPost = deletePost!!.get { resolvedAuthorId } == user.get { id }
-                DeletionRepository.deletePost(
-                    forumId = curForumId,
-                    forumName = curForumName.orEmpty(),
-                    threadId = threadId,
-                    postId = deletePost!!.get { id },
-                    isMine = isSelfPost,
-                    tbs = curTbs
-                )
+            when {
+                deleteSubPost != null -> {
+                    val isSelfSubPost =
+                        deleteSubPost!!.get { resolvedAuthorId } == user.get { id }
+                    DeletionRepository.deletePost(
+                        forumId = curForumId,
+                        forumName = curForumName.orEmpty(),
+                        threadId = threadId,
+                        postId = deleteSubPost!!.get { id },
+                        isMine = isSelfSubPost,
+                        tbs = curTbs
+                    )
+                }
+
+                deletePost == null -> {
+                    val isSelfThread = author?.get { id } == user.get { id }
+                    DeletionRepository.deleteThread(
+                        forumId = curForumId,
+                        forumName = curForumName.orEmpty(),
+                        threadId = threadId,
+                        isMine = isSelfThread,
+                        tbs = curTbs
+                    )
+                }
+
+                else -> {
+                    val isSelfPost = deletePost!!.get { resolvedAuthorId } == user.get { id }
+                    DeletionRepository.deletePost(
+                        forumId = curForumId,
+                        forumName = curForumName.orEmpty(),
+                        threadId = threadId,
+                        postId = deletePost!!.get { id },
+                        isMine = isSelfPost,
+                        tbs = curTbs
+                    )
+                }
             }
         }
     ) {
         Text(
             text = stringResource(
                 id = R.string.message_confirm_delete,
-                if (deletePost == null) stringResource(id = R.string.this_thread)
-                else stringResource(id = R.string.tip_post_floor, deletePost!!.get { floor })
+                when {
+                    deleteSubPost != null -> stringResource(id = R.string.this_reply)
+                    deletePost == null -> stringResource(id = R.string.this_thread)
+                    else -> stringResource(id = R.string.tip_post_floor, deletePost!!.get { floor })
+                }
             )
         )
     }
@@ -989,6 +1010,10 @@ fun ThreadPage(
             threadAuthorId = author?.get { id } ?: 0L,
             blocked = blocked,
             canDelete = { it.resolvedAuthorId == user.get { id } },
+            canDeleteSubPost = {
+                val myId = user.get { id }
+                myId != 0L && it.resolvedAuthorId == myId
+            },
             immersiveMode = isImmersiveMode,
             isCollected = { it.id == thread?.get { collectMarkPid.toLongOrNull() } },
             onUserClick = {
@@ -1034,6 +1059,11 @@ fun ThreadPage(
                     )
                 )
             },
+            onSubPostDeleteClick = { _, subPost ->
+                deletePost = null
+                deleteSubPost = subPost.wrapImmutable()
+                confirmDeleteDialogState.show()
+            },
             onOpenSubPosts = {
                 if (curForumId != null) {
                     navigator.navigate(
@@ -1078,6 +1108,7 @@ fun ThreadPage(
                 }
             },
             onMenuDeleteClick = {
+                deleteSubPost = null
                 deletePost = it.wrapImmutable()
                 confirmDeleteDialogState.show()
             },
@@ -1333,6 +1364,7 @@ fun ThreadPage(
                                 }
                             },
                             onDeleteClick = {
+                                deleteSubPost = null
                                 deletePost = null
                                 confirmDeleteDialogState.show()
                             },
@@ -1444,6 +1476,7 @@ fun ThreadPage(
                                                         )
                                                     },
                                                 ) {
+                                                    deleteSubPost = null
                                                     deletePost = null
                                                     confirmDeleteDialogState.show()
                                                 }
@@ -1848,6 +1881,7 @@ fun PostCard(
     threadAuthorId: Long = 0L,
     blocked: Boolean = false,
     canDelete: (Post) -> Boolean = { false },
+    canDeleteSubPost: (SubPostList) -> Boolean = { false },
     immersiveMode: Boolean = false,
     isCollected: (Post) -> Boolean = { false },
     showSubPosts: Boolean = true,
@@ -1855,6 +1889,7 @@ fun PostCard(
     onAgree: () -> Unit = {},
     onReplyClick: (Post) -> Unit = {},
     onSubPostReplyClick: ((Post, SubPostList) -> Unit)? = null,
+    onSubPostDeleteClick: ((Post, SubPostList) -> Unit)? = null,
     onOpenSubPosts: (subPostId: Long) -> Unit = {},
     onMenuCopyClick: ((String) -> Unit)? = null,
     onMenuFavoriteClick: ((Post) -> Unit)? = null,
@@ -2075,12 +2110,16 @@ fun PostCard(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .padding(horizontal = 12.dp),
+                                        canDelete = canDeleteSubPost(item.subPost.get()),
                                         onReplyClick = {
                                             onSubPostReplyClick?.invoke(post, it)
                                         },
                                         onOpenSubPosts = onOpenSubPosts,
                                         onMenuCopyClick = {
                                             onMenuCopyClick?.invoke(it.content.plainText)
+                                        },
+                                        onMenuDeleteClick = onSubPostDeleteClick?.let { callback ->
+                                            { subPost -> callback(post, subPost) }
                                         }
                                     )
                                 }
@@ -2118,9 +2157,11 @@ private fun SubPostItem(
     subPostContent: AnnotatedString,
     postedItem: PostedItem,
     modifier: Modifier = Modifier,
+    canDelete: Boolean = false,
     onReplyClick: ((SubPostList) -> Unit)?,
     onOpenSubPosts: (Long) -> Unit,
     onMenuCopyClick: ((SubPostList) -> Unit)?,
+    onMenuDeleteClick: ((SubPostList) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val navigator = LocalNavigator.current
@@ -2158,6 +2199,16 @@ private fun SubPostItem(
                 }
             ) {
                 Text(text = stringResource(id = R.string.title_report))
+            }
+            if (canDelete && onMenuDeleteClick != null) {
+                DropdownMenuItem(
+                    onClick = {
+                        onMenuDeleteClick(subPostList.get())
+                        menuState.expanded = false
+                    }
+                ) {
+                    Text(text = stringResource(id = R.string.title_delete))
+                }
             }
         },
         shape = RoundedCornerShape(0),

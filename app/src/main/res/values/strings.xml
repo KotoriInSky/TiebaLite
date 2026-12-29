@@ -765,4 +765,12 @@
     <string name="title_discard_edit">放弃编辑</string>
     <string name="message_discard_edit">当前修改不会被保存</string>
     <string name="button_discard_edit">放弃</string>
+    <string name="title_backup_export">导出设置与屏蔽词</string>
+    <string name="summary_backup_export">将阅读习惯、主题与本地屏蔽规则导出为 JSON 文件（不含账号信息）</string>
+    <string name="title_backup_import">导入设置与屏蔽词</string>
+    <string name="summary_backup_import">从 JSON 备份文件恢复偏好设置与本地屏蔽规则</string>
+    <string name="toast_backup_export_success">已导出 %1$d 项设置与 %2$d 条屏蔽规则</string>
+    <string name="toast_backup_export_failed">导出失败：%1$s</string>
+    <string name="toast_backup_import_success">已导入 %1$d 项设置与 %2$d 条屏蔽规则</string>
+    <string name="toast_backup_import_failed">导入失败：%1$s</string>
 </resources>

@@ -4,12 +4,16 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.OfflineBolt
@@ -31,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import com.huanchengfly.tieba.post.BuildConfig
 import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.dataStore
+import com.huanchengfly.tieba.post.toastShort
 import com.huanchengfly.tieba.post.ui.common.prefs.PrefsScreen
 import com.huanchengfly.tieba.post.ui.common.prefs.dependNot
 import com.huanchengfly.tieba.post.ui.common.prefs.widgets.SwitchPref
@@ -44,10 +49,14 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.MyScaffold
 import com.huanchengfly.tieba.post.ui.widgets.compose.Sizes
 import com.huanchengfly.tieba.post.ui.widgets.compose.TitleCentredToolbar
 import com.huanchengfly.tieba.post.utils.ImageCacheUtil
+import com.huanchengfly.tieba.post.utils.SettingsBackupManager
 import com.huanchengfly.tieba.post.utils.appPreferences
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlin.concurrent.thread
 
 @OptIn(ExperimentalMaterialApi::class)
@@ -75,6 +84,58 @@ fun MoreSettingsPage(
     ) { paddingValues ->
         val snackbarHostState = LocalSnackbarHostState.current
         val context = LocalContext.current
+        val exportLauncher = rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.CreateDocument("application/json")
+        ) { uri ->
+            if (uri != null) {
+                coroutineScope.launch {
+                    SettingsBackupManager.exportToUri(context, uri)
+                        .onSuccess { summary ->
+                            context.toastShort(
+                                context.getString(
+                                    R.string.toast_backup_export_success,
+                                    summary.preferenceCount,
+                                    summary.blockCount
+                                )
+                            )
+                        }
+                        .onFailure { error ->
+                            context.toastShort(
+                                context.getString(
+                                    R.string.toast_backup_export_failed,
+                                    error.localizedMessage ?: error.javaClass.simpleName
+                                )
+                            )
+                        }
+                }
+            }
+        }
+        val importLauncher = rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.OpenDocument()
+        ) { uri ->
+            if (uri != null) {
+                coroutineScope.launch {
+                    SettingsBackupManager.importFromUri(context, uri)
+                        .onSuccess { summary ->
+                            context.toastShort(
+                                context.getString(
+                                    R.string.toast_backup_import_success,
+                                    summary.preferenceCount,
+                                    summary.blockCount
+                                )
+                            )
+                        }
+                        .onFailure { error ->
+                            context.toastShort(
+                                context.getString(
+                                    R.string.toast_backup_import_failed,
+                                    error.localizedMessage ?: error.javaClass.simpleName
+                                )
+                            )
+                        }
+                }
+            }
+        }
         var cacheSize by remember { mutableStateOf("0.0B") }
         LaunchedEffect(Unit) {
             thread {
@@ -156,6 +217,45 @@ fun MoreSettingsPage(
                         },
                     )
                 }
+            }
+            prefsItem {
+                TextPref(
+                    leadingIcon = {
+                        LeadingIcon {
+                            AvatarIcon(
+                                icon = Icons.Outlined.FileUpload,
+                                size = Sizes.Small,
+                                contentDescription = null,
+                            )
+                        }
+                    },
+                    enabled = true,
+                    title = stringResource(id = R.string.title_backup_export),
+                    summary = stringResource(id = R.string.summary_backup_export),
+                    onClick = {
+                        val dateStamp = SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(Date())
+                        exportLauncher.launch("tiebalite_backup_$dateStamp.json")
+                    },
+                )
+            }
+            prefsItem {
+                TextPref(
+                    leadingIcon = {
+                        LeadingIcon {
+                            AvatarIcon(
+                                icon = Icons.Outlined.FileDownload,
+                                size = Sizes.Small,
+                                contentDescription = null,
+                            )
+                        }
+                    },
+                    enabled = true,
+                    title = stringResource(id = R.string.title_backup_import),
+                    summary = stringResource(id = R.string.summary_backup_import),
+                    onClick = {
+                        importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                    },
+                )
             }
             prefsItem {
                 TextPref(
