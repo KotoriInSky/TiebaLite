@@ -88,6 +88,15 @@ object AddPostRepository {
 internal fun AddPostResponse.toAddPostResult(fallbackThreadId: String = ""): AddPostResult {
     val data = data_
     val errorCode = error?.error_code ?: 0
+    val newPostId = data?.pid?.toLongOrNull() ?: 0L
+
+    if (errorCode == 0 && newPostId > 0L) {
+        return AddPostResult.Posted(
+            threadId = data?.tid?.ifBlank { fallbackThreadId } ?: fallbackThreadId,
+            postId = newPostId.toString(),
+            expInc = data?.exp?.inc.orEmpty(),
+        )
+    }
 
     if (PostSubmissionError.requiresVerification(data?.info, data?.anti)) {
         return AddPostResult.VerificationRequired
@@ -110,15 +119,6 @@ internal fun AddPostResponse.toAddPostResult(fallbackThreadId: String = ""): Add
         } else {
             AddPostResult.Rejected(errorCode, message)
         }
-    }
-
-    val newPostId = data?.pid?.toLongOrNull() ?: 0L
-    if (newPostId > 0L) {
-        return AddPostResult.Posted(
-            threadId = data?.tid?.ifBlank { fallbackThreadId } ?: fallbackThreadId,
-            postId = newPostId.toString(),
-            expInc = data?.exp?.inc.orEmpty(),
-        )
     }
 
     return AddPostResult.Unconfirmed(

@@ -38,6 +38,16 @@ class NewThreadRepositoryTest {
             NewThreadResult.Posted(9876543210L, "ok"),
             result(AddThreadResponseData(tid = "9876543210", msg = "ok"))
         )
+        assertEquals(
+            NewThreadResult.Posted(9876543210L, "ok"),
+            result(
+                AddThreadResponseData(
+                    tid = "9876543210",
+                    msg = "ok",
+                    anti = VcodeInfo(vcode_md5 = "unused")
+                )
+            )
+        )
     }
 
     @Test

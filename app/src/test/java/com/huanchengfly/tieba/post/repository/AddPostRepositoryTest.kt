@@ -32,6 +32,16 @@ class AddPostRepositoryTest {
             AddPostResult.Posted(threadId = "100", postId = "12345", expInc = ""),
             result(AddPostResponseData(tid = "", pid = "12345"))
         )
+        assertEquals(
+            AddPostResult.Posted(threadId = "999", postId = "12345", expInc = ""),
+            result(
+                AddPostResponseData(
+                    tid = "999",
+                    pid = "12345",
+                    anti = VcodeInfo(vcode_md5 = "unused")
+                )
+            )
+        )
     }
 
     @Test

@@ -65,6 +65,11 @@ object NewThreadRepository {
 internal fun AddThreadResponse.toNewThreadResult(): NewThreadResult {
     val data = data_
     val errorCode = error?.error_code ?: 0
+    val threadId = data?.tid?.toLongOrNull() ?: 0L
+
+    if (errorCode == 0 && threadId > 0L) {
+        return NewThreadResult.Posted(threadId, data?.msg.orEmpty())
+    }
 
     if (PostSubmissionError.requiresVerification(data?.info, data?.anti)) {
         return NewThreadResult.VerificationRequired
@@ -87,11 +92,6 @@ internal fun AddThreadResponse.toNewThreadResult(): NewThreadResult {
         } else {
             NewThreadResult.Rejected(errorCode, message)
         }
-    }
-
-    val threadId = data?.tid?.toLongOrNull() ?: 0L
-    if (threadId > 0L) {
-        return NewThreadResult.Posted(threadId, data?.msg.orEmpty())
     }
 
     return NewThreadResult.Unconfirmed(
