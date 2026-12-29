@@ -86,22 +86,26 @@ object AppToast {
         }
     }
 
+    internal fun showIfHosted(message: CharSequence?, durationMillis: Long = 2200L): Boolean {
+        val text = message?.toString()?.trim().orEmpty()
+        if (text.isEmpty() || _activeHost.value == null) return false
+        _current.value = ToastData(nextId.incrementAndGet(), text, durationMillis)
+        return true
+    }
+
     @JvmStatic
     @JvmOverloads
     fun show(context: Context, message: CharSequence?, duration: Int = Toast.LENGTH_SHORT) {
         val text = message?.toString()?.trim().orEmpty()
         if (text.isEmpty()) return
-        if (_activeHost.value != null) {
-            val durationMs = if (duration == Toast.LENGTH_LONG) 3500L else 2200L
-            _current.value = ToastData(nextId.incrementAndGet(), text, durationMs)
+        val durationMs = if (duration == Toast.LENGTH_LONG) 3500L else 2200L
+        if (showIfHosted(text, durationMs)) return
+        val appContext = context.applicationContext ?: context
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            runCatching { Toast.makeText(appContext, text, duration).show() }
         } else {
-            val appContext = context.applicationContext ?: context
-            if (Looper.myLooper() == Looper.getMainLooper()) {
+            mainHandler.post {
                 runCatching { Toast.makeText(appContext, text, duration).show() }
-            } else {
-                mainHandler.post {
-                    runCatching { Toast.makeText(appContext, text, duration).show() }
-                }
             }
         }
     }
@@ -176,7 +180,9 @@ internal fun UnifiedToastCapsule(
     val containerColor = if (isNightMode) Color(0xFF2B2F3B) else Color(0xFF222630)
     val borderColor = Color.White.copy(alpha = if (isNightMode) 0.12f else 0.08f)
     val actionColor = Color(0xFF82B1FF)
-    val hasAction = !actionLabel.isNullOrBlank() && onAction != null
+    val actionText = actionLabel
+    val actionCallback = onAction
+    val hasAction = !actionText.isNullOrBlank() && actionCallback != null
     val shape = if (hasAction) RoundedCornerShape(16.dp) else RoundedCornerShape(50)
 
     Surface(
@@ -207,15 +213,15 @@ internal fun UnifiedToastCapsule(
                 overflow = TextOverflow.Ellipsis,
                 modifier = if (hasAction) Modifier.weight(1f) else Modifier
             )
-            if (hasAction) {
+            if (!actionText.isNullOrBlank() && actionCallback != null) {
                 Text(
-                    text = actionLabel!!,
+                    text = actionText,
                     color = actionColor,
                     style = MaterialTheme.typography.body2,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
-                        .clickable(onClick = onAction!!)
+                        .clickable(onClick = actionCallback)
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                 )
             }

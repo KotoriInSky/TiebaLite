@@ -402,7 +402,6 @@ class ShowPermissionTipInterceptor(val permissions: List<String>, val descriptio
                 activity,
                 PermissionUtils.PermissionData(permissions, description)
             ).apply { show() }
-            tipDialog?.show()
         }, 300)
     }
 
@@ -414,6 +413,7 @@ class ShowPermissionTipInterceptor(val permissions: List<String>, val descriptio
     ) {
         mRequestFlag = false
         runCatching { tipDialog?.dismiss() }
+        tipDialog = null
     }
 }
 

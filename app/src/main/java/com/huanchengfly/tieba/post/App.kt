@@ -94,7 +94,7 @@ class App : Application(), SketchFactory {
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (level >= TRIM_MEMORY_RUNNING_LOW) {
+        if (level >= TRIM_MEMORY_BACKGROUND) {
             clearMemoryCaches()
         }
     }

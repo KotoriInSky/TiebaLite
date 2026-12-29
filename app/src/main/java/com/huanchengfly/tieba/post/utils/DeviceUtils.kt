@@ -10,6 +10,9 @@ import kotlin.math.round
 
 object DeviceUtils {
     var coreNum = -1
+
+    @Volatile
+    private var cachedDeviceScore: Float? = null
     private const val CPU_MAX_INFO_FORMAT = "/sys/devices/system/cpu/cpu%d/cpufreq/cpuinfo_max_freq"
     private const val MEM_INFO_FILE = "/proc/meminfo"
 
@@ -23,6 +26,10 @@ object DeviceUtils {
     }
 
     fun getDeviceScore(): Float {
+        return cachedDeviceScore ?: computeDeviceScore().also { cachedDeviceScore = it }
+    }
+
+    private fun computeDeviceScore(): Float {
         val cpuCores = getDeviceCpuCore().toFloat().takeIf { it > 0 } ?: 6.9822063f
         val cpuAverageFrequency = getDeviceCpuAverageFrequency().takeIf { it > 0 } ?: 1.7859616f
         val totalMemory = getTotalMemory().takeIf { it > 0 } ?: 3.5425532f
@@ -89,8 +96,7 @@ object DeviceUtils {
     private fun getContentFromFileInfo(filePath: String): String {
         return try {
             File(filePath).bufferedReader().use { it.readLine() }
-        } catch (e: IOException) {
-            e.printStackTrace()
+        } catch (_: IOException) {
             ""
         }
     }

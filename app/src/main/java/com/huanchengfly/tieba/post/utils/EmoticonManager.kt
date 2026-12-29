@@ -42,6 +42,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.lang.ref.WeakReference
+import kotlin.math.roundToInt
 
 @Composable
 fun calcLineHeightPx(style: TextStyle): Int {
@@ -69,14 +70,34 @@ object EmoticonManager {
                 return size > MAX_DRAWABLE_CACHE_SIZE
             }
         }
+    private const val MAX_INLINE_CONTENT_CACHE_SIZE = 16
+    private val inlineContentCache: MutableMap<Pair<Int, Int>, Map<String, InlineTextContent>> =
+        object : LinkedHashMap<Pair<Int, Int>, Map<String, InlineTextContent>>(
+            MAX_INLINE_CONTENT_CACHE_SIZE,
+            0.75f,
+            true
+        ) {
+            override fun removeEldestEntry(
+                eldest: MutableMap.MutableEntry<Pair<Int, Int>, Map<String, InlineTextContent>>?
+            ): Boolean {
+                return size > MAX_INLINE_CONTENT_CACHE_SIZE
+            }
+        }
     private val coroutineScope: CoroutineScope = CoroutineScope(Dispatchers.IO)
 
-    fun clearDrawableCache() = synchronized(drawableCache) { drawableCache.clear() }
+    fun clearDrawableCache() {
+        synchronized(drawableCache) { drawableCache.clear() }
+        synchronized(inlineContentCache) { inlineContentCache.clear() }
+    }
 
     fun getEmoticonInlineContent(
         sizePx: Float
     ): Map<String, InlineTextContent> {
-        return emoticonIds.associate { id ->
+        val key = sizePx.roundToInt() to emoticonIds.size
+        synchronized(inlineContentCache) {
+            inlineContentCache[key]?.let { return it }
+        }
+        val content = emoticonIds.toList().associate { id ->
             "Emoticon#$id" to InlineTextContent(
                 placeholder = Placeholder(
                     sizePx.pxToSp().sp,
@@ -95,6 +116,10 @@ object EmoticonManager {
                 }
             )
         }
+        synchronized(inlineContentCache) {
+            inlineContentCache[key] = content
+        }
+        return content
     }
 
     fun init(context: Context) {

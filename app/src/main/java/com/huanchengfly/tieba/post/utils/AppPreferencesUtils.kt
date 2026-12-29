@@ -19,10 +19,8 @@ import com.huanchengfly.tieba.post.utils.ThemeUtil.TRANSLUCENT_THEME_LIGHT
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import java.lang.ref.WeakReference
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.properties.ReadWriteProperty
 import kotlin.reflect.KProperty
 
@@ -41,15 +39,23 @@ open class AppPreferencesUtils private constructor(ctx: Context) {
         }
     }
 
-    private val contextWeakReference: WeakReference<Context> = WeakReference(ctx)
-
-    private val context: Context
-        get() = contextWeakReference.get()!!
+    private val context: Context = ctx.applicationContext ?: ctx
 
     private val preferencesDataStore: DataStore<Preferences>
         get() = context.dataStore
 
     private val coroutineScope: CoroutineScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+
+    @Volatile
+    private var snapshot: Preferences? = null
+
+    init {
+        coroutineScope.launch {
+            preferencesDataStore.data.collect {
+                snapshot = it
+            }
+        }
+    }
 
     var userLikeLastRequestUnix by DataStoreDelegates.long(defaultValue = 0L)
 
@@ -229,203 +235,113 @@ open class AppPreferencesUtils private constructor(ctx: Context) {
     var useWebView by DataStoreDelegates.boolean(defaultValue = true, key = "use_webview")
 
     private object DataStoreDelegates {
-        fun int(
-            defaultValue: Int = 0,
-            key: String? = null
-        ) = object : ReadWriteProperty<AppPreferencesUtils, Int> {
-            private var prefValue = defaultValue
-            private var initialized = false
+        private fun <T> create(
+            defaultValue: T,
+            key: String?,
+            readSnapshot: (Preferences, String) -> T,
+            readFallback: (DataStore<Preferences>, String) -> T,
+            writeValue: (androidx.datastore.preferences.core.MutablePreferences, String, T) -> Unit
+        ) = object : ReadWriteProperty<AppPreferencesUtils, T> {
+            private val pendingWrites = AtomicInteger(0)
+            @Volatile private var fallbackInitialized = false
+            @Volatile private var fallbackValue: T = defaultValue
+            @Volatile private var localOverride: T = defaultValue
+            @Volatile private var awaitingSnapshot: Preferences? = null
 
-            override fun getValue(thisRef: AppPreferencesUtils, property: KProperty<*>): Int {
+            override fun getValue(thisRef: AppPreferencesUtils, property: KProperty<*>): T {
                 val finalKey = key ?: property.name
-                if (!initialized) {
-                    initialized = true
-                    prefValue = thisRef.preferencesDataStore.getInt(finalKey, defaultValue)
-                    thisRef.coroutineScope.launch {
-                        thisRef.preferencesDataStore.data
-                            .map { it[intPreferencesKey(finalKey)] }
-                            .distinctUntilChanged()
-                            .collect {
-                                prefValue = it ?: defaultValue
-                            }
-                    }
+                if (pendingWrites.get() > 0) {
+                    return localOverride
                 }
-                return prefValue
+                val snap = thisRef.snapshot
+                val awaiting = awaitingSnapshot
+                if (awaiting != null) {
+                    if (snap === awaiting) {
+                        return localOverride
+                    }
+                    awaitingSnapshot = null
+                }
+                if (snap != null) {
+                    return readSnapshot(snap, finalKey)
+                }
+                if (!fallbackInitialized) {
+                    fallbackValue = readFallback(thisRef.preferencesDataStore, finalKey)
+                    fallbackInitialized = true
+                }
+                return fallbackValue
             }
 
             override fun setValue(
                 thisRef: AppPreferencesUtils,
                 property: KProperty<*>,
-                value: Int
+                value: T
             ) {
-                prefValue = value
-                thisRef.coroutineScope.launch {
-                    thisRef.preferencesDataStore.edit {
-                        it[intPreferencesKey(key ?: property.name)] = value
-                    }
-                }
-            }
-        }
-
-        fun string(
-            defaultValue: String? = null,
-            key: String? = null
-        ) = object : ReadWriteProperty<AppPreferencesUtils, String?> {
-            private var prefValue = defaultValue
-            private var initialized = false
-
-            override fun getValue(thisRef: AppPreferencesUtils, property: KProperty<*>): String? {
                 val finalKey = key ?: property.name
-                if (!initialized) {
-                    initialized = true
-                    prefValue = thisRef.preferencesDataStore.getString(finalKey)
-                        ?: defaultValue
-                    thisRef.coroutineScope.launch {
-                        thisRef.preferencesDataStore.data
-                            .map { it[stringPreferencesKey(finalKey)] }
-                            .distinctUntilChanged()
-                            .collect {
-                                prefValue = it ?: defaultValue
-                            }
-                    }
-                }
-                return prefValue
-            }
-
-            override fun setValue(
-                thisRef: AppPreferencesUtils,
-                property: KProperty<*>,
-                value: String?
-            ) {
-                prefValue = value
+                localOverride = value
+                fallbackValue = value
+                fallbackInitialized = true
+                pendingWrites.incrementAndGet()
                 thisRef.coroutineScope.launch {
-                    thisRef.preferencesDataStore.edit {
-                        if (value == null) {
-                            it.remove(stringPreferencesKey(key ?: property.name))
-                        } else {
-                            it[stringPreferencesKey(key ?: property.name)] = value
+                    try {
+                        thisRef.preferencesDataStore.edit {
+                            writeValue(it, finalKey, value)
                         }
-                    }
-                }
-            }
-        }
-
-        fun float(
-            defaultValue: Float = 0F,
-            key: String? = null
-        ) = object : ReadWriteProperty<AppPreferencesUtils, Float> {
-            private var prefValue = defaultValue
-            private var initialized = false
-
-            override fun getValue(thisRef: AppPreferencesUtils, property: KProperty<*>): Float {
-                val finalKey = key ?: property.name
-                if (!initialized) {
-                    initialized = true
-                    prefValue =
-                        thisRef.preferencesDataStore.getFloat(finalKey, defaultValue)
-                    thisRef.coroutineScope.launch {
-                        thisRef.preferencesDataStore.data
-                            .map { it[floatPreferencesKey(finalKey)] }
-                            .distinctUntilChanged()
-                            .collect {
-                                prefValue = it ?: defaultValue
+                    } finally {
+                        val currentSnap = thisRef.snapshot
+                        awaitingSnapshot =
+                            if (currentSnap != null && readSnapshot(currentSnap, finalKey) != value) {
+                                currentSnap
+                            } else {
+                                null
                             }
-                    }
-                }
-                return prefValue
-            }
-
-            override fun setValue(
-                thisRef: AppPreferencesUtils,
-                property: KProperty<*>,
-                value: Float
-            ) {
-                prefValue = value
-                thisRef.coroutineScope.launch {
-                    thisRef.preferencesDataStore.edit {
-                        it[floatPreferencesKey(key ?: property.name)] = value
+                        pendingWrites.decrementAndGet()
                     }
                 }
             }
         }
 
-        fun long(
-            defaultValue: Long = 0L,
-            key: String? = null
-        ) = object : ReadWriteProperty<AppPreferencesUtils, Long> {
-            private var prefValue = defaultValue
-            private var initialized = false
+        fun int(defaultValue: Int = 0, key: String? = null) = create(
+            defaultValue = defaultValue,
+            key = key,
+            readSnapshot = { prefs, k -> prefs[intPreferencesKey(k)] ?: defaultValue },
+            readFallback = { ds, k -> ds.getInt(k, defaultValue) },
+            writeValue = { prefs, k, v -> prefs[intPreferencesKey(k)] = v }
+        )
 
-            override fun getValue(thisRef: AppPreferencesUtils, property: KProperty<*>): Long {
-                val finalKey = key ?: property.name
-                if (!initialized) {
-                    initialized = true
-                    prefValue =
-                        thisRef.preferencesDataStore.getLong(finalKey, defaultValue)
-                    thisRef.coroutineScope.launch {
-                        thisRef.preferencesDataStore.data
-                            .map { it[longPreferencesKey(finalKey)] }
-                            .distinctUntilChanged()
-                            .collect {
-                                prefValue = it ?: defaultValue
-                            }
-                    }
-                }
-                return prefValue
+        fun string(defaultValue: String? = null, key: String? = null) = create(
+            defaultValue = defaultValue,
+            key = key,
+            readSnapshot = { prefs, k -> prefs[stringPreferencesKey(k)] ?: defaultValue },
+            readFallback = { ds, k -> ds.getString(k) ?: defaultValue },
+            writeValue = { prefs, k, v ->
+                val prefKey = stringPreferencesKey(k)
+                if (v == null) prefs.remove(prefKey) else prefs[prefKey] = v
             }
+        )
 
-            override fun setValue(
-                thisRef: AppPreferencesUtils,
-                property: KProperty<*>,
-                value: Long
-            ) {
-                prefValue = value
-                thisRef.coroutineScope.launch {
-                    thisRef.preferencesDataStore.edit {
-                        it[longPreferencesKey(key ?: property.name)] = value
-                    }
-                }
-            }
-        }
+        fun float(defaultValue: Float = 0F, key: String? = null) = create(
+            defaultValue = defaultValue,
+            key = key,
+            readSnapshot = { prefs, k -> prefs[floatPreferencesKey(k)] ?: defaultValue },
+            readFallback = { ds, k -> ds.getFloat(k, defaultValue) },
+            writeValue = { prefs, k, v -> prefs[floatPreferencesKey(k)] = v }
+        )
 
-        fun boolean(
-            defaultValue: Boolean = false,
-            key: String? = null
-        ) = object : ReadWriteProperty<AppPreferencesUtils, Boolean> {
-            private var prefValue = defaultValue
-            private var initialized = false
+        fun long(defaultValue: Long = 0L, key: String? = null) = create(
+            defaultValue = defaultValue,
+            key = key,
+            readSnapshot = { prefs, k -> prefs[longPreferencesKey(k)] ?: defaultValue },
+            readFallback = { ds, k -> ds.getLong(k, defaultValue) },
+            writeValue = { prefs, k, v -> prefs[longPreferencesKey(k)] = v }
+        )
 
-            override fun getValue(thisRef: AppPreferencesUtils, property: KProperty<*>): Boolean {
-                val finalKey = key ?: property.name
-                if (!initialized) {
-                    initialized = true
-                    prefValue =
-                        thisRef.preferencesDataStore.getBoolean(finalKey, defaultValue)
-                    thisRef.coroutineScope.launch {
-                        thisRef.preferencesDataStore.data
-                            .map { it[booleanPreferencesKey(finalKey)] }
-                            .distinctUntilChanged()
-                            .collect {
-                                prefValue = it ?: defaultValue
-                            }
-                    }
-                }
-                return prefValue
-            }
-
-            override fun setValue(
-                thisRef: AppPreferencesUtils,
-                property: KProperty<*>,
-                value: Boolean
-            ) {
-                prefValue = value
-                thisRef.coroutineScope.launch {
-                    thisRef.preferencesDataStore.edit {
-                        it[booleanPreferencesKey(key ?: property.name)] = value
-                    }
-                }
-            }
-        }
+        fun boolean(defaultValue: Boolean = false, key: String? = null) = create(
+            defaultValue = defaultValue,
+            key = key,
+            readSnapshot = { prefs, k -> prefs[booleanPreferencesKey(k)] ?: defaultValue },
+            readFallback = { ds, k -> ds.getBoolean(k, defaultValue) },
+            writeValue = { prefs, k, v -> prefs[booleanPreferencesKey(k)] = v }
+        )
     }
 }
 
