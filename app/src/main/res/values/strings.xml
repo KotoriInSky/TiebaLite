@@ -773,4 +773,7 @@
     <string name="toast_backup_export_failed">导出失败：%1$s</string>
     <string name="toast_backup_import_success">已导入 %1$d 项设置与 %2$d 条屏蔽规则</string>
     <string name="toast_backup_import_failed">导入失败：%1$s</string>
+    <string name="message_last_read_floor">上次看到第 %1$d 楼</string>
+    <string name="message_last_read_floor_see_lz">上次看到第 %1$d 楼（只看楼主）</string>
+    <string name="button_jump_last_read">跳转</string>
 </resources>

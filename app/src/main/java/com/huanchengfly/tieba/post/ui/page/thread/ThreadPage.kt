@@ -121,7 +121,9 @@ import com.huanchengfly.tieba.post.arch.onEvent
 import com.huanchengfly.tieba.post.arch.onGlobalEvent
 import com.huanchengfly.tieba.post.arch.pageViewModel
 import com.huanchengfly.tieba.post.arch.wrapImmutable
+import com.huanchengfly.tieba.post.fromJson
 import com.huanchengfly.tieba.post.models.ThreadHistoryInfoBean
+import com.huanchengfly.tieba.post.models.toLastReadFloorOrNull
 import com.huanchengfly.tieba.post.models.database.History
 import com.huanchengfly.tieba.post.repository.DeletionRepository
 import com.huanchengfly.tieba.post.repository.PostedItem
@@ -202,8 +204,11 @@ import kotlin.concurrent.thread
 import kotlin.math.max
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 
 private fun getDescText(
@@ -678,6 +683,7 @@ fun ThreadPage(
     val curForumName = remember(forum) { forum?.get { name } }
     val curTbs = remember(anti) { anti?.get { tbs } }
     var waitLoadSuccessAndScrollToFirstReply by remember { mutableStateOf(scrollToReply) }
+    var pendingJumpPostId by remember { mutableStateOf<Long?>(null) }
 
     val shareState = rememberDialogState()
     ShareSheet(shareState) {
@@ -759,10 +765,36 @@ fun ThreadPage(
             lazyListState.smoothScrollToItem(1)
         }
     }
+    LaunchedEffect(pendingJumpPostId, data) {
+        val targetPostId = pendingJumpPostId ?: return@LaunchedEffect
+        val localIndex = data.indexOfFirst { it.post.get { id } == targetPostId }
+        if (localIndex >= 0) {
+            pendingJumpPostId = null
+            waitLoadSuccessAndScrollToFirstReply = false
+            val latestOffset =
+                if (curSortType == ThreadSortType.SORT_TYPE_DESC && latestPosts.isNotEmpty()) {
+                    1 + latestPosts.size
+                } else {
+                    0
+                }
+            lazyListState.smoothScrollToItem(3 + latestOffset + localIndex)
+        }
+    }
+
     viewModel.onEvent<ThreadUiEvent.LoadSuccess> {
         if (it.page > 1 || waitLoadSuccessAndScrollToFirstReply) {
             waitLoadSuccessAndScrollToFirstReply = false
-            lazyListState.smoothScrollToItem(1)
+            if (pendingJumpPostId == null) {
+                lazyListState.smoothScrollToItem(1)
+            } else {
+                // Give LaunchedEffect(pendingJumpPostId, data) a chance to match the exact floor;
+                // if that floor was deleted, fall back to scrolling to the first reply of the loaded page.
+                delay(120L)
+                if (pendingJumpPostId != null) {
+                    pendingJumpPostId = null
+                    lazyListState.smoothScrollToItem(1)
+                }
+            }
         }
     }
     viewModel.onEvent<ThreadUiEvent.AddFavoriteSuccess> {
@@ -944,12 +976,92 @@ fun ThreadPage(
         }
     }
 
-    var savedHistory by remember { mutableStateOf(false) }
-    LaunchedEffect(threadId, threadTitle, author, lastVisibilityPostId) {
-        val saveHistory = {
-            thread {
+    var historyChecked by remember(threadId) { mutableStateOf(false) }
+    var resumePromptVisible by remember(threadId) { mutableStateOf(false) }
+    LaunchedEffect(threadId) {
+        val lastRead = if (postId == 0L && from != ThreadPageFrom.FROM_STORE) {
+            withContext(Dispatchers.IO) {
                 runCatching {
-                    if (threadTitle.isNotBlank()) {
+                    HistoryUtil.findThreadHistory(threadId)
+                        ?.extras
+                        ?.fromJson<ThreadHistoryInfoBean>()
+                        ?.toLastReadFloorOrNull()
+                }.getOrNull()
+            }
+        } else {
+            null
+        }
+        historyChecked = true
+        if (lastRead != null) {
+            val message = if (lastRead.isSeeLz) {
+                context.getString(R.string.message_last_read_floor_see_lz, lastRead.floor)
+            } else {
+                context.getString(R.string.message_last_read_floor, lastRead.floor)
+            }
+            resumePromptVisible = true
+            val result = try {
+                scaffoldState.snackbarHostState.showSnackbar(
+                    message = message,
+                    actionLabel = context.getString(R.string.button_jump_last_read),
+                    duration = SnackbarDuration.Long
+                )
+            } finally {
+                resumePromptVisible = false
+            }
+            if (result == SnackbarResult.ActionPerformed) {
+                val localIndex = if (lastRead.isSeeLz == isSeeLz) {
+                    data.indexOfFirst { it.post.get { id } == lastRead.postId }
+                } else {
+                    -1
+                }
+                if (localIndex >= 0) {
+                    val latestOffset =
+                        if (curSortType == ThreadSortType.SORT_TYPE_DESC && latestPosts.isNotEmpty()) {
+                            1 + latestPosts.size
+                        } else {
+                            0
+                        }
+                    lazyListState.smoothScrollToItem(3 + latestOffset + localIndex)
+                } else {
+                    pendingJumpPostId = lastRead.postId
+                    waitLoadSuccessAndScrollToFirstReply = true
+                    viewModel.send(
+                        ThreadUiIntent.Load(
+                            threadId = threadId,
+                            page = 0,
+                            postId = lastRead.postId,
+                            forumId = curForumId,
+                            seeLz = lastRead.isSeeLz,
+                            sortType = curSortType
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    var savedHistory by remember { mutableStateOf(false) }
+    LaunchedEffect(
+        historyChecked,
+        resumePromptVisible,
+        threadId,
+        threadTitle,
+        author,
+        lastVisibilityPostId
+    ) {
+        if (!historyChecked || resumePromptVisible) return@LaunchedEffect
+        if (!savedHistory || lastVisibilityPostId != 0L) {
+            if (savedHistory) {
+                delay(500L)
+            }
+            if (threadTitle.isNotBlank()) {
+                val floor = lastVisibilityPost?.get { floor }?.toString()
+                val forumNameSnapshot = forum?.get { name }
+                val avatarUrl = StringUtil.getAvatarUrl(author?.get { portrait })
+                val username = author?.get { nameShow }
+                val accountName = author?.get { name }
+                withContext(Dispatchers.IO) {
+                    runCatching {
                         HistoryUtil.saveHistory(
                             History(
                                 title = threadTitle,
@@ -958,24 +1070,19 @@ fun ThreadPage(
                                 extras = ThreadHistoryInfoBean(
                                     isSeeLz = isSeeLz,
                                     pid = lastVisibilityPostId.toString(),
-                                    forumName = forum?.get { name },
-                                    floor = lastVisibilityPost?.get { floor }?.toString()
+                                    forumName = forumNameSnapshot,
+                                    floor = floor
                                 ).toJson(),
-                                avatar = StringUtil.getAvatarUrl(author?.get { portrait }),
-                                username = author?.get { nameShow },
-                                accountName = author?.get { name }
+                                avatar = avatarUrl,
+                                username = username,
+                                accountName = accountName
                             ),
                             async = true
                         )
-                        savedHistory = true
-                        Log.i("ThreadPage", "saveHistory $lastVisibilityPostId")
                     }
                 }
+                savedHistory = true
             }
-        }
-
-        if (!savedHistory || lastVisibilityPostId != 0L) {
-            saveHistory()
         }
     }
 

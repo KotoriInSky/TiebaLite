@@ -54,6 +54,11 @@ object HistoryUtil {
             .find<History>()
     }
 
+    fun findThreadHistory(threadId: Long): History? {
+        return LitePal.where("type = ? and data = ?", TYPE_THREAD.toString(), threadId.toString())
+            .findFirst(History::class.java)
+    }
+
     fun getAllAsync(type: Int): FindMultiExecutor<History> {
         return LitePal.order("timestamp desc, count desc").where("type = ?", type.toString())
             .limit(PAGE_SIZE)
