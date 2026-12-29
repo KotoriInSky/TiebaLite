@@ -175,9 +175,12 @@
                 <data android:scheme="http" />
                 <data android:scheme="https" />
                 <data android:host="tieba.baidu.com" />
+                <data android:host="wapp.baidu.com" />
+                <data android:host="tiebac.baidu.com" />
                 <data android:pathPrefix="/p/" />
                 <data android:path="/f" />
                 <data android:path="/mo/q/m" />
+                <data android:path="/home/main" />
             </intent-filter>
 
             <intent-filter>
@@ -192,6 +195,9 @@
                 <data
                     android:host="tieba.baidu.com"
                     android:scheme="tbpb" />
+                <data
+                    android:host="tieba.baidu.com"
+                    android:scheme="tbusercenter" />
             </intent-filter>
 
             <meta-data
@@ -212,6 +218,57 @@
                 <action android:name="android.intent.action.MAIN" />
 
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="tblite" />
+            </intent-filter>
+
+            <intent-filter android:autoVerify="true">
+                <data
+                    android:host="unidispatch"
+                    android:scheme="com.baidu.tieba" />
+
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+            </intent-filter>
+
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+                <data android:host="tieba.baidu.com" />
+                <data android:host="wapp.baidu.com" />
+                <data android:host="tiebac.baidu.com" />
+                <data android:pathPrefix="/p/" />
+                <data android:path="/f" />
+                <data android:path="/mo/q/m" />
+                <data android:path="/home/main" />
+            </intent-filter>
+
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                    android:host="tieba.baidu.com"
+                    android:scheme="tbfrs" />
+                <data
+                    android:host="tieba.baidu.com"
+                    android:scheme="tbpb" />
+                <data
+                    android:host="tieba.baidu.com"
+                    android:scheme="tbusercenter" />
             </intent-filter>
 
             <meta-data
@@ -258,9 +315,12 @@
                 <data android:scheme="http" />
                 <data android:scheme="https" />
                 <data android:host="tieba.baidu.com" />
+                <data android:host="wapp.baidu.com" />
+                <data android:host="tiebac.baidu.com" />
                 <data android:pathPrefix="/p/" />
                 <data android:path="/f" />
                 <data android:path="/mo/q/m" />
+                <data android:path="/home/main" />
             </intent-filter>
 
             <intent-filter>
@@ -275,6 +335,9 @@
                 <data
                     android:host="tieba.baidu.com"
                     android:scheme="tbpb" />
+                <data
+                    android:host="tieba.baidu.com"
+                    android:scheme="tbusercenter" />
             </intent-filter>
 
             <meta-data
@@ -321,9 +384,12 @@
                 <data android:scheme="http" />
                 <data android:scheme="https" />
                 <data android:host="tieba.baidu.com" />
+                <data android:host="wapp.baidu.com" />
+                <data android:host="tiebac.baidu.com" />
                 <data android:pathPrefix="/p/" />
                 <data android:path="/f" />
                 <data android:path="/mo/q/m" />
+                <data android:path="/home/main" />
             </intent-filter>
 
             <intent-filter>
@@ -338,6 +404,9 @@
                 <data
                     android:host="tieba.baidu.com"
                     android:scheme="tbpb" />
+                <data
+                    android:host="tieba.baidu.com"
+                    android:scheme="tbusercenter" />
             </intent-filter>
 
             <meta-data
@@ -383,9 +452,12 @@
                 <data android:scheme="http" />
                 <data android:scheme="https" />
                 <data android:host="tieba.baidu.com" />
+                <data android:host="wapp.baidu.com" />
+                <data android:host="tiebac.baidu.com" />
                 <data android:pathPrefix="/p/" />
                 <data android:path="/f" />
                 <data android:path="/mo/q/m" />
+                <data android:path="/home/main" />
             </intent-filter>
 
             <intent-filter>
@@ -400,6 +472,9 @@
                 <data
                     android:host="tieba.baidu.com"
                     android:scheme="tbpb" />
+                <data
+                    android:host="tieba.baidu.com"
+                    android:scheme="tbusercenter" />
             </intent-filter>
 
             <meta-data

@@ -36,9 +36,10 @@ internal fun List<Abstract>.getText(emoticonName: (id: String) -> String?): Stri
     joinToString(separator = "") {
         when (it.type) {
             0 -> it.text.replace(Regex(" {2,}"), " ")
-            4 -> it.text
+            1, 4 -> it.text
             2 -> emoticonName(it.text)?.let { name -> "#($name)" } ?: "[表情]"
             3, 20 -> "[图片]"
+            5 -> "[视频]"
             10 -> "[语音]"
 
             else -> ""
@@ -330,8 +331,7 @@ val List<PbContent>.renders: ImmutableList<PbContentRender>
 
                 5 -> {
                     if (it.src.isNotBlank()) {
-                        val width = it.bsize.split(",")[0].toInt()
-                        val height = it.bsize.split(",")[1].toInt()
+                        val (width, height) = picSize(it.bsize, it.width, it.height)
                         renders.add(
                             VideoContentRender(
                                 videoUrl = it.link,
@@ -369,8 +369,7 @@ val List<PbContent>.renders: ImmutableList<PbContentRender>
                 }
 
                 20 -> {
-                    val width = it.bsize.split(",")[0].toInt()
-                    val height = it.bsize.split(",")[1].toInt()
+                    val (width, height) = picSize(it.bsize, it.width, it.height)
                     renders.add(
                         PicContentRender(
                             picUrl = it.src,

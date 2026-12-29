@@ -15,26 +15,40 @@ import android.os.Handler
 import android.os.Looper
 import android.view.View
 import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.ExperimentalMaterialApi
+import androidx.compose.material.Icon
+import androidx.compose.material.IconButton
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.ModalBottomSheetValue
 import androidx.compose.material.Surface
 import androidx.compose.material.SwipeableDefaults
 import androidx.compose.material.Text
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.navigation.BottomSheetNavigator
 import androidx.compose.material.navigation.ModalBottomSheetLayout
 import androidx.compose.material.rememberModalBottomSheetState
@@ -47,13 +61,17 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -80,9 +98,13 @@ import com.huanchengfly.tieba.post.components.ClipBoardForumLink
 import com.huanchengfly.tieba.post.components.ClipBoardLink
 import com.huanchengfly.tieba.post.components.ClipBoardLinkDetector
 import com.huanchengfly.tieba.post.components.ClipBoardThreadLink
+import com.huanchengfly.tieba.post.components.ClipBoardUserLink
 import com.huanchengfly.tieba.post.services.NotifyJobService
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
 import com.huanchengfly.tieba.post.ui.page.NavGraphs
+import com.huanchengfly.tieba.post.ui.page.destinations.ForumPageDestination
+import com.huanchengfly.tieba.post.ui.page.destinations.ThreadPageDestination
+import com.huanchengfly.tieba.post.ui.page.destinations.UserProfilePageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.WebViewPageDestination
 import com.huanchengfly.tieba.post.ui.utils.DevicePosture
 import com.huanchengfly.tieba.post.ui.utils.SystemUiController
@@ -91,7 +113,6 @@ import com.huanchengfly.tieba.post.ui.utils.isSeparating
 import com.huanchengfly.tieba.post.ui.widgets.compose.AlertDialog
 import com.huanchengfly.tieba.post.ui.widgets.compose.Avatar
 import com.huanchengfly.tieba.post.ui.widgets.compose.AvatarIcon
-import com.huanchengfly.tieba.post.ui.widgets.compose.Dialog
 import com.huanchengfly.tieba.post.ui.widgets.compose.DialogNegativeButton
 import com.huanchengfly.tieba.post.ui.widgets.compose.DialogPositiveButton
 import com.huanchengfly.tieba.post.ui.widgets.compose.SLIDE_MILLIS
@@ -128,6 +149,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -369,86 +391,140 @@ class MainActivityV2 : BaseComposeActivity() {
     }
 
     private fun openClipBoardLink(link: ClipBoardLink) {
+        val direction = Uri.parse(link.url).toTiebaDirection()
+        if (direction != null) {
+            navigate(direction)
+            return
+        }
         when (link) {
             is ClipBoardThreadLink -> {
-                myNavController?.navigate(Uri.parse("tblite://thread/${link.threadId}"))
+                link.threadId.toLongOrNull()?.let {
+                    navigate(ThreadPageDestination(it))
+                } ?: myNavController?.navigate(Uri.parse("tblite://thread/${link.threadId}"))
             }
 
             is ClipBoardForumLink -> {
-                myNavController?.navigate(Uri.parse("tblite://forum/${link.forumName}"))
+                navigate(ForumPageDestination(link.forumName))
+            }
+
+            is ClipBoardUserLink -> {
+                navigate(UserProfilePageDestination(link.uid))
             }
 
             else -> {
-//                launchUrl(this, link.url)
+                navigate(WebViewPageDestination(link.url))
             }
         }
     }
 
     @Composable
-    private fun ClipBoardDetectDialog() {
+    private fun ClipBoardDetectBanner(modifier: Modifier = Modifier) {
         val previewInfo by ClipBoardLinkDetector.previewInfoStateFlow.collectAsState()
+        var lastShown by remember { mutableStateOf<QuickPreviewUtil.PreviewInfo?>(null) }
 
-        val dialogState = rememberDialogState()
+        if (previewInfo != null) {
+            lastShown = previewInfo
+        }
 
-        LaunchedEffect(previewInfo) {
+        LaunchedEffect(previewInfo?.clipBoardLink?.url) {
             if (previewInfo != null) {
-                dialogState.show()
+                delay(6000L)
+                ClipBoardLinkDetector.dismissPreview()
             }
         }
 
-        Dialog(
-            dialogState = dialogState,
-            title = {
-                Text(text = stringResource(id = R.string.title_dialog_clip_board_tieba_url))
-            },
-            buttons = {
-                DialogPositiveButton(text = stringResource(id = R.string.button_open)) {
-                    previewInfo?.let {
-                        openClipBoardLink(it.clipBoardLink)
-                    }
-                }
-                DialogNegativeButton(text = stringResource(id = R.string.btn_close))
-            },
+        AnimatedVisibility(
+            visible = previewInfo != null,
+            modifier = modifier,
+            enter = fadeIn(tween(200)) + slideInVertically(tween(220)) { -it },
+            exit = fadeOut(tween(180)) + slideOutVertically(tween(180)) { -it },
         ) {
-            previewInfo?.let {
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 24.dp),
-                    border = BorderStroke(1.dp, ExtendedTheme.colors.divider),
-                    shape = RoundedCornerShape(6.dp)
+            val info = previewInfo ?: lastShown ?: return@AnimatedVisibility
+            Surface(
+                modifier = Modifier
+                    .widthIn(max = 420.dp)
+                    .fillMaxWidth()
+                    .clickable {
+                        openClipBoardLink(info.clipBoardLink)
+                        ClipBoardLinkDetector.dismissPreview()
+                    },
+                shape = RoundedCornerShape(16.dp),
+                color = ExtendedTheme.colors.card,
+                border = BorderStroke(0.5.dp, ExtendedTheme.colors.divider),
+                elevation = 8.dp,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        modifier = Modifier.padding(16.dp)
+                    info.icon?.let { icon ->
+                        if (icon.type == QuickPreviewUtil.Icon.TYPE_DRAWABLE_RES) {
+                            AvatarIcon(
+                                resId = icon.res,
+                                size = Sizes.Small,
+                                contentDescription = null
+                            )
+                        } else {
+                            Avatar(
+                                data = icon.url,
+                                size = Sizes.Small,
+                                contentDescription = null
+                            )
+                        }
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
-                        it.icon?.let { icon ->
-                            if (icon.type == QuickPreviewUtil.Icon.TYPE_DRAWABLE_RES) {
-                                AvatarIcon(
-                                    resId = icon.res,
-                                    size = Sizes.Medium,
-                                    contentDescription = null
-                                )
-                            } else {
-                                Avatar(
-                                    data = icon.url,
-                                    size = Sizes.Medium,
-                                    contentDescription = null
-                                )
-                            }
+                        Text(
+                            text = stringResource(id = R.string.title_dialog_clip_board_tieba_url),
+                            style = MaterialTheme.typography.caption,
+                            color = ExtendedTheme.colors.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        info.title?.let { title ->
+                            Text(
+                                text = title,
+                                style = MaterialTheme.typography.subtitle2,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            it.title?.let { title ->
-                                Text(text = title, style = MaterialTheme.typography.subtitle1)
-                            }
-                            it.subtitle?.let { subtitle ->
-                                Text(text = subtitle, style = MaterialTheme.typography.body2)
-                            }
+                        info.subtitle?.let { subtitle ->
+                            Text(
+                                text = subtitle,
+                                style = MaterialTheme.typography.caption,
+                                color = ExtendedTheme.colors.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
+                    }
+                    Text(
+                        text = stringResource(id = R.string.button_open),
+                        style = MaterialTheme.typography.button,
+                        color = ExtendedTheme.colors.accent,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .clickable {
+                                openClipBoardLink(info.clipBoardLink)
+                                ClipBoardLinkDetector.dismissPreview()
+                            }
+                            .padding(horizontal = 4.dp, vertical = 4.dp),
+                    )
+                    IconButton(
+                        onClick = { ClipBoardLinkDetector.dismissPreview() },
+                        modifier = Modifier.size(28.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = stringResource(id = R.string.btn_close),
+                            tint = ExtendedTheme.colors.textSecondary,
+                            modifier = Modifier.size(18.dp),
+                        )
                     }
                 }
             }
@@ -458,7 +534,6 @@ class MainActivityV2 : BaseComposeActivity() {
     @Composable
     override fun Content() {
         val okSignAlertDialogState = rememberDialogState()
-        ClipBoardDetectDialog()
         AlertDialog(
             dialogState = okSignAlertDialogState,
             title = { Text(text = stringResource(id = R.string.title_dialog_oksign_battery_optimization)) },
@@ -500,37 +575,46 @@ class MainActivityV2 : BaseComposeActivity() {
             )
         }
         TiebaLiteLocalProvider {
-            TranslucentThemeBackground {
-                val navController = rememberNavController()
-                val engine = TiebaNavHostDefaults.rememberNavHostEngine(
-                    isGestureShown = { pageBackDispatcher?.isGestureShown == true }
-                )
-                val navigator = TiebaNavHostDefaults.rememberBottomSheetNavigator()
-                val currentDestination by navController.currentDestinationAsState()
+            Box(modifier = Modifier.fillMaxSize()) {
+                TranslucentThemeBackground {
+                    val navController = rememberNavController()
+                    val engine = TiebaNavHostDefaults.rememberNavHostEngine(
+                        isGestureShown = { pageBackDispatcher?.isGestureShown == true }
+                    )
+                    val navigator = TiebaNavHostDefaults.rememberBottomSheetNavigator()
+                    val currentDestination by navController.currentDestinationAsState()
 
-                navController.navigatorProvider += navigator
+                    navController.navigatorProvider += navigator
 
-                CompositionLocalProvider(
-                    LocalNavController provides navController,
-                    LocalDestination provides currentDestination,
-                ) {
-                    ModalBottomSheetLayout(
-                        bottomSheetNavigator = navigator,
-                        sheetShape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
-                        sheetBackgroundColor = ExtendedTheme.colors.windowBackground,
-                        scrimColor = Color.Black.copy(alpha = 0.32f),
+                    CompositionLocalProvider(
+                        LocalNavController provides navController,
+                        LocalDestination provides currentDestination,
                     ) {
-                        DestinationsNavHost(
-                            navController = navController,
-                            navGraph = NavGraphs.root,
-                            engine = engine,
-                        )
+                        ModalBottomSheetLayout(
+                            bottomSheetNavigator = navigator,
+                            sheetShape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
+                            sheetBackgroundColor = ExtendedTheme.colors.windowBackground,
+                            scrimColor = Color.Black.copy(alpha = 0.32f),
+                        ) {
+                            DestinationsNavHost(
+                                navController = navController,
+                                navGraph = NavGraphs.root,
+                                engine = engine,
+                            )
+                        }
+                    }
+
+                    SideEffect {
+                        myNavController = navController
                     }
                 }
 
-                SideEffect {
-                    myNavController = navController
-                }
+                ClipBoardDetectBanner(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .statusBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                )
             }
         }
     }

@@ -11,10 +11,10 @@ import com.huanchengfly.tieba.post.arch.collectIn
 import com.huanchengfly.tieba.post.utils.QuickPreviewUtil
 import com.huanchengfly.tieba.post.utils.getClipBoardText
 import com.huanchengfly.tieba.post.utils.getClipBoardTimestamp
+import com.huanchengfly.tieba.post.utils.toTiebaDirection
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import org.intellij.lang.annotations.RegExp
 import java.util.regex.Pattern
 
 open class ClipBoardLink(
@@ -31,10 +31,38 @@ class ClipBoardThreadLink(
     val threadId: String,
 ) : ClipBoardLink(url)
 
+class ClipBoardUserLink(
+    url: String,
+    val uid: Long,
+) : ClipBoardLink(url)
+
+private val CLIPBOARD_URL_PATTERN: Pattern = Pattern.compile(
+    """(?i)(?:https?://(?:[a-z0-9._-]+\.[a-z]{2,}|(?:\d{1,3}\.){3}\d{1,3})(?::\d{1,5})?|(?:tbfrs|tbpb|tbusercenter|com\.baidu\.tieba|tiebaclient)://)(?:[^\s"'<>。，！？；：（）【】《》]*)"""
+)
+
+private val TRAILING_PUNCTUATION = setOf(
+    '.', ',', ';', '!', '?', ')', ']', '}',
+    '。', '，', '！', '？', '；', '：',
+)
+
+internal fun extractClipBoardUrl(text: String): String? {
+    val matcher = CLIPBOARD_URL_PATTERN.matcher(text)
+    if (!matcher.find()) return null
+    var url = matcher.group()
+    while (url.isNotEmpty() && url.last() in TRAILING_PUNCTUATION) {
+        url = url.dropLast(1)
+    }
+    return url.takeIf { it.isNotEmpty() }
+}
+
 object ClipBoardLinkDetector : Application.ActivityLifecycleCallbacks {
     private val mutablePreviewInfoStateFlow = MutableStateFlow<QuickPreviewUtil.PreviewInfo?>(null)
     val previewInfoStateFlow
         get() = mutablePreviewInfoStateFlow.asStateFlow()
+
+    fun dismissPreview() {
+        mutablePreviewInfoStateFlow.value = null
+    }
 
     private var clipBoardHash: String? = null
     private var lastTimestamp: Long = 0L
@@ -73,24 +101,71 @@ object ClipBoardLinkDetector : Application.ActivityLifecycleCallbacks {
     }
 
     private fun parseLink(url: String): ClipBoardLink? {
-        val uri = Uri.parse(url)
-        if (!isTiebaDomain(uri.host)) {
-            return null
-        }
-        val path = uri.path
-        return when {
-            path.isNullOrEmpty() -> null
-            path.startsWith("/p/") -> ClipBoardThreadLink(url, path.substring(3))
-            path.equals("/f", ignoreCase = true) || path.equals("/mo/q/m", ignoreCase = true) -> {
-                val kw = uri.getQueryParameter("kw")
-                val word = uri.getQueryParameter("word")
-                val kz = uri.getQueryParameter("kz")
-                kw?.let { ClipBoardForumLink(url, it) }
-                    ?: (word?.let { ClipBoardForumLink(url, it) }
-                        ?: kz?.let { ClipBoardThreadLink(url, it) })
+        val normalized = url.replace("://tieba.baidu.com//", "://tieba.baidu.com/?")
+        val uri = Uri.parse(normalized)
+        val scheme = uri.scheme?.lowercase() ?: return null
+        val host = uri.host?.lowercase().orEmpty()
+        val path = uri.path?.lowercase().orEmpty()
+
+        fun forum(vararg keys: String): ClipBoardForumLink? =
+            keys.firstNotNullOfOrNull { uri.getQueryParameter(it) }
+                ?.takeIf { it.isNotEmpty() }
+                ?.let { ClipBoardForumLink(url, it) }
+
+        fun thread(vararg keys: String): ClipBoardThreadLink? =
+            keys.firstNotNullOfOrNull { uri.getQueryParameter(it) }
+                ?.takeIf { it.toLongOrNull() != null }
+                ?.let { ClipBoardThreadLink(url, it) }
+
+        fun user(vararg keys: String): ClipBoardUserLink? =
+            keys.firstNotNullOfOrNull { uri.getQueryParameter(it) }
+                ?.toLongOrNull()
+                ?.let { ClipBoardUserLink(url, it) }
+
+        return when (scheme) {
+            "http", "https" -> {
+                if (!isTiebaDomain(uri.host)) return null
+                when {
+                    path.isEmpty() -> null
+                    path.startsWith("/p/") -> {
+                        val threadId = path.removePrefix("/p/").substringBefore('/')
+                        threadId.takeIf { it.toLongOrNull() != null }
+                            ?.let { ClipBoardThreadLink(url, it) }
+                    }
+
+                    path == "/f" || path == "/mo/q/m" -> {
+                        thread("kz") ?: forum("kw", "word")
+                    }
+
+                    path == "/home/main" -> user("uid", "id")
+                    else -> ClipBoardLink(url)
+                }
             }
 
-            else -> ClipBoardLink(url)
+            "tbfrs" -> forum("kw")
+            "tbpb" -> thread("tid")
+            "tbusercenter" -> user("uid", "id")
+            "com.baidu.tieba" -> when {
+                host != "unidispatch" -> null
+                path == "/frs" -> forum("kw")
+                path == "/pb" -> thread("tid")
+                path == "/usercenter" -> user("uid", "id")
+                else -> null
+            }
+
+            "tiebaclient" -> {
+                if (uri.toTiebaDirection() == null) return null
+                when {
+                    host == "unidispatch" && path == "/frs" -> forum("kw", "word")
+                    host == "unidispatch" && path == "/pb" -> thread("tid", "kz")
+                    host == "unidispatch" && path == "/usercenter" -> user("uid", "id")
+                    uri.getQueryParameter("action") == "frs" -> forum("kw", "word")
+                    uri.getQueryParameter("action") == "pb" -> thread("tid", "kz")
+                    else -> ClipBoardLink(url)
+                }
+            }
+
+            else -> null
         }
     }
 
@@ -105,23 +180,17 @@ object ClipBoardLinkDetector : Application.ActivityLifecycleCallbacks {
         updateClipBoardHashCode()
         val clipBoardText = clipBoard
         if (clipBoardText != null) {
-            @RegExp val regex =
-                "((http|https)://)(([a-zA-Z0-9._-]+\\.[a-zA-Z]{2,6})|([0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3}))(:[0-9]{1,4})*(/[a-zA-Z0-9&%_./-~-]*)?"
-            val pattern = Pattern.compile(regex)
-            val matcher = pattern.matcher(clipBoardText)
-            if (matcher.find()) {
-                val url = matcher.group()
-                val link = parseLink(url)
-                if (link != null) {
-                    if (activity is MainActivityV2) {
-                        activity.launch {
-                            QuickPreviewUtil.getPreviewInfoFlow(
-                                activity,
-                                link,
-                                activity.lifecycle
-                            ).collectIn(activity) {
-                                mutablePreviewInfoStateFlow.value = it
-                            }
+            val url = extractClipBoardUrl(clipBoardText)
+            val link = url?.let { parseLink(it) }
+            if (link != null) {
+                if (activity is MainActivityV2) {
+                    activity.launch {
+                        QuickPreviewUtil.getPreviewInfoFlow(
+                            activity,
+                            link,
+                            activity.lifecycle
+                        ).collectIn(activity) {
+                            mutablePreviewInfoStateFlow.value = it
                         }
                     }
                 }

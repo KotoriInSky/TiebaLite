@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.MailOutline
 import androidx.compose.material.icons.rounded.NoAccounts
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -124,6 +125,7 @@ import com.huanchengfly.tieba.post.utils.TiebaUtil
 import com.huanchengfly.tieba.post.ui.page.LocalNavigator
 import com.huanchengfly.tieba.post.ui.page.destinations.ChatPageDestination
 import com.huanchengfly.tieba.post.ui.widgets.compose.ActionItem
+import com.ramcosta.composedestinations.annotation.DeepLink
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 import kotlinx.collections.immutable.ImmutableList
@@ -137,7 +139,11 @@ import kotlin.math.absoluteValue
 import kotlin.math.max
 import kotlin.math.min
 
-@Destination
+@Destination(
+    deepLinks = [
+        DeepLink(uriPattern = "tblite://user/{uid}")
+    ]
+)
 @Composable
 fun UserProfilePage(
     uid: Long,
@@ -267,6 +273,7 @@ private fun UserProfileToolbar(
     onBack: () -> Unit,
 ) {
     val navigator = LocalNavigator.current
+    val context = LocalContext.current
 
     Toolbar(
         title = {
@@ -282,6 +289,16 @@ private fun UserProfileToolbar(
             BackNavigationIcon(onBackPressed = onBack)
         },
         actions = {
+            ActionItem(
+                icon = Icons.Rounded.Share,
+                contentDescription = stringResource(id = R.string.title_share)
+            ) {
+                TiebaUtil.shareText(
+                    context,
+                    "https://tieba.baidu.com/home/main?id=${user.get { portrait }}&uid=${user.get { id }}",
+                    user.get { nameShow.ifEmpty { name } }
+                )
+            }
             user.takeUnless { isSelf }?.let {
                 if (LocalAccount.current != null) {
                     ActionItem(

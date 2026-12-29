@@ -14,6 +14,7 @@ import com.huanchengfly.tieba.post.api.retrofit.exception.TiebaException
 import com.huanchengfly.tieba.post.components.ClipBoardForumLink
 import com.huanchengfly.tieba.post.components.ClipBoardLink
 import com.huanchengfly.tieba.post.components.ClipBoardThreadLink
+import com.huanchengfly.tieba.post.components.ClipBoardUserLink
 import com.huanchengfly.tieba.post.interfaces.CommonCallback
 import com.huanchengfly.tieba.post.repository.FrsPageRepository
 import com.huanchengfly.tieba.post.repository.PbPageRepository
@@ -136,11 +137,7 @@ object QuickPreviewUtil {
                 )
             }
             .catch { it.printStackTrace() }
-            .apply {
-                if (lifeCycle != null) {
-                    flowWithLifecycle(lifeCycle)
-                }
-            }
+            .let { if (lifeCycle != null) it.flowWithLifecycle(lifeCycle) else it }
 
     private fun getForumPreviewInfo(
         context: Context,
@@ -190,11 +187,7 @@ object QuickPreviewUtil {
                 )
             }
             .catch { it.printStackTrace() }
-            .apply {
-                if (lifeCycle != null) {
-                    flowWithLifecycle(lifeCycle)
-                }
-            }
+            .let { if (lifeCycle != null) it.flowWithLifecycle(lifeCycle) else it }
 
     fun getPreviewInfoFlow(
         context: Context,
@@ -206,17 +199,26 @@ object QuickPreviewUtil {
             is ClipBoardThreadLink -> getThreadPreviewInfoFlow(context, clipBoardLink, lifeCycle)
             else -> null
         }
-        val flow = flowOf(
-            PreviewInfo(
+        val defaultPreviewInfo = when (clipBoardLink) {
+            is ClipBoardUserLink -> PreviewInfo(
+                clipBoardLink = clipBoardLink,
+                url = clipBoardLink.url,
+                title = "UID: ${clipBoardLink.uid}",
+                subtitle = context.getString(R.string.subtitle_link),
+                icon = Icon(R.drawable.ic_link)
+            )
+
+            else -> PreviewInfo(
                 clipBoardLink = clipBoardLink,
                 url = clipBoardLink.url,
                 title = clipBoardLink.url,
                 subtitle = context.getString(R.string.subtitle_link),
                 icon = Icon(R.drawable.ic_link)
             )
-        )
+        }
+        val flow = flowOf(defaultPreviewInfo)
         return listOfNotNull(flow, detailFlow).merge()
-            .apply { if (lifeCycle != null) flowWithLifecycle(lifeCycle) }
+            .let { if (lifeCycle != null) it.flowWithLifecycle(lifeCycle) else it }
     }
 
     @JvmStatic
@@ -228,6 +230,16 @@ object QuickPreviewUtil {
         when (link) {
             is ClipBoardForumLink -> getForumPreviewInfo(context, link, callback)
             is ClipBoardThreadLink -> getThreadPreviewInfo(context, link, callback)
+            is ClipBoardUserLink -> callback.onSuccess(
+                PreviewInfo(
+                    clipBoardLink = link,
+                    url = link.url,
+                    title = "UID: ${link.uid}",
+                    subtitle = context.getString(R.string.subtitle_link),
+                    icon = Icon(R.drawable.ic_link)
+                )
+            )
+
             else -> callback.onSuccess(
                 PreviewInfo(
                     clipBoardLink = link,

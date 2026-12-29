@@ -156,10 +156,10 @@ fun launchUrl(
     val host = uri.host
     val path = uri.path
     val scheme = uri.scheme
-    if (host == null || scheme == null || path == null) {
+    if (scheme == null) {
         return
     }
-    if (scheme == "tiebaclient") {
+    if (scheme.equals("tiebaclient", ignoreCase = true)) {
         when (uri.getQueryParameter("action")) {
             "preview_file" -> {
                 val realUrl = uri.getQueryParameter("url")
@@ -170,8 +170,19 @@ fun launchUrl(
             }
 
             else -> {
-                context.toastShort(R.string.toast_feature_unavailable)
+                val direction = uri.toTiebaDirection()
+                if (direction != null) {
+                    navigator.navigate(direction)
+                } else {
+                    context.toastShort(R.string.toast_feature_unavailable)
+                }
             }
+        }
+        return
+    }
+    if (host == null || path == null) {
+        uri.toTiebaDirection()?.let {
+            navigator.navigate(it)
         }
         return
     }
@@ -184,13 +195,8 @@ fun launchUrl(
             )
             return
         }
-        if (host == "tieba.baidu.com" && path.startsWith("/p/")) {
-            val threadId = path.substring(3).toLongOrNull()
-            if (threadId != null) {
-                navigator.navigate(
-                    ThreadPageDestination(threadId)
-                )
-            }
+        uri.toTiebaDirection()?.let {
+            navigator.navigate(it)
             return
         }
         val isTiebaLink =

@@ -1233,7 +1233,7 @@ fun ThreadPage(
             ) { paddingValues ->
                 ModalBottomSheetLayout(
                     sheetState = bottomSheetState,
-                    sheetShape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp),
+                    sheetShape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
                     sheetBackgroundColor = ExtendedTheme.colors.windowBackground,
                     sheetContent = {
                         ThreadMenu(
