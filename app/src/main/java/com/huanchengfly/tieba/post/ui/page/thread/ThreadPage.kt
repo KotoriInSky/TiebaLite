@@ -702,12 +702,20 @@ fun ThreadPage(
     )
     val lastVisibilityPost by remember {
         derivedStateOf {
-            data.firstOrNull { (post) ->
-                val lastPostKey = lazyListState.layoutInfo.visibleItemsInfo.lastOrNull { info ->
-                    info.key is String && (info.key as String).startsWith("Post_")
-                }?.key as String?
-                lastPostKey?.endsWith(post.get { id }.toString()) == true
-            }?.post ?: firstPost
+            val visibleItems = lazyListState.layoutInfo.visibleItemsInfo
+            var lastPostId: Long? = null
+            for (i in visibleItems.lastIndex downTo 0) {
+                val key = visibleItems[i].key
+                if (key is String && key.startsWith("Post_")) {
+                    lastPostId = key.substringAfter("Post_").toLongOrNull()
+                    if (lastPostId != null) break
+                }
+            }
+            if (lastPostId != null) {
+                data.firstOrNull { (post) -> post.get { id } == lastPostId }?.post ?: firstPost
+            } else {
+                firstPost
+            }
         }
     }
     val lastVisibilityPostId by remember {

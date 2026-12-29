@@ -26,6 +26,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -91,6 +92,47 @@ fun calcLineHeightPx(style: TextStyle): Int {
     }
 }
 
+data class TextSizeCacheKey(
+    val text: String,
+    val fontSize: TextUnit,
+    val fontWeight: FontWeight?,
+    val fontStyle: FontStyle?,
+    val fontFamily: FontFamily?,
+    val lineHeight: TextUnit,
+    val letterSpacing: TextUnit,
+    val density: Float,
+    val fontScale: Float,
+)
+
+@Composable
+fun measureTextSizePx(text: String, style: TextStyle): IntSize {
+    val density = LocalDensity.current
+    val fontFamilyResolver = LocalFontFamilyResolver.current
+    val layoutDirection = LocalLayoutDirection.current
+    val key = TextSizeCacheKey(
+        text = text,
+        fontSize = style.fontSize,
+        fontWeight = style.fontWeight,
+        fontStyle = style.fontStyle,
+        fontFamily = style.fontFamily,
+        lineHeight = style.lineHeight,
+        letterSpacing = style.letterSpacing,
+        density = density.density,
+        fontScale = density.fontScale,
+    )
+    return EmoticonManager.getOrComputeTextSizePx(key) {
+        TextMeasurer(
+            fontFamilyResolver,
+            density,
+            layoutDirection,
+            cacheSize = 1
+        ).measure(
+            AnnotatedString(text),
+            style
+        ).size
+    }
+}
+
 data class Emoticon(
     val id: String,
     val name: String
@@ -133,6 +175,19 @@ object EmoticonManager {
                 return size > MAX_LINE_HEIGHT_CACHE_SIZE
             }
         }
+    private const val MAX_TEXT_SIZE_CACHE_SIZE = 128
+    private val textSizeCache: MutableMap<TextSizeCacheKey, IntSize> =
+        object : LinkedHashMap<TextSizeCacheKey, IntSize>(
+            MAX_TEXT_SIZE_CACHE_SIZE,
+            0.75f,
+            true
+        ) {
+            override fun removeEldestEntry(
+                eldest: MutableMap.MutableEntry<TextSizeCacheKey, IntSize>?
+            ): Boolean {
+                return size > MAX_TEXT_SIZE_CACHE_SIZE
+            }
+        }
     private val coroutineScope: CoroutineScope = CoroutineScope(Dispatchers.IO)
 
     fun getOrComputeLineHeightPx(key: LineHeightCacheKey, compute: () -> Int): Int {
@@ -146,10 +201,22 @@ object EmoticonManager {
         return measured
     }
 
+    fun getOrComputeTextSizePx(key: TextSizeCacheKey, compute: () -> IntSize): IntSize {
+        synchronized(textSizeCache) {
+            textSizeCache[key]?.let { return it }
+        }
+        val measured = compute()
+        synchronized(textSizeCache) {
+            textSizeCache[key] = measured
+        }
+        return measured
+    }
+
     fun clearDrawableCache() {
         synchronized(drawableCache) { drawableCache.clear() }
         synchronized(inlineContentCache) { inlineContentCache.clear() }
         synchronized(lineHeightCache) { lineHeightCache.clear() }
+        synchronized(textSizeCache) { textSizeCache.clear() }
     }
 
     fun getEmoticonInlineContent(

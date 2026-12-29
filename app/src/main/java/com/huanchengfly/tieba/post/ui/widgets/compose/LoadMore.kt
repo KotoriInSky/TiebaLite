@@ -72,7 +72,7 @@ fun LoadMoreLayout(
         )
     },
     lazyListState: LazyListState? = null,
-    isEmpty: Boolean = lazyListState?.layoutInfo?.totalItemsCount == 0,
+    isEmpty: Boolean? = null,
     preloadCount: Int = 1,
     content: @Composable () -> Unit,
 ) {
@@ -113,8 +113,9 @@ fun LoadMoreLayout(
     LaunchedEffect(curLazyListState) {
         curLazyListState?.let { state ->
             snapshotFlow {
+                val resolvedIsEmpty = curIsEmpty ?: (state.layoutInfo.totalItemsCount == 0)
                 val shouldPreload =
-                    !curIsEmpty && curCanLoadMore && !curIsLoading && curPreloadCount > 0
+                    !resolvedIsEmpty && curCanLoadMore && !curIsLoading && curPreloadCount > 0
                 val isInPreloadRange =
                     state.firstVisibleItemIndex + state.layoutInfo.visibleItemsInfo.size - 1 >= state.layoutInfo.totalItemsCount - curPreloadCount
                 shouldPreload && isInPreloadRange
@@ -149,6 +150,10 @@ fun LoadMoreLayout(
         }
     }
 
+    val showIndicator by remember(enableLoadMore, loadDistance) {
+        derivedStateOf { enableLoadMore && swipeableState.offset.value != loadDistance }
+    }
+
     LaunchedEffect(isLoading) { if (!isLoading) swipeableState.animateTo(isLoading) }
 
     Box(
@@ -173,7 +178,7 @@ fun LoadMoreLayout(
             .align(Alignment.BottomCenter)
             .offset { IntOffset(0, swipeableState.offset.value.roundToInt()) }
         ) {
-            if (enableLoadMore && swipeableState.offset.value != loadDistance) {
+            if (showIndicator) {
                 indicator(isLoading, loadEnd, swipeableState.targetValue)
             }
         }

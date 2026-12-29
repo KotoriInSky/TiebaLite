@@ -46,7 +46,6 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -67,6 +66,7 @@ import com.huanchengfly.tieba.post.utils.EmoticonManager
 import com.huanchengfly.tieba.post.utils.EmoticonUtil
 import com.huanchengfly.tieba.post.utils.EmoticonUtil.emoticonString
 import com.huanchengfly.tieba.post.utils.calcLineHeightPx
+import com.huanchengfly.tieba.post.utils.measureTextSizePx
 import java.util.regex.Pattern
 
 @Composable
@@ -437,14 +437,8 @@ fun TextWithMinWidth(
     onTextLayout: (TextLayoutResult) -> Unit = {},
     style: TextStyle = LocalTextStyle.current,
 ) {
-    val textMeasurer = rememberTextMeasurer()
     val singleChar = stringResource(id = R.string.single_chinese_char)
-    val singleCharWidth = remember(style) {
-        textMeasurer.measure(
-            text = singleChar,
-            style = style
-        ).size.width.pxToDp().dp
-    }
+    val singleCharWidth = measureTextSizePx(text = singleChar, style = style).width.pxToDp().dp
 
     Text(
         text = text,
@@ -478,8 +472,7 @@ fun buildChipInlineContent(
     backgroundColor: Color = ExtendedTheme.colors.chip,
     color: Color = ExtendedTheme.colors.onChip
 ): InlineTextContent {
-    val textMeasurer = rememberTextMeasurer()
-    val textSize = remember(text, textStyle) { textMeasurer.measure(text, textStyle).size }
+    val textSize = measureTextSizePx(text, textStyle)
     val heightPx = textSize.height
     val heightSp = heightPx.pxToSpFloat().sp
     val textHeightPx = textStyle.fontSize.value.spToPxFloat() -
@@ -681,12 +674,10 @@ fun buildLevelChipInlineContent(
             trim = LineHeightStyle.Trim.Both
         )
     )
-    val textMeasurer = rememberTextMeasurer()
-    val lineHeightPx = remember(textStyle) { textMeasurer.measure(level, textStyle).size.height }
-    val textWidthPx = remember(level, title, chipTextStyle) {
-        textMeasurer.measure(level, chipTextStyle.copy(fontWeight = FontWeight.Bold)).size.width +
-                textMeasurer.measure(title, chipTextStyle).size.width
-    }
+    val lineHeightPx = measureTextSizePx(level, textStyle).height
+    val levelTextStyle = remember(chipTextStyle) { chipTextStyle.copy(fontWeight = FontWeight.Bold) }
+    val textWidthPx = measureTextSizePx(level, levelTextStyle).width +
+            measureTextSizePx(title, chipTextStyle).width
     // The size is rounded on its way through sp, so it needs a bit more than that
     val widthPx = (textWidthPx + ((innerPadding + outerPadding) * 2 + 1.dp).value.dpToPxFloat())
         .coerceAtMost((maxWidth - 1.dp).value.dpToPxFloat())

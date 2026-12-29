@@ -2,11 +2,9 @@ package com.huanchengfly.tieba.post.ui.widgets.compose
 
 import android.content.Context
 import android.graphics.Color
-import android.util.Log
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -58,6 +56,13 @@ import com.huanchengfly.tieba.post.ui.page.photoview.PhotoViewActivity.Companion
 import com.huanchengfly.tieba.post.utils.ImageUtil
 import com.huanchengfly.tieba.post.utils.NetworkUtil
 import com.huanchengfly.tieba.post.utils.appPreferences
+
+private val NightImageMaskTransformation = MaskTransformation(Color.parseColor("#99000000"))
+
+private class ImageLayoutBounds(
+    var size: IntSize = IntSize.Zero,
+    var offset: Offset = Offset.Zero,
+)
 
 fun shouldLoadImage(context: Context, skipNetworkCheck: Boolean): Boolean {
     val imageLoadSettings =
@@ -237,12 +242,10 @@ fun NetworkImage(
 
     val colorMask =
         if (ExtendedTheme.colors.isNightMode && context.appPreferences.imageDarkenWhenNightMode) {
-            MaskTransformation(Color.parseColor("#99000000"))
+            NightImageMaskTransformation
         } else null
 
-    var layoutSize by remember { mutableStateOf(IntSize.Zero) }
-
-    var layoutOffset by remember { mutableStateOf(Offset.Zero) }
+    val layoutBounds = remember { ImageLayoutBounds() }
 
     val request = remember(imageUri, shouldLoad, colorMask) {
         DisplayRequest(context, imageUri) {
@@ -273,8 +276,8 @@ fun NetworkImage(
         PreviewImage(
             imageUri = imageUri,
             show = isLongPressing,
-            layoutSizeProvider = { layoutSize },
-            layoutOffsetProvider = { layoutOffset },
+            layoutSizeProvider = { layoutBounds.size },
+            layoutOffsetProvider = { layoutBounds.offset },
             imageAspectRatioProvider = { imageAspectRatio },
             originImageUri = photoViewData?.data?.originUrl
         )
@@ -307,23 +310,25 @@ fun NetworkImage(
                     )
                 }
             }
-            .pointerInput(Unit) {
-                detectDragGesturesAfterLongPress { change, dragAmount ->
-                    Log.i("NetworkImage", "dragAmount: $dragAmount")
-                }
-            }
             .then(modifier)
     ) {
         AsyncImage(
             request = request,
             modifier = Modifier
                 .fillMaxSize()
-                .onSizeChanged {
-                    layoutSize = it
-                }
-                .onGloballyPositioned {
-                    layoutOffset = it.positionInWindow()
-                },
+                .then(
+                    if (enablePreview) {
+                        Modifier
+                            .onSizeChanged {
+                                layoutBounds.size = it
+                            }
+                            .onGloballyPositioned {
+                                layoutBounds.offset = it.positionInWindow()
+                            }
+                    } else {
+                        Modifier
+                    }
+                ),
             contentDescription = contentDescription,
             contentScale = contentScale,
             state = state,

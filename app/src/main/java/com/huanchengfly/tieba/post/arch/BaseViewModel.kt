@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.compose.runtime.Stable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.huanchengfly.tieba.post.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -53,10 +54,14 @@ abstract class BaseViewModel<
 
     val uiState = partialChangeProducer.toPartialChangeFlow(_intentFlow)
         .onEach {
-            Log.i("ViewModel", "partialChange $it")
+            if (BuildConfig.DEBUG) {
+                Log.i("ViewModel", "partialChange $it")
+            }
             val event = dispatchEvent(it)
             if (event != null) {
-                Log.i("ViewModel", "event $event")
+                if (BuildConfig.DEBUG) {
+                    Log.i("ViewModel", "event $event")
+                }
                 _internalUiEventFlow.emit(event)
             }
         }
@@ -71,7 +76,9 @@ abstract class BaseViewModel<
     protected open fun dispatchEvent(partialChange: PC): UiEvent? = null
 
     fun send(intent: Intent) {
-        Log.i("ViewModel", "send $intent")
+        if (BuildConfig.DEBUG) {
+            Log.i("ViewModel", "send $intent")
+        }
         viewModelScope.launch {
             _intentFlow.emit(intent)
         }
