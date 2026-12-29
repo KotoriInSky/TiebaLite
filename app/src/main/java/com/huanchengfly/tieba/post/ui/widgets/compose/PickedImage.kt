@@ -124,7 +124,7 @@ internal suspend fun preloadPickedImage(context: Context, imageUri: String) {
     runCatchingExceptions { PickedImagePreviews.load(context, imageUri) }
 }
 
-private object PickedImagePreviews {
+internal object PickedImagePreviews {
     private const val SIZE = 384
 
     // Opening the panel again shows the pictures without loading

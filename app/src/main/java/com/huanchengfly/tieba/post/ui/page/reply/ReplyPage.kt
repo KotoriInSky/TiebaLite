@@ -58,6 +58,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -148,8 +149,8 @@ data class ReplyArgs(
 )
 
 /**
- * The content of a reply as the server expects it. Pictures come after the text, and a reply to a
- * sub post begins with whom it is for.
+ * The content of a reply as the server expects it. The pictures of [imageTags] come after the text,
+ * and a reply to a sub post begins with whom it is for.
  */
 internal fun buildReplyContent(
     text: String,
@@ -293,13 +294,22 @@ internal fun ReplyPageContent(
     var initialText by remember { mutableStateOf("") }
     var waitEditTextToSet by remember { mutableStateOf(false) }
     var editTextView by remember { mutableStateOf<UndoableEditText?>(null) }
+    // A reply to a floor becomes a sub post, where the pictures stay behind the text
+    val hasInlinePictures = postId == null || postId == 0L
+    var inlinePictures by remember { mutableStateOf<InlinePictures?>(null) }
+    val picturePlaceholder = ExtendedTheme.colors.chip.toArgb()
     fun getText(): String {
         return editTextView?.text?.toString().orEmpty()
     }
 
-    fun getReplyContent(imageTags: List<String> = emptyList()): String = buildReplyContent(
-        text = getText(),
-        imageTags = imageTags,
+    /** @param imageTags the markup of each uploaded picture */
+    fun getReplyContent(imageTags: Map<String, String> = emptyMap()): String = buildReplyContent(
+        text = if (hasInlinePictures) {
+            fillPictureMarks(getText(), viewModel.pictureMarks.toMap(), imageTags)
+        } else {
+            getText()
+        },
+        imageTags = if (hasInlinePictures) emptyList() else imageTags.values.toList(),
         subPostId = subPostId,
         replyUserName = replyUserName,
         replyUserPortrait = replyUserPortrait
@@ -334,12 +344,16 @@ internal fun ReplyPageContent(
                 Log.i("ReplyPage", "collect: $it")
                 if (!replySuccess) {
                     thread {
-                        Draft(hash, it).saveOrUpdate("hash = ?", hash)
+                        Draft(hash, withoutPictures(it)).saveOrUpdate("hash = ?", hash)
                     }
                 }
             }
     }
     LaunchedEffect(Unit) {
+        if (viewModel.text.isNotEmpty()) {
+            setText(viewModel.text)
+            return@LaunchedEffect
+        }
         LitePal.where("hash = ?", hash).findFirstAsync<Draft?>()
             .listen {
                 if (it != null) {
@@ -347,7 +361,7 @@ internal fun ReplyPageContent(
                 }
             }
     }
-    val textLength by remember { derivedStateOf { curText.length } }
+    val textLength by remember { derivedStateOf { withoutPictures(curText).length } }
     val isTextEmpty by remember { derivedStateOf { curText.isEmpty() } }
 
     viewModel.onEvent<ReplyUiEvent.ReplySuccess> {
@@ -360,12 +374,17 @@ internal fun ReplyPageContent(
     }
 
     var waitUploadSuccessToSend by remember { mutableStateOf(false) }
+    var uploadingImages by remember { mutableStateOf(emptyList<String>()) }
     viewModel.onEvent<ReplyUiEvent.UploadSuccess> {
         if (waitUploadSuccessToSend) {
             waitUploadSuccessToSend = false
             viewModel.send(
                 ReplyUiIntent.Send(
-                    getReplyContent(it.resultList.map { image -> image.toContentTag() }),
+                    getReplyContent(
+                        uploadingImages
+                            .zip(it.resultList.map { image -> image.toContentTag() })
+                            .toMap()
+                    ),
                     forumId,
                     forumName,
                     threadId,
@@ -428,7 +447,13 @@ internal fun ReplyPageContent(
     val maxResult = textMeasurer.measure(
         AnnotatedString("\n\n\n\n\n"),
         style = LocalTextStyle.current
-    ).size.height.pxToDpFloat().dp
+    ).size.height.pxToDpFloat().dp +
+            // Room for a picture and the text around it
+            if (hasInlinePictures && selectedImageList.isNotEmpty()) {
+                InlinePictures.LINE_HEIGHT_DP.dp
+            } else {
+                0.dp
+            }
 
     val canSend by remember {
         derivedStateOf {
@@ -503,11 +528,22 @@ internal fun ReplyPageContent(
                             }
                             addTextChangedListener(
                                 afterTextChanged = {
+                                    viewModel.text = it?.toString().orEmpty()
                                     coroutineScope.launch {
                                         curTextFlow.emit(it?.toString() ?: "")
                                     }
                                 }
                             )
+                            if (hasInlinePictures) {
+                                inlinePictures = InlinePictures(
+                                    editText = this,
+                                    marks = viewModel.pictureMarks,
+                                    scope = coroutineScope,
+                                    placeholderColor = picturePlaceholder,
+                                    maxImages = ReplyUiState.MAX_IMAGES,
+                                    onImagesChange = { viewModel.send(ReplyUiIntent.SetImages(it)) }
+                                )
+                            }
                             if (waitEditTextToSet) {
                                 waitEditTextToSet = false
                                 this.setText(StringUtil.getEmoticonContent(this, initialText))
@@ -620,7 +656,12 @@ internal fun ReplyPageContent(
             } else {
                 IconButton(
                     onClick = {
-                        if (selectedImageList.isEmpty()) {
+                        val images = if (hasInlinePictures) {
+                            viewModel.pictureMarks.imagesIn(getText())
+                        } else {
+                            selectedImageList
+                        }
+                        if (images.isEmpty()) {
                             viewModel.send(
                                 ReplyUiIntent.Send(
                                     content = getReplyContent(),
@@ -636,10 +677,11 @@ internal fun ReplyPageContent(
                             )
                         } else {
                             waitUploadSuccessToSend = true
+                            uploadingImages = images
                             viewModel.send(
                                 ReplyUiIntent.UploadImages(
                                     forumName,
-                                    selectedImageList,
+                                    images,
                                     isOriginImage,
                                     viewModel.uiState.value.uploads
                                 )
@@ -676,14 +718,20 @@ internal fun ReplyPageContent(
                     ImagePanel(
                         selectedImages = selectedImageList,
                         onNewImageSelected = { uris ->
-                            viewModel.send(ReplyUiIntent.AddImage(uris.map { it.toString() }))
+                            val images = uris.map { it.toString() }
+                            inlinePictures?.insert(images)
+                                ?: viewModel.send(ReplyUiIntent.AddImage(images))
                         },
-                        onRemoveImage = {
-                            viewModel.send(ReplyUiIntent.RemoveImage(it))
+                        onRemoveImage = { index ->
+                            inlinePictures
+                                ?.let { selectedImageList.getOrNull(index)?.let(it::remove) }
+                                ?: viewModel.send(ReplyUiIntent.RemoveImage(index))
                         },
                         onReplaceImage = { original, edited ->
-                            viewModel.send(ReplyUiIntent.ReplaceImage(original, edited))
+                            inlinePictures?.replace(original, edited)
+                                ?: viewModel.send(ReplyUiIntent.ReplaceImage(original, edited))
                         },
+                        onMoveImageToCursor = inlinePictures?.let { it::moveToCursor },
                         isOriginImage = isOriginImage,
                         onIsOriginImageChange = {
                             viewModel.send(ReplyUiIntent.ToggleIsOriginImage(it))
@@ -897,6 +945,7 @@ internal fun ImagePanel(
     modifier: Modifier = Modifier,
     uploads: ImageUploads = noImageUploads(),
     enabled: Boolean = true,
+    onMoveImageToCursor: ((image: String) -> Unit)? = null,
 ) {
     val id = remember { UUID.randomUUID().toString() }
     val coroutineScope = rememberCoroutineScope()
@@ -948,6 +997,7 @@ internal fun ImagePanel(
             },
             onRemove = onRemoveImage,
             onEdit = ::editImage,
+            onMoveToCursor = onMoveImageToCursor,
             modifier = Modifier.fillMaxHeight(0.5f)
         )
         Row(

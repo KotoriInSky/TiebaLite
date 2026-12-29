@@ -28,12 +28,14 @@ import com.huanchengfly.tieba.post.repository.NewThreadRepository
 import com.huanchengfly.tieba.post.repository.NewThreadResult
 import com.huanchengfly.tieba.post.repository.buildPostContent
 import com.huanchengfly.tieba.post.repository.toContentTag
-import com.huanchengfly.tieba.post.ui.page.pictureeditor.replacePicture
 import com.huanchengfly.tieba.post.ui.page.reply.ImageUpload
 import com.huanchengfly.tieba.post.ui.page.reply.ImageUploads
+import com.huanchengfly.tieba.post.ui.page.reply.PictureMarks
 import com.huanchengfly.tieba.post.ui.page.reply.ReplyPanelType
+import com.huanchengfly.tieba.post.ui.page.reply.fillPictureMarks
 import com.huanchengfly.tieba.post.ui.page.reply.noImageUploads
 import com.huanchengfly.tieba.post.ui.page.reply.uploadPictures
+import com.huanchengfly.tieba.post.ui.page.reply.withoutPictures
 import com.huanchengfly.tieba.post.utils.PostImageFile
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.collections.immutable.ImmutableList
@@ -60,8 +62,12 @@ class NewThreadViewModel @Inject constructor() :
     BaseViewModel<NewThreadUiIntent, NewThreadPartialChange, NewThreadUiState, UiEvent>() {
     var title by mutableStateOf("")
         private set
+
+    /** Contains [pictureMarks]. */
     var text by mutableStateOf("")
         private set
+
+    val pictureMarks = PictureMarks()
 
     var poll by mutableStateOf<NewPoll?>(null)
         private set
@@ -156,6 +162,7 @@ class NewThreadViewModel @Inject constructor() :
         if (submitLocked) return
         submitLocked = true
         val state = uiState.value
+        val score = score
         send(
             NewThreadUiIntent.Submit(
                 title = title.trim(),
@@ -166,7 +173,9 @@ class NewThreadViewModel @Inject constructor() :
                 forumId = forumId,
                 forumName = forumName,
                 tbs = tbs,
-                imageUris = state.selectedImages,
+                // Rating threads have no pictures in their text
+                imageUris = if (score == null) pictureMarks.imagesIn(text) else emptyList(),
+                pictureMarks = pictureMarks.toMap(),
                 voice = state.voice,
                 isOriginImage = state.isOriginImage,
                 // Rating items use another cut of the picture
@@ -185,7 +194,7 @@ class NewThreadViewModel @Inject constructor() :
 
     private fun saveDraft() {
         if (initialized && !posted) {
-            NewThreadDraftRepository.save(forumId, NewThreadDraft(title, text, poll, score))
+            NewThreadDraftRepository.save(forumId, NewThreadDraft(title, withoutPictures(text), poll, score))
         }
     }
 
@@ -207,12 +216,8 @@ class NewThreadViewModel @Inject constructor() :
                     .flatMapConcat { it.producePartialChange() },
                 intentFlow.filterIsInstance<NewThreadUiIntent.SwitchPanel>()
                     .map { NewThreadPartialChange.SwitchPanel(it.panelType) },
-                intentFlow.filterIsInstance<NewThreadUiIntent.AddImages>()
-                    .map { NewThreadPartialChange.AddImages(it.imageUris) },
-                intentFlow.filterIsInstance<NewThreadUiIntent.RemoveImage>()
-                    .map { NewThreadPartialChange.RemoveImage(it.index) },
-                intentFlow.filterIsInstance<NewThreadUiIntent.ReplaceImage>()
-                    .map { NewThreadPartialChange.ReplaceImage(it.original, it.edited) },
+                intentFlow.filterIsInstance<NewThreadUiIntent.SetImages>()
+                    .map { NewThreadPartialChange.SetImages(it.imageUris) },
                 intentFlow.filterIsInstance<NewThreadUiIntent.SetOriginImage>()
                     .map { NewThreadPartialChange.SetOriginImage(it.isOriginImage) },
                 intentFlow.filterIsInstance<NewThreadUiIntent.SetVoice>()
@@ -254,11 +259,12 @@ class NewThreadViewModel @Inject constructor() :
                     return@flow
                 }
                 val content = if (score != null) {
-                    buildPostContent(text, emptyList())
+                    buildPostContent(withoutPictures(text), emptyList())
                 } else {
+                    val imageTags = uris.zip(images.map { it.toContentTag() }).toMap()
                     buildPostContent(
-                        text,
-                        images.map { it.toContentTag() } + listOfNotNull(poll?.toContentTag())
+                        fillPictureMarks(text, pictureMarks, imageTags),
+                        listOfNotNull(poll?.toContentTag())
                     )
                 }
                 val ext = score?.toExt(images).orEmpty()
@@ -328,6 +334,8 @@ sealed interface NewThreadUiIntent : UiIntent {
         val forumName: String,
         val tbs: String?,
         val imageUris: List<String>,
+        /** The picture of each mark in the [text]. */
+        val pictureMarks: Map<Char, String>,
         val voice: RecordedVoice?,
         val isOriginImage: Boolean,
         /** The results of an earlier attempt. */
@@ -339,11 +347,8 @@ sealed interface NewThreadUiIntent : UiIntent {
 
     data class SwitchPanel(val panelType: ReplyPanelType) : NewThreadUiIntent
 
-    data class AddImages(val imageUris: List<String>) : NewThreadUiIntent
-
-    data class RemoveImage(val index: Int) : NewThreadUiIntent
-
-    data class ReplaceImage(val original: String, val edited: String) : NewThreadUiIntent
+    /** The pictures as they are in the text now. */
+    data class SetImages(val imageUris: List<String>) : NewThreadUiIntent
 
     data class SetOriginImage(val isOriginImage: Boolean) : NewThreadUiIntent
 
@@ -409,32 +414,10 @@ sealed interface NewThreadPartialChange : PartialChange<NewThreadUiState> {
         override fun reduce(oldState: NewThreadUiState) = oldState.copy(panelType = panelType)
     }
 
-    data class AddImages(val imageUris: List<String>) : NewThreadPartialChange {
-        override fun reduce(oldState: NewThreadUiState) = oldState.copy(
-            selectedImages = (oldState.selectedImages + imageUris)
-                .distinct()
-                .take(NewThreadUiState.MAX_IMAGES)
-                .toImmutableList()
-        )
-    }
-
-    data class RemoveImage(val index: Int) : NewThreadPartialChange {
-        override fun reduce(oldState: NewThreadUiState) = oldState.copy(
-            selectedImages = oldState.selectedImages
-                .filterIndexed { index, _ -> index != this.index }
-                .toImmutableList(),
-            uploads = oldState.selectedImages.getOrNull(index)
-                ?.let { oldState.uploads.remove(it) } ?: oldState.uploads
-        )
-    }
-
-    data class ReplaceImage(val original: String, val edited: String) : NewThreadPartialChange {
-        override fun reduce(oldState: NewThreadUiState) = oldState.copy(
-            selectedImages = oldState.selectedImages
-                .replacePicture(original, edited)
-                .toImmutableList(),
-            uploads = oldState.uploads.remove(original)
-        )
+    data class SetImages(val imageUris: List<String>) : NewThreadPartialChange {
+        // The uploads stay: a deleted picture can come back by pasting it
+        override fun reduce(oldState: NewThreadUiState) =
+            oldState.copy(selectedImages = imageUris.toImmutableList())
     }
 
     data class SetOriginImage(val isOriginImage: Boolean) : NewThreadPartialChange {

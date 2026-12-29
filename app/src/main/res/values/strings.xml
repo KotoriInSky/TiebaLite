@@ -739,6 +739,7 @@
     <string name="summary_check_post_visibility">发贴、回贴后自动检查，别人看不到时在那一楼标出“仅自己可见”</string>
     <string name="tip_only_visible_to_me">仅自己可见</string>
     <string name="title_edit_picture">编辑图片</string>
+    <string name="btn_move_picture_to_cursor">移到光标处</string>
     <string name="btn_mirror_picture">翻转</string>
     <string name="btn_turn_picture">旋转</string>
     <string name="btn_crop_picture">裁切</string>

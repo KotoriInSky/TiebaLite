@@ -38,6 +38,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -59,11 +60,13 @@ import com.huanchengfly.tieba.post.ui.page.destinations.NewThreadPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.ThreadPageDestination
 import com.huanchengfly.tieba.post.ui.page.reply.EmoticonPanel
 import com.huanchengfly.tieba.post.ui.page.reply.ImagePanel
+import com.huanchengfly.tieba.post.ui.page.reply.InlinePictures
 import com.huanchengfly.tieba.post.ui.page.reply.MentionDialog
 import com.huanchengfly.tieba.post.ui.page.reply.ReplyPanelType
 import com.huanchengfly.tieba.post.ui.page.reply.VoicePanel
 import com.huanchengfly.tieba.post.ui.page.reply.noImageUploads
 import com.huanchengfly.tieba.post.ui.page.reply.rememberVoiceRecorder
+import com.huanchengfly.tieba.post.ui.page.reply.withoutPictures
 import com.huanchengfly.tieba.post.ui.widgets.compose.AlertDialog
 import com.huanchengfly.tieba.post.ui.widgets.compose.BaseTextField
 import com.huanchengfly.tieba.post.ui.widgets.compose.Dialog
@@ -155,6 +158,8 @@ fun NewThreadPage(
     val coroutineScope = rememberCoroutineScope()
     val windowInfo = LocalWindowInfo.current
     var editText by remember { mutableStateOf<UndoableEditText?>(null) }
+    var inlinePictures by remember { mutableStateOf<InlinePictures?>(null) }
+    val picturePlaceholder = ExtendedTheme.colors.chip.toArgb()
 
     fun hideKeyboard() {
         editText?.let {
@@ -333,6 +338,14 @@ fun NewThreadPage(
                     addTextChangedListener(
                         afterTextChanged = { viewModel.onTextChange(it?.toString().orEmpty()) }
                     )
+                    inlinePictures = InlinePictures(
+                        editText = this,
+                        marks = viewModel.pictureMarks,
+                        scope = coroutineScope,
+                        placeholderColor = picturePlaceholder,
+                        maxImages = NewThreadUiState.MAX_IMAGES,
+                        onImagesChange = { viewModel.send(NewThreadUiIntent.SetImages(it)) }
+                    )
                     editText = this
                 }
             },
@@ -508,7 +521,7 @@ fun NewThreadPage(
                     )
 
                     isSubmitting -> stringResource(id = R.string.text_new_thread_posting)
-                    else -> "${viewModel.text.length}"
+                    else -> "${withoutPictures(viewModel.text).length}"
                 },
                 style = MaterialTheme.typography.caption,
                 color = ExtendedTheme.colors.textSecondary
@@ -528,12 +541,15 @@ fun NewThreadPage(
                 ReplyPanelType.IMAGE -> ImagePanel(
                     selectedImages = selectedImages,
                     onNewImageSelected = { uris ->
-                        viewModel.send(NewThreadUiIntent.AddImages(uris.map { it.toString() }))
+                        inlinePictures?.insert(uris.map { it.toString() })
                     },
-                    onRemoveImage = { viewModel.send(NewThreadUiIntent.RemoveImage(it)) },
+                    onRemoveImage = { index ->
+                        selectedImages.getOrNull(index)?.let { inlinePictures?.remove(it) }
+                    },
                     onReplaceImage = { original, edited ->
-                        viewModel.send(NewThreadUiIntent.ReplaceImage(original, edited))
+                        inlinePictures?.replace(original, edited)
                     },
+                    onMoveImageToCursor = { inlinePictures?.moveToCursor(it) },
                     isOriginImage = isOriginImage,
                     onIsOriginImageChange = {
                         viewModel.send(NewThreadUiIntent.SetOriginImage(it))

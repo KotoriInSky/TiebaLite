@@ -10,9 +10,11 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -24,8 +26,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.CircularProgressIndicator
+import androidx.compose.material.DropdownMenu
+import androidx.compose.material.DropdownMenuItem
 import androidx.compose.material.Icon
 import androidx.compose.material.IconButton
+import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -49,6 +54,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
+import com.huanchengfly.tieba.post.ui.common.theme.compose.menuBackground
 import com.huanchengfly.tieba.post.ui.page.pictureeditor.isReplacement
 import com.huanchengfly.tieba.post.ui.widgets.compose.PickedImage
 import kotlin.math.exp
@@ -72,7 +78,12 @@ private suspend fun ScrollState.followEnd() = scroll {
     scrollBy((maxValue - value).toFloat())
 }
 
-/** The picked pictures with the state of their upload, and a button to add more. */
+/**
+ * The picked pictures with the state of their upload, and a button to add more.
+ *
+ * @param onMoveToCursor null if the pictures have no place in the text
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun PickedImageRow(
     images: List<String>,
@@ -83,6 +94,7 @@ internal fun PickedImageRow(
     onRemove: (index: Int) -> Unit,
     onEdit: (image: String) -> Unit,
     modifier: Modifier = Modifier,
+    onMoveToCursor: ((image: String) -> Unit)? = null,
 ) {
     // An edited picture takes the place of the one before without moving the others
     val imagesInPlace = remember { images.toMutableSet() }
@@ -124,6 +136,7 @@ internal fun PickedImageRow(
                             scaleOut(tween(ANIMATION_MILLIS), targetScale = 0.6f) +
                             shrinkHorizontally(tween(ANIMATION_MILLIS))
                 ) {
+                    var isMenuOpen by remember { mutableStateOf(false) }
                     Box(modifier = Modifier.padding(end = ItemSpacing)) {
                         PickedImage(
                             imageUri = image,
@@ -131,9 +144,13 @@ internal fun PickedImageRow(
                             modifier = Modifier
                                 .fillMaxHeight()
                                 .aspectRatio(1f)
-                                .clickable(
+                                .combinedClickable(
                                     enabled = enabled && isSelected,
-                                    onClickLabel = stringResource(id = R.string.title_edit_picture)
+                                    onClickLabel = stringResource(id = R.string.title_edit_picture),
+                                    onLongClickLabel = onMoveToCursor?.let {
+                                        stringResource(id = R.string.btn_move_picture_to_cursor)
+                                    },
+                                    onLongClick = onMoveToCursor?.let { { isMenuOpen = true } }
                                 ) { onEdit(image) }
                         )
                         if (enabled) {
@@ -148,6 +165,26 @@ internal fun PickedImageRow(
                                     .padding(3.dp)
                                     .size(12.dp)
                             )
+                        }
+                        if (onMoveToCursor != null) {
+                            DropdownMenu(
+                                expanded = isMenuOpen,
+                                onDismissRequest = { isMenuOpen = false },
+                                modifier = Modifier
+                                    .background(ExtendedTheme.colors.menuBackground)
+                            ) {
+                                DropdownMenuItem(
+                                    onClick = {
+                                        isMenuOpen = false
+                                        onMoveToCursor(image)
+                                    }
+                                ) {
+                                    Text(
+                                        text = stringResource(id = R.string.btn_move_picture_to_cursor),
+                                        color = ExtendedTheme.colors.text
+                                    )
+                                }
+                            }
                         }
                         UploadMark(upload = uploads[image], modifier = Modifier.matchParentSize())
                         if (enabled) {

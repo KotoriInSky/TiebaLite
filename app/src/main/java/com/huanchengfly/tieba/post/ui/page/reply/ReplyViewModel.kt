@@ -51,6 +51,12 @@ enum class ReplyPanelType {
 @HiltViewModel
 class ReplyViewModel @Inject constructor() :
     BaseViewModel<ReplyUiIntent, ReplyPartialChange, ReplyUiState, ReplyUiEvent>() {
+    /** Only the replies that are a floor of their own have pictures within their text. */
+    val pictureMarks = PictureMarks()
+
+    /** What was typed so far, for an editor that has to be created again. */
+    var text = ""
+
     override fun createInitialState() = ReplyUiState()
 
     override fun createPartialChangeProducer(): PartialChangeProducer<ReplyUiIntent, ReplyPartialChange, ReplyUiState> =
@@ -104,6 +110,8 @@ class ReplyViewModel @Inject constructor() :
                     .flatMapConcat { it.producePartialChange() },
                 intentFlow.filterIsInstance<ReplyUiIntent.AddImage>()
                     .flatMapConcat { it.producePartialChange() },
+                intentFlow.filterIsInstance<ReplyUiIntent.SetImages>()
+                    .flatMapConcat { flowOf(ReplyPartialChange.SetImages(it.imageUris)) },
                 intentFlow.filterIsInstance<ReplyUiIntent.RemoveImage>()
                     .flatMapConcat { it.producePartialChange() },
                 intentFlow.filterIsInstance<ReplyUiIntent.ReplaceImage>()
@@ -223,6 +231,9 @@ sealed interface ReplyUiIntent : UiIntent {
 
     data class AddImage(val imageUris: List<String>) : ReplyUiIntent
 
+    /** The pictures as they are in the text now. */
+    data class SetImages(val imageUris: List<String>) : ReplyUiIntent
+
     data class RemoveImage(val imageIndex: Int) : ReplyUiIntent
 
     data class ReplaceImage(val original: String, val edited: String) : ReplyUiIntent
@@ -291,6 +302,12 @@ sealed interface ReplyPartialChange : PartialChange<ReplyUiState> {
                     .take(ReplyUiState.MAX_IMAGES)
                     .toImmutableList()
             )
+    }
+
+    data class SetImages(val imageUris: List<String>) : ReplyPartialChange {
+        // The uploads stay: a deleted picture can come back by pasting it
+        override fun reduce(oldState: ReplyUiState): ReplyUiState =
+            oldState.copy(selectedImageList = imageUris.toImmutableList())
     }
 
     data class RemoveImage(val imageIndex: Int) : ReplyPartialChange {
