@@ -46,12 +46,56 @@ internal fun List<Abstract>.getText(emoticonName: (id: String) -> String?): Stri
         }
     }
 
+private val MULTI_SPACE_REGEX = Regex(" {2,}")
 private val TEXT_ABSTRACT_TYPES = setOf(0, 40)
+private val PREVIEW_TEXT_TYPES = setOf(0, 1, 4, 9, 27, 35, 40)
+private val PREVIEW_MEDIA_BREAK_TYPES = setOf(3, 5, 10, 20)
+
+internal fun List<PbContent>.firstParagraphText(
+    registerEmoticon: (id: String, name: String) -> Unit = EmoticonManager::registerEmoticon,
+): String {
+    if (isEmpty()) return ""
+    val sb = StringBuilder()
+    var hasContent = false
+    for (item in this) {
+        when (item.type) {
+            in PREVIEW_TEXT_TYPES -> {
+                val normalized = item.text.replace("\r\n", "\n").replace('\r', '\n')
+                val segment = if (hasContent) normalized else normalized.trimStart()
+                if (segment.isEmpty()) continue
+                val newlineIndex = segment.indexOf('\n')
+                if (newlineIndex >= 0) {
+                    val beforeNewline = segment.substring(0, newlineIndex)
+                    if (beforeNewline.isNotEmpty()) {
+                        sb.append(beforeNewline.replace(MULTI_SPACE_REGEX, " "))
+                    }
+                    break
+                } else {
+                    sb.append(segment.replace(MULTI_SPACE_REGEX, " "))
+                    hasContent = true
+                }
+            }
+
+            2 -> {
+                registerEmoticon(item.text, item.c)
+                if (item.c.isNotBlank()) {
+                    sb.append("#(${item.c})")
+                    hasContent = true
+                }
+            }
+
+            in PREVIEW_MEDIA_BREAK_TYPES -> {
+                if (hasContent) break
+            }
+        }
+    }
+    return sb.toString().trim()
+}
 
 val ThreadInfo.abstractText: String
     get() = richAbstract.joinToString(separator = "") {
         when (it.type) {
-            in TEXT_ABSTRACT_TYPES -> it.text.replace(Regex(" {2,}"), " ")
+            in TEXT_ABSTRACT_TYPES -> it.text.replace(MULTI_SPACE_REGEX, " ")
             2 -> {
                 EmoticonManager.registerEmoticon(it.text, it.c)
                 "#(${it.c})"
@@ -60,11 +104,14 @@ val ThreadInfo.abstractText: String
             else -> ""
         }
     }
+
+val ThreadInfo.previewAbstractText: String
+    get() = firstPostContent.firstParagraphText().ifBlank { richAbstract.firstParagraphText() }
 
 val PostInfoList.abstractText: String
     get() = rich_abstract.joinToString(separator = "") {
         when (it.type) {
-            in TEXT_ABSTRACT_TYPES -> it.text.replace(Regex(" {2,}"), " ")
+            in TEXT_ABSTRACT_TYPES -> it.text.replace(MULTI_SPACE_REGEX, " ")
             2 -> {
                 EmoticonManager.registerEmoticon(it.text, it.c)
                 "#(${it.c})"
@@ -73,6 +120,9 @@ val PostInfoList.abstractText: String
             else -> ""
         }
     }
+
+val PostInfoList.previewAbstractText: String
+    get() = rich_abstract.firstParagraphText()
 
 /**
  * Some responses leave author_id as 0 and only fill author.id.

@@ -70,8 +70,8 @@ import com.huanchengfly.tieba.post.api.models.protos.SimpleForum
 import com.huanchengfly.tieba.post.api.models.protos.ThreadInfo
 import com.huanchengfly.tieba.post.api.models.protos.User
 import com.huanchengfly.tieba.post.api.models.protos.VideoInfo
-import com.huanchengfly.tieba.post.api.models.protos.abstractText
 import com.huanchengfly.tieba.post.api.models.protos.poll
+import com.huanchengfly.tieba.post.api.models.protos.previewAbstractText
 import com.huanchengfly.tieba.post.api.models.protos.renders
 import com.huanchengfly.tieba.post.arch.BaseComposeActivity.Companion.LocalWindowSizeClass
 import com.huanchengfly.tieba.post.arch.ImmutableHolder
@@ -290,6 +290,7 @@ fun ThreadContent(
 ) {
     val goodTip = if (showTitle && isGood) stringResource(id = R.string.tip_good) else ""
     val accentColor = ExtendedTheme.colors.accent
+    val secondaryTextColor = ExtendedTheme.colors.textSecondary
     val content = remember(
         title,
         abstractText,
@@ -298,7 +299,8 @@ fun ThreadContent(
         showAbstract,
         isGood,
         goodTip,
-        accentColor
+        accentColor,
+        secondaryTextColor
     ) {
         buildAnnotatedString {
             if (showTitle) {
@@ -322,7 +324,13 @@ fun ThreadContent(
                 append('\n')
             }
             if (showAbstract) {
-                append(abstractText.emoticonString)
+                if (showTitle) {
+                    withStyle(style = SpanStyle(color = secondaryTextColor, fontSize = 14.sp)) {
+                        append(abstractText.emoticonString)
+                    }
+                } else {
+                    append(abstractText.emoticonString)
+                }
             }
         }
     }
@@ -808,8 +816,10 @@ fun FeedCard(
             }
         },
         content = {
-            val abstractText = remember(item) { item.get { abstractText } }
+            val abstractText = remember(item) { item.get { previewAbstractText } }
             val title = remember(item) { item.get { title } }
+            val showTitle = item.get { isNoTitle != 1 } && title.isNotBlank()
+            val showAbstract = abstractText.isNotBlank() && (!showTitle || abstractText.trim() != title.trim())
             val poll = remember(item) { item.getNullableImmutable { poll } }
             val originThreadInfo = remember(item) {
                 item.getNullableImmutable { origin_thread_info }
@@ -819,8 +829,8 @@ fun FeedCard(
                 title = title,
                 abstractText = abstractText,
                 tabName = item.get { tabName },
-                showTitle = item.get { isNoTitle != 1 } && title.isNotBlank(),
-                showAbstract = abstractText.isNotBlank(),
+                showTitle = showTitle,
+                showAbstract = showAbstract,
                 isGood = item.get { isGood == 1 },
             )
 
@@ -899,8 +909,10 @@ fun FeedCard(
             )
         },
         content = {
-            val abstractText = remember(item) { item.get { abstractText } }
+            val abstractText = remember(item) { item.get { previewAbstractText } }
             val title = remember(item) { item.get { title } }
+            val showTitle = item.get { is_ntitle != 1 } && title.isNotBlank()
+            val showAbstract = abstractText.isNotBlank() && (!showTitle || abstractText.trim() != title.trim())
             val medias = remember(item) { item.getImmutableList { media } }
             val videoInfo = remember(item) { item.getNullableImmutable { video_info } }
             val poll = remember(item) { item.getNullableImmutable { poll } }
@@ -911,8 +923,8 @@ fun FeedCard(
             ThreadContent(
                 title = title,
                 abstractText = abstractText,
-                showTitle = item.get { is_ntitle != 1 } && title.isNotBlank(),
-                showAbstract = abstractText.isNotBlank(),
+                showTitle = showTitle,
+                showAbstract = showAbstract,
             )
 
             ThreadMedia(
