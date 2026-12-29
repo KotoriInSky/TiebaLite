@@ -57,6 +57,16 @@ class AddPostRepositoryTest {
                 error = Error(error_code = 5, error_msg = "need vcode")
             )
         )
+        assertEquals(
+            AddPostResult.Rejected(220034, "回贴过于频繁，请稍后再试"),
+            result(
+                data = AddPostResponseData(
+                    info = PostAntiInfo(need_vcode = "0", vcode_md5 = "unused"),
+                    anti = VcodeInfo(vcode_md5 = "unused")
+                ),
+                error = Error(error_code = 220034, error_msg = "")
+            )
+        )
     }
 
     @Test

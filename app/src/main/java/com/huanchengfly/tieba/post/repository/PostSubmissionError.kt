@@ -50,9 +50,11 @@ object PostSubmissionError {
     }
 
     fun requiresVerification(info: PostAntiInfo?, anti: VcodeInfo?): Boolean =
-        info?.need_vcode == "1" ||
-                !info?.vcode_md5.isNullOrEmpty() ||
-                !anti?.vcode_md5.isNullOrEmpty()
+        when (info?.need_vcode) {
+            "1" -> true
+            "0" -> false
+            else -> !info?.vcode_md5.isNullOrEmpty() || !anti?.vcode_md5.isNullOrEmpty()
+        }
 
     fun buildRejectionMessage(
         error: ProtoError?,
