@@ -31,8 +31,13 @@ class PostImageFile private constructor(
         fun create(context: Context, uri: Uri, originImage: Boolean): PostImageFile {
             val file = File.createTempFile("post", ".img", context.cacheDir)
             try {
-                val input = context.contentResolver.openInputStream(uri)
-                    ?: throw IOException("无法读取图片")
+                val input = try {
+                    context.contentResolver.openInputStream(uri)
+                } catch (e: SecurityException) {
+                    throw IOException("没有权限读取该图片，请重新选择", e)
+                } catch (e: java.io.FileNotFoundException) {
+                    throw IOException("无法读取图片，文件可能已被移动或删除", e)
+                } ?: throw IOException("无法读取图片")
                 input.use { source -> file.outputStream().use { source.copyTo(it) } }
                 val uploadAsOrigin = originImage || isGif(file)
                 if (!uploadAsOrigin) applyRotation(file)

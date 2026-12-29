@@ -126,6 +126,7 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.BackNavigationIcon
 import com.huanchengfly.tieba.post.ui.widgets.compose.Button
 import com.huanchengfly.tieba.post.ui.widgets.compose.ClickMenu
 import com.huanchengfly.tieba.post.ui.widgets.compose.ConfirmDialog
+import com.huanchengfly.tieba.post.ui.widgets.compose.ErrorScreen
 import com.huanchengfly.tieba.post.ui.widgets.compose.FeedCardPlaceholder
 import com.huanchengfly.tieba.post.ui.widgets.compose.LazyLoad
 import com.huanchengfly.tieba.post.ui.widgets.compose.MenuScope
@@ -549,6 +550,10 @@ fun ForumPage(
         prop1 = ForumUiState::isError,
         initial = false
     )
+    val error by viewModel.uiState.collectPartialAsState(
+        prop1 = ForumUiState::error,
+        initial = null
+    )
     val picture by viewModel.uiState.collectPartialAsState(
         prop1 = ForumUiState::picture,
         initial = null
@@ -705,6 +710,9 @@ fun ForumPage(
             },
             loadingScreen = {
                 LoadingPlaceholder(forumName)
+            },
+            errorScreen = {
+                ErrorScreen(error = error)
             }
         ) {
             LightStatusBarIcons(enabled = coverIconProgress(barProgress) < 0.5f)

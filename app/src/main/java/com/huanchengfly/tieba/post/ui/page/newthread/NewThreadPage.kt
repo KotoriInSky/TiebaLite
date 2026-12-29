@@ -67,7 +67,6 @@ import com.huanchengfly.tieba.post.ui.page.reply.VoicePanel
 import com.huanchengfly.tieba.post.ui.page.reply.noImageUploads
 import com.huanchengfly.tieba.post.ui.page.reply.rememberVoiceRecorder
 import com.huanchengfly.tieba.post.ui.page.reply.withoutPictures
-import com.huanchengfly.tieba.post.ui.widgets.compose.AlertDialog
 import com.huanchengfly.tieba.post.ui.widgets.compose.BaseTextField
 import com.huanchengfly.tieba.post.ui.widgets.compose.Dialog
 import com.huanchengfly.tieba.post.ui.widgets.compose.DialogNegativeButton
@@ -76,6 +75,7 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.VerticalDivider
 import com.huanchengfly.tieba.post.ui.widgets.compose.editor.EditorSheetStyle
 import com.huanchengfly.tieba.post.ui.widgets.compose.editor.HalfHeightEditorSheet
 import com.huanchengfly.tieba.post.ui.widgets.compose.editor.KeyboardSpaceBox
+import com.huanchengfly.tieba.post.ui.widgets.compose.editor.SubmitFailureDialog
 import com.huanchengfly.tieba.post.ui.widgets.compose.editor.rememberEditorSheetState
 import com.huanchengfly.tieba.post.ui.widgets.compose.editor.rememberKeyboardSpace
 import com.huanchengfly.tieba.post.ui.widgets.compose.rememberDialogState
@@ -592,8 +592,9 @@ fun NewThreadPage(
         score = viewModel.score ?: NewScore(),
         onScoreChange = viewModel::onScoreChange
     )
-    FailureDialog(
+    SubmitFailureDialog(
         failure = failure,
+        isReply = false,
         onDismiss = { viewModel.send(NewThreadUiIntent.DismissFailure) }
     )
     RiskWarningDialog(onCancel = { sheetState.close() })
@@ -645,69 +646,6 @@ private fun NewThreadHeader(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun FailureDialog(
-    failure: SubmitFailure?,
-    onDismiss: () -> Unit,
-) {
-    val dialogState = rememberDialogState()
-    // Keeps the text in place while the dialog closes
-    var shownFailure by remember { mutableStateOf(failure) }
-    LaunchedEffect(failure) {
-        if (failure != null) {
-            shownFailure = failure
-            dialogState.show()
-        }
-    }
-    AlertDialog(
-        dialogState = dialogState,
-        onDismiss = onDismiss,
-        confirmText = stringResource(id = R.string.button_ok),
-        title = {
-            Text(
-                text = stringResource(
-                    id = if (shownFailure is SubmitFailure.Unconfirmed) {
-                        R.string.title_new_thread_unconfirmed
-                    } else {
-                        R.string.title_new_thread_failed
-                    }
-                )
-            )
-        }
-    ) {
-        Text(
-            text = when (val current = shownFailure) {
-                is SubmitFailure.UploadFailed -> stringResource(
-                    id = R.string.message_new_thread_upload_failed,
-                    current.imageNumber,
-                    current.message
-                )
-
-                is SubmitFailure.VoiceUploadFailed -> stringResource(
-                    id = R.string.message_new_thread_voice_failed,
-                    current.message
-                )
-
-                is SubmitFailure.Rejected -> stringResource(
-                    id = R.string.message_new_thread_rejected,
-                    current.message,
-                    current.code
-                )
-
-                is SubmitFailure.VerificationRequired ->
-                    stringResource(id = R.string.message_new_thread_verification)
-
-                is SubmitFailure.Unconfirmed -> stringResource(
-                    id = R.string.message_new_thread_unconfirmed,
-                    current.message
-                ).trim()
-
-                null -> ""
-            }
-        )
     }
 }
 

@@ -82,6 +82,7 @@ class ImageUploader(
                 originFile.copyTo(tempFile, true)
             } else {
                 val bitmap = BitmapFactory.decodeFile(filePath)
+                    ?: throw UploadPictureFailedException(message = "无法解码图片，请尝试更换图片")
                 val firstCompressResult = ImageUtil.compressImage(bitmap, quality = 95)
                 tempFile.writeBytes(firstCompressResult)
                 if (firstCompressResult.size > maxSize) {
@@ -116,11 +117,12 @@ class ImageUploader(
         BitmapFactory.decodeFile(filePath, option)
         val width = option.outWidth
         val height = option.outHeight
-        check(width > 0 && height > 0) { "图片宽高不正确" }
+        check(width > 0 && height > 0) { "图片已损坏或格式不受支持" }
         val file = compressImage(filePath, isOriginImage)
         val fileLength = file.length()
         val maxSize = if (isOriginImage) ORIGIN_IMAGE_MAX_SIZE else IMAGE_MAX_SIZE
-        check(fileLength <= maxSize) { "图片大小超过限制" }
+        val maxSizeMb = maxSize / (1024 * 1024)
+        check(fileLength <= maxSize) { "图片大小超过限制（最大 ${maxSizeMb}MB）" }
         val fileMd5 = MD5Util.toMd5(file)
         val isMultipleChunkSize = fileLength % chunkSize == 0L
         val totalChunkNum = fileLength / chunkSize + if (isMultipleChunkSize) 0 else 1
@@ -166,7 +168,7 @@ class ImageUploader(
         return requestBodies.asFlow()
             .flatMapConcat { RetrofitTiebaApi.OFFICIAL_TIEBA_API.uploadPicture(it) }
             .catch {
-                throw UploadPictureFailedException(it.getErrorCode(), it.getErrorMessage())
+                throw UploadPictureFailedException(it.getErrorCode(), it.getErrorMessage(), it)
             }
             .onCompletion {
                 withContext(Dispatchers.IO) {
@@ -185,4 +187,5 @@ class ImageUploader(
 class UploadPictureFailedException(
     override val code: Int = -1,
     override val message: String = "上传图片失败",
-) : TiebaException(message)
+    cause: Throwable? = null,
+) : TiebaException(message, cause)

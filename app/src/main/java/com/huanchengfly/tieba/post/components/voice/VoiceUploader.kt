@@ -43,9 +43,12 @@ object VoiceUploader {
         // Not where the other requests have it, so nobody has looked at it yet
         val error = error as? JsonObject ?: return
         val code = error.number("errno")?.toInt() ?: return
+        if (code == 0) return
         throw UploadVoiceFailedException(
             code,
-            error.text("usermsg") ?: error.text("errmsg") ?: UploadVoiceFailedException.MESSAGE
+            error.text("usermsg")?.takeIf { it.isNotBlank() }
+                ?: error.text("errmsg")?.takeIf { it.isNotBlank() }
+                ?: UploadVoiceFailedException.MESSAGE
         )
     }
 
@@ -63,7 +66,7 @@ internal class VoicePart(
 )
 
 internal fun voiceParts(voice: ByteArray, partSize: Int = PART_SIZE): List<VoicePart> {
-    require(voice.isNotEmpty()) { "The voice is empty" }
+    require(voice.isNotEmpty()) { "录音文件为空，请重新录制" }
     val voiceMd5 = voice.md5()
     val count = (voice.size + partSize - 1) / partSize
     return List(count) { index ->

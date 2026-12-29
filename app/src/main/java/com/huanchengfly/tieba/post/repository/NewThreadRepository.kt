@@ -3,8 +3,6 @@ package com.huanchengfly.tieba.post.repository
 import com.huanchengfly.tieba.post.api.TiebaApi
 import com.huanchengfly.tieba.post.api.models.UploadPictureResultBean
 import com.huanchengfly.tieba.post.api.models.protos.addThread.AddThreadResponse
-import com.huanchengfly.tieba.post.api.retrofit.exception.TiebaApiException
-import com.huanchengfly.tieba.post.api.retrofit.exception.TiebaNotLoggedInException
 import com.huanchengfly.tieba.post.components.voice.UploadedVoice
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -14,6 +12,12 @@ sealed interface NewThreadResult {
     data class Posted(val threadId: Long, val message: String) : NewThreadResult
 
     data object VerificationRequired : NewThreadResult
+
+    /** The account is not logged in or the login session expired. */
+    data class NotLoggedIn(val code: Int, val message: String) : NewThreadResult
+
+    /** The server explicitly refused the thread. */
+    data class Rejected(val code: Int, val message: String) : NewThreadResult
 
     /** The server reported no error but returned no thread ID, e.g. when the thread is held for review. */
     data class Unconfirmed(val message: String) : NewThreadResult
@@ -50,26 +54,57 @@ object NewThreadRepository {
             }
 
     /**
-     * Whether the server definitely refused the thread. After any other error, such as a
-     * timeout, the thread may have been created, so posting it again could duplicate it.
+     * Whether the thread definitely was not created (either the server explicitly refused it, or
+     * the request never left the device). After any other error, such as a read timeout or HTTP
+     * 5xx, the thread may have been created, so posting it again could duplicate it.
      */
     fun isDefiniteFailure(throwable: Throwable): Boolean =
-        throwable is TiebaApiException || throwable is TiebaNotLoggedInException
+        PostSubmissionError.isDefiniteFailure(throwable)
 }
 
 internal fun AddThreadResponse.toNewThreadResult(): NewThreadResult {
     val data = data_
-    val message = data?.msg.orEmpty()
-    val threadId = data?.tid?.toLongOrNull() ?: 0L
-    return when {
-        threadId > 0L -> NewThreadResult.Posted(threadId, message)
+    val errorCode = error?.error_code ?: 0
 
-        data?.info?.need_vcode == "1" ||
-                !data?.info?.vcode_md5.isNullOrEmpty() ||
-                !data?.anti?.vcode_md5.isNullOrEmpty() -> NewThreadResult.VerificationRequired
-
-        else -> NewThreadResult.Unconfirmed(message)
+    if (PostSubmissionError.requiresVerification(data?.info, data?.anti)) {
+        return NewThreadResult.VerificationRequired
     }
+
+    if (errorCode != 0) {
+        val message = PostSubmissionError.buildRejectionMessage(
+            error = error,
+            info = data?.info,
+            antiStat = data?.anti_stat,
+            toast = data?.toast,
+            msg = data?.msg.orEmpty(),
+            preMsg = data?.pre_msg.orEmpty(),
+            extMsg = data?.ext_msg.orEmpty(),
+            colorMsg = data?.color_msg.orEmpty(),
+            isReply = false,
+        )
+        return if (PostSubmissionError.isNotLoggedInCode(errorCode)) {
+            NewThreadResult.NotLoggedIn(errorCode, message)
+        } else {
+            NewThreadResult.Rejected(errorCode, message)
+        }
+    }
+
+    val threadId = data?.tid?.toLongOrNull() ?: 0L
+    if (threadId > 0L) {
+        return NewThreadResult.Posted(threadId, data?.msg.orEmpty())
+    }
+
+    return NewThreadResult.Unconfirmed(
+        PostSubmissionError.extractUnconfirmedDetail(
+            info = data?.info,
+            antiStat = data?.anti_stat,
+            toast = data?.toast,
+            msg = data?.msg.orEmpty(),
+            preMsg = data?.pre_msg.orEmpty(),
+            extMsg = data?.ext_msg.orEmpty(),
+            colorMsg = data?.color_msg.orEmpty(),
+        )
+    )
 }
 
 /** The markup that places an uploaded picture in the content of a post. */

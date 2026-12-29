@@ -104,6 +104,7 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.editor.EditorSheetStyle
 import com.huanchengfly.tieba.post.ui.widgets.compose.editor.FittedEditorSheet
 import com.huanchengfly.tieba.post.ui.widgets.compose.editor.KeyboardSpace
 import com.huanchengfly.tieba.post.ui.widgets.compose.editor.KeyboardSpaceBox
+import com.huanchengfly.tieba.post.ui.widgets.compose.editor.SubmitFailureDialog
 import com.huanchengfly.tieba.post.ui.widgets.compose.editor.rememberEditorSheetState
 import com.huanchengfly.tieba.post.ui.widgets.compose.editor.rememberKeyboardSpace
 import com.huanchengfly.tieba.post.ui.widgets.compose.rememberDialogState
@@ -257,6 +258,10 @@ internal fun ReplyPageContent(
     val isSending by viewModel.uiState.collectPartialAsState(
         prop1 = ReplyUiState::isSending,
         initial = false
+    )
+    val failure by viewModel.uiState.collectPartialAsState(
+        prop1 = ReplyUiState::failure,
+        initial = null
     )
     val isReplying by remember { derivedStateOf { isUploading || isSending } }
     val replySuccess by viewModel.uiState.collectPartialAsState(
@@ -857,6 +862,12 @@ internal fun ReplyPageContent(
             warningDialogState.show()
         }
     }
+
+    SubmitFailureDialog(
+        failure = failure,
+        isReply = true,
+        onDismiss = { viewModel.send(ReplyUiIntent.DismissFailure) }
+    )
 }
 
 @Destination(style = EditorSheetStyle::class)

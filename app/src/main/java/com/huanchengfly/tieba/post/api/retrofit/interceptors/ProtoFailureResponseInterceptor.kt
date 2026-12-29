@@ -10,9 +10,13 @@ object ProtoFailureResponseInterceptor : Interceptor {
     /** These have their data where all the others have the error: it would be taken for one. */
     private val DATA_BEFORE_ERROR = setOf("/c/f/forum/getBawuInfo")
 
+    /** Endpoints whose callers inspect both [ProtoCommonResponse.error] and response data (e.g. anti-spam/vcode info). */
+    private val PASSTHROUGH_ERROR_PATHS = setOf("/c/c/thread/add", "/c/c/post/add")
+
     override fun intercept(chain: Interceptor.Chain): Response {
         val response = chain.proceed(chain.request())
-        if (chain.request().url.encodedPath in DATA_BEFORE_ERROR) return response
+        val path = chain.request().url.encodedPath
+        if (path in DATA_BEFORE_ERROR || path in PASSTHROUGH_ERROR_PATHS) return response
         val body = response.body
         if (!response.isSuccessful || body == null || body.contentLength() == 0L) return response
 
@@ -30,8 +34,10 @@ object ProtoFailureResponseInterceptor : Interceptor {
             inputStream.close()
         }
 
-        if (protoCommonResponse.error != null && protoCommonResponse.error.error_code != 0) {
-            throw TiebaApiException(CommonResponse(protoCommonResponse.error.error_code, protoCommonResponse.error.error_msg))
+        val error = protoCommonResponse.error
+        if (error != null && error.error_code != 0) {
+            val errorMsg = error.user_msg.ifBlank { error.error_msg }
+            throw TiebaApiException(CommonResponse(error.error_code, errorMsg))
         }
         return response
     }

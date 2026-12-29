@@ -4,14 +4,8 @@ import android.net.Uri
 import android.util.Log
 import androidx.compose.runtime.Stable
 import com.huanchengfly.tieba.post.App
-import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.api.models.UploadPictureResultBean
-import com.huanchengfly.tieba.post.api.models.protos.addPost.AddPostResponse
-import com.huanchengfly.tieba.post.api.retrofit.exception.TiebaUnknownException
-import com.huanchengfly.tieba.post.api.retrofit.exception.getErrorCode
-import com.huanchengfly.tieba.post.api.retrofit.exception.getErrorMessage
 import com.huanchengfly.tieba.post.arch.BaseViewModel
-import com.huanchengfly.tieba.post.arch.CommonUiEvent
 import com.huanchengfly.tieba.post.arch.PartialChange
 import com.huanchengfly.tieba.post.arch.PartialChangeProducer
 import com.huanchengfly.tieba.post.arch.UiEvent
@@ -21,23 +15,28 @@ import com.huanchengfly.tieba.post.components.ImageUploader
 import com.huanchengfly.tieba.post.components.voice.RecordedVoice
 import com.huanchengfly.tieba.post.components.voice.VoiceUploader
 import com.huanchengfly.tieba.post.repository.AddPostRepository
+import com.huanchengfly.tieba.post.repository.AddPostResult
 import com.huanchengfly.tieba.post.ui.page.pictureeditor.replacePicture
+import com.huanchengfly.tieba.post.ui.widgets.compose.editor.SubmitFailure
+import com.huanchengfly.tieba.post.ui.widgets.compose.editor.toMediaUploadFailure
+import com.huanchengfly.tieba.post.ui.widgets.compose.editor.toPostSubmitFailure
+import com.huanchengfly.tieba.post.ui.widgets.compose.editor.toVoiceUploadFailure
 import com.huanchengfly.tieba.post.utils.PostImageFile
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.buffer
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapConcat
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
-import kotlinx.coroutines.flow.onStart
 import javax.inject.Inject
 
 enum class ReplyPanelType {
@@ -76,21 +75,6 @@ class ReplyViewModel @Inject constructor() :
 
         is ReplyPartialChange.UploadImages.Success -> ReplyUiEvent.UploadSuccess(partialChange.resultList)
 
-        is ReplyPartialChange.Send.Failure -> CommonUiEvent.Toast(
-            App.INSTANCE.getString(
-                R.string.toast_reply_failed,
-                partialChange.errorCode,
-                partialChange.errorMessage
-            )
-        )
-
-        is ReplyPartialChange.UploadImages.Failure -> CommonUiEvent.Toast(
-            App.INSTANCE.getString(
-                R.string.toast_upload_image_failed,
-                partialChange.errorMessage
-            )
-        )
-
         else -> null
     }
 
@@ -122,12 +106,19 @@ class ReplyViewModel @Inject constructor() :
                     .flatMapConcat { it.producePartialChange() },
                 intentFlow.filterIsInstance<ReplyUiIntent.SetVoice>()
                     .flatMapConcat { flowOf(ReplyPartialChange.SetVoice(it.voice)) },
+                intentFlow.filterIsInstance<ReplyUiIntent.DismissFailure>()
+                    .map { ReplyPartialChange.DismissFailure },
             )
 
-        @OptIn(ExperimentalCoroutinesApi::class)
-        private fun ReplyUiIntent.Send.producePartialChange(): Flow<ReplyPartialChange.Send> {
-            return flow { emit(voice?.let { VoiceUploader.upload(it) }) }
-                .flatMapConcat { uploadedVoice ->
+        private fun ReplyUiIntent.Send.producePartialChange(): Flow<ReplyPartialChange.Send> =
+            flow {
+                emit(ReplyPartialChange.Send.Start)
+                val uploadedVoice = catching { voice?.let { VoiceUploader.upload(it) } }.getOrElse {
+                    Log.i("ReplyViewModel", "voice upload failure: ${it.message}")
+                    emit(ReplyPartialChange.Send.Failure(it.toVoiceUploadFailure()))
+                    return@flow
+                }
+                val result = catching {
                     AddPostRepository.addPost(
                         content,
                         forumId,
@@ -138,47 +129,73 @@ class ReplyViewModel @Inject constructor() :
                         subPostId = subPostId,
                         replyUserId = replyUserId,
                         voice = uploadedVoice
+                    ).first()
+                }
+                emit(
+                    result.fold(
+                        onSuccess = {
+                            when (it) {
+                                is AddPostResult.Posted -> ReplyPartialChange.Send.Success(
+                                    threadId = it.threadId,
+                                    postId = it.postId,
+                                    expInc = it.expInc
+                                )
+
+                                is AddPostResult.VerificationRequired ->
+                                    ReplyPartialChange.Send.Failure(SubmitFailure.VerificationRequired)
+
+                                is AddPostResult.NotLoggedIn ->
+                                    ReplyPartialChange.Send.Failure(
+                                        SubmitFailure.NotLoggedIn(it.code, it.message)
+                                    )
+
+                                is AddPostResult.Rejected ->
+                                    ReplyPartialChange.Send.Failure(
+                                        SubmitFailure.Rejected(it.code, it.message)
+                                    )
+
+                                is AddPostResult.Unconfirmed ->
+                                    ReplyPartialChange.Send.Failure(
+                                        SubmitFailure.Unconfirmed(it.message)
+                                    )
+                            }
+                        },
+                        onFailure = {
+                            Log.i("ReplyViewModel", "failure: ${it.message}")
+                            it.printStackTrace()
+                            ReplyPartialChange.Send.Failure(it.toPostSubmitFailure())
+                        }
                     )
-                }
-                .map<AddPostResponse, ReplyPartialChange.Send> {
-                    if (it.data_ == null) throw TiebaUnknownException
-                    ReplyPartialChange.Send.Success(
-                        threadId = it.data_.tid,
-                        postId = it.data_.pid,
-                        expInc = it.data_.exp?.inc.orEmpty()
-                    )
-                }
-                .onStart { emit(ReplyPartialChange.Send.Start) }
-                .catch {
-                    Log.i("ReplyViewModel", "failure: ${it.message}")
-                    it.printStackTrace()
-                    emit(ReplyPartialChange.Send.Failure(it.getErrorCode(), it.getErrorMessage()))
-                }
-        }
+                )
+            }
 
         private fun ReplyUiIntent.UploadImages.producePartialChange(): Flow<ReplyPartialChange.UploadImages> =
             flow {
+                emit(ReplyPartialChange.UploadImages.Start)
                 val results = mutableListOf<UploadPictureResultBean>()
+                var uploadFailure: SubmitFailure? = null
                 uploadPictures(imageUris, uploads) { uploadImage(it) }.collect { step ->
                     emit(ReplyPartialChange.UploadImages.Progress(step.image, step.upload))
                     when (step.upload) {
                         is ImageUpload.Done -> results += step.upload.result
-                        is ImageUpload.Failed -> throw step.upload.error
+                        is ImageUpload.Failed -> {
+                            step.upload.error.printStackTrace()
+                            uploadFailure = step.upload.error.toMediaUploadFailure(
+                                imageNumber = step.index + 1,
+                                isScoreItem = false
+                            )
+                        }
+
                         ImageUpload.Uploading -> {}
                     }
                 }
-                emit(ReplyPartialChange.UploadImages.Success(results))
-            }
-                .onStart { emit(ReplyPartialChange.UploadImages.Start) }
-                .catch {
-                    it.printStackTrace()
-                    emit(
-                        ReplyPartialChange.UploadImages.Failure(
-                            it.getErrorCode(),
-                            it.getErrorMessage()
-                        )
-                    )
+                val failure = uploadFailure
+                if (failure != null) {
+                    emit(ReplyPartialChange.UploadImages.Failure(failure))
+                } else {
+                    emit(ReplyPartialChange.UploadImages.Success(results))
                 }
+            }
 
         private suspend fun ReplyUiIntent.UploadImages.uploadImage(uri: String): UploadPictureResultBean {
             val image = PostImageFile.create(App.INSTANCE, Uri.parse(uri), isOriginImage)
@@ -189,6 +206,9 @@ class ReplyViewModel @Inject constructor() :
                 image.file.delete()
             }
         }
+
+        private inline fun <T> catching(block: () -> T): Result<T> =
+            runCatching(block).onFailure { if (it is CancellationException) throw it }
 
         private fun ReplyUiIntent.SwitchPanel.producePartialChange() =
             flowOf(ReplyPartialChange.SwitchPanel(panelType))
@@ -239,19 +259,21 @@ sealed interface ReplyUiIntent : UiIntent {
     data class ReplaceImage(val original: String, val edited: String) : ReplyUiIntent
 
     data class ToggleIsOriginImage(val isOriginImage: Boolean) : ReplyUiIntent
+
+    data object DismissFailure : ReplyUiIntent
 }
 
 sealed interface ReplyPartialChange : PartialChange<ReplyUiState> {
     sealed class UploadImages : ReplyPartialChange {
         override fun reduce(oldState: ReplyUiState): ReplyUiState = when (this) {
-            is Start -> oldState.copy(isUploading = true)
+            is Start -> oldState.copy(isUploading = true, failure = null)
             is Progress -> oldState.copy(uploads = oldState.uploads.put(image, upload))
             is Success -> oldState.copy(
                 isUploading = false,
                 uploadImageResultList = resultList.toImmutableList()
             )
 
-            is Failure -> oldState.copy(isUploading = false)
+            is Failure -> oldState.copy(isUploading = false, failure = failure)
         }
 
         object Start : UploadImages()
@@ -260,18 +282,19 @@ sealed interface ReplyPartialChange : PartialChange<ReplyUiState> {
 
         data class Success(val resultList: List<UploadPictureResultBean>) : UploadImages()
 
-        data class Failure(
-            val errorCode: Int,
-            val errorMessage: String
-        ) : UploadImages()
+        data class Failure(val failure: SubmitFailure) : UploadImages()
     }
 
     sealed class Send : ReplyPartialChange {
         override fun reduce(oldState: ReplyUiState): ReplyUiState {
             return when (this) {
-                is Start -> oldState.copy(isSending = true)
+                is Start -> oldState.copy(isSending = true, failure = null)
                 is Success -> oldState.copy(isSending = false, replySuccess = true)
-                is Failure -> oldState.copy(isSending = false, replySuccess = false)
+                is Failure -> oldState.copy(
+                    isSending = false,
+                    replySuccess = false,
+                    failure = failure
+                )
             }
         }
 
@@ -283,10 +306,7 @@ sealed interface ReplyPartialChange : PartialChange<ReplyUiState> {
             val expInc: String
         ) : Send()
 
-        data class Failure(
-            val errorCode: Int,
-            val errorMessage: String
-        ) : Send()
+        data class Failure(val failure: SubmitFailure) : Send()
     }
 
     data class SwitchPanel(val panelType: ReplyPanelType) : ReplyPartialChange {
@@ -337,12 +357,18 @@ sealed interface ReplyPartialChange : PartialChange<ReplyUiState> {
         override fun reduce(oldState: ReplyUiState): ReplyUiState =
             oldState.copy(isOriginImage = isOriginImage, uploads = noImageUploads())
     }
+
+    data object DismissFailure : ReplyPartialChange {
+        override fun reduce(oldState: ReplyUiState): ReplyUiState =
+            oldState.copy(failure = null)
+    }
 }
 
 data class ReplyUiState(
     val isSending: Boolean = false,
     val replySuccess: Boolean = false,
     val replyPanelType: ReplyPanelType = ReplyPanelType.NONE,
+    val failure: SubmitFailure? = null,
 
     val isUploading: Boolean = false,
     val isOriginImage: Boolean = false,

@@ -187,17 +187,18 @@ sealed interface ForumUiIntent : UiIntent {
 sealed interface ForumPartialChange : PartialChange<ForumUiState> {
     sealed class Load : ForumPartialChange {
         override fun reduce(oldState: ForumUiState): ForumUiState = when (this) {
-            Start -> oldState.copy(isLoading = true)
+            Start -> oldState.copy(isLoading = true, isError = false, error = null)
             is Success -> oldState.copy(
                 isLoading = true,
                 isError = false,
+                error = null,
                 forum = forum.wrapImmutable(),
                 tbs = tbs,
                 sections = sections,
                 cover = cover
             )
 
-            is Failure -> oldState.copy(isLoading = false, isError = true)
+            is Failure -> oldState.copy(isLoading = false, isError = true, error = error)
         }
 
         object Start : Load()
@@ -300,6 +301,7 @@ sealed interface ForumPartialChange : PartialChange<ForumUiState> {
 data class ForumUiState(
     val isLoading: Boolean = false,
     val isError: Boolean = false,
+    val error: Throwable? = null,
     val forum: ImmutableHolder<ForumInfo>? = null,
     val tbs: String? = null,
     /** Null until the forum has loaded. */

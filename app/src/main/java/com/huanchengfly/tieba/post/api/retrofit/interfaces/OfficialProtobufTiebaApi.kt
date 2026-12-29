@@ -97,11 +97,13 @@ interface OfficialProtobufTiebaApi {
         @Body body: MyMultipartBody,
     ): Flow<GetStickerResponse>
 
+    @Headers("${ApiHeader.FORCE_LOGIN}: ${ApiHeader.FORCE_LOGIN_TRUE}")
     @POST("/c/c/post/add?cmd=309731&format=protobuf")
     fun addPostFlow(
         @Body body: MyMultipartBody,
     ): Flow<AddPostResponse>
 
+    @Headers("${ApiHeader.FORCE_LOGIN}: ${ApiHeader.FORCE_LOGIN_TRUE}")
     @POST("/c/c/thread/add?cmd=309730&format=protobuf")
     fun addThreadFlow(
         @Body body: MyMultipartBody,

@@ -7,8 +7,11 @@ import com.huanchengfly.tieba.post.utils.isNetworkConnected
 import okhttp3.Interceptor
 import okhttp3.Response
 import java.io.IOException
+import java.net.ConnectException
+import java.net.NoRouteToHostException
 import java.net.SocketException
 import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import javax.net.ssl.SSLHandshakeException
 
 object ConnectivityInterceptor : Interceptor {
@@ -18,14 +21,21 @@ object ConnectivityInterceptor : Interceptor {
         val exception = response.exceptionOrNull()
 
         return when {
+            (exception is UnknownHostException || exception is ConnectException || exception is NoRouteToHostException) && isNetworkConnected() -> throw NoConnectivityException(
+                App.INSTANCE.getString(R.string.connectivity_unreachable),
+                isTimeout = false
+            )
+
             (exception is SocketTimeoutException || exception is SocketException || exception is SSLHandshakeException) && isNetworkConnected() -> throw NoConnectivityException(
-                App.INSTANCE.getString(R.string.connectivity_timeout)
+                App.INSTANCE.getString(R.string.connectivity_timeout),
+                isTimeout = true
             )
 
             exception is IOException && !isNetworkConnected() -> throw NoConnectivityException(
                 App.INSTANCE.getString(
                     R.string.no_internet_connectivity
-                )
+                ),
+                isTimeout = false
             )
 
             else -> response.getOrThrow()

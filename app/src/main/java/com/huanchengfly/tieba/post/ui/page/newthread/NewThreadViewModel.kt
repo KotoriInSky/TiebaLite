@@ -9,8 +9,6 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewModelScope
 import com.huanchengfly.tieba.post.App
 import com.huanchengfly.tieba.post.api.models.UploadPictureResultBean
-import com.huanchengfly.tieba.post.api.retrofit.exception.getErrorCode
-import com.huanchengfly.tieba.post.api.retrofit.exception.getErrorMessage
 import com.huanchengfly.tieba.post.arch.BaseViewModel
 import com.huanchengfly.tieba.post.arch.PartialChange
 import com.huanchengfly.tieba.post.arch.PartialChangeProducer
@@ -36,6 +34,10 @@ import com.huanchengfly.tieba.post.ui.page.reply.fillPictureMarks
 import com.huanchengfly.tieba.post.ui.page.reply.noImageUploads
 import com.huanchengfly.tieba.post.ui.page.reply.uploadPictures
 import com.huanchengfly.tieba.post.ui.page.reply.withoutPictures
+import com.huanchengfly.tieba.post.ui.widgets.compose.editor.SubmitFailure
+import com.huanchengfly.tieba.post.ui.widgets.compose.editor.toMediaUploadFailure
+import com.huanchengfly.tieba.post.ui.widgets.compose.editor.toPostSubmitFailure
+import com.huanchengfly.tieba.post.ui.widgets.compose.editor.toVoiceUploadFailure
 import com.huanchengfly.tieba.post.utils.PostImageFile
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.collections.immutable.ImmutableList
@@ -240,7 +242,10 @@ class NewThreadViewModel @Inject constructor() :
 
                         is ImageUpload.Done -> images += upload.result
                         is ImageUpload.Failed -> uploadFailure =
-                            SubmitFailure.UploadFailed(index + 1, upload.error.getErrorMessage())
+                            upload.error.toMediaUploadFailure(
+                                imageNumber = index + 1,
+                                isScoreItem = score != null
+                            )
                     }
                 }
                 uploadFailure?.let {
@@ -251,11 +256,7 @@ class NewThreadViewModel @Inject constructor() :
                 emit(NewThreadPartialChange.Submit.Posting)
                 // Nothing has been posted if this fails
                 val uploadedVoice = catching { voice?.let { VoiceUploader.upload(it) } }.getOrElse {
-                    emit(
-                        NewThreadPartialChange.Submit.Failure(
-                            SubmitFailure.VoiceUploadFailed(it.getErrorMessage())
-                        )
-                    )
+                    emit(NewThreadPartialChange.Submit.Failure(it.toVoiceUploadFailure()))
                     return@flow
                 }
                 val content = if (score != null) {
@@ -285,6 +286,16 @@ class NewThreadViewModel @Inject constructor() :
                                 is NewThreadResult.VerificationRequired ->
                                     NewThreadPartialChange.Submit.Failure(SubmitFailure.VerificationRequired)
 
+                                is NewThreadResult.NotLoggedIn ->
+                                    NewThreadPartialChange.Submit.Failure(
+                                        SubmitFailure.NotLoggedIn(it.code, it.message)
+                                    )
+
+                                is NewThreadResult.Rejected ->
+                                    NewThreadPartialChange.Submit.Failure(
+                                        SubmitFailure.Rejected(it.code, it.message)
+                                    )
+
                                 is NewThreadResult.Unconfirmed ->
                                     NewThreadPartialChange.Submit.Failure(
                                         SubmitFailure.Unconfirmed(it.message)
@@ -292,13 +303,7 @@ class NewThreadViewModel @Inject constructor() :
                             }
                         },
                         onFailure = {
-                            NewThreadPartialChange.Submit.Failure(
-                                if (NewThreadRepository.isDefiniteFailure(it)) {
-                                    SubmitFailure.Rejected(it.getErrorCode(), it.getErrorMessage())
-                                } else {
-                                    SubmitFailure.Unconfirmed(it.getErrorMessage())
-                                }
-                            )
+                            NewThreadPartialChange.Submit.Failure(it.toPostSubmitFailure())
                         }
                     )
                 )
@@ -355,20 +360,6 @@ sealed interface NewThreadUiIntent : UiIntent {
     data class SetVoice(val voice: RecordedVoice?) : NewThreadUiIntent
 
     data object DismissFailure : NewThreadUiIntent
-}
-
-sealed interface SubmitFailure {
-    data class UploadFailed(val imageNumber: Int, val message: String) : SubmitFailure
-
-    data class VoiceUploadFailed(val message: String) : SubmitFailure
-
-    /** The server refused the thread. */
-    data class Rejected(val code: Int, val message: String) : SubmitFailure
-
-    data object VerificationRequired : SubmitFailure
-
-    /** The thread may have been created. */
-    data class Unconfirmed(val message: String) : SubmitFailure
 }
 
 sealed interface NewThreadPartialChange : PartialChange<NewThreadUiState> {
