@@ -19,6 +19,7 @@ import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
+import com.huanchengfly.tieba.post.ui.widgets.compose.AppToast
 import com.huanchengfly.tieba.post.utils.GsonUtil
 import com.huanchengfly.tieba.post.utils.MD5Util
 import kotlinx.collections.immutable.ImmutableList
@@ -106,7 +107,7 @@ inline fun <reified T : Activity> Fragment.goToActivity(pre: Intent.() -> Unit) 
 }
 
 fun Context.toastShort(text: String) {
-    runCatching { Toast.makeText(this, text, Toast.LENGTH_SHORT).show() }
+    AppToast.show(this, text, Toast.LENGTH_SHORT)
 }
 
 fun Context.toastShort(resId: Int, vararg args: Any) {

@@ -3,14 +3,16 @@ package com.huanchengfly.tieba.post.arch
 import android.content.Intent
 import android.os.Bundle
 import android.os.Parcelable
-import android.widget.Toast
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -21,6 +23,8 @@ import com.huanchengfly.tieba.post.ui.common.windowsizeclass.WindowSizeClass
 import com.huanchengfly.tieba.post.ui.common.windowsizeclass.calculateWindowSizeClass
 import com.huanchengfly.tieba.post.ui.utils.SystemUiController
 import com.huanchengfly.tieba.post.ui.utils.rememberSystemUiController
+import com.huanchengfly.tieba.post.ui.widgets.compose.AppToast
+import com.huanchengfly.tieba.post.ui.widgets.compose.AppToastHost
 import com.huanchengfly.tieba.post.utils.AccountUtil.LocalAccountProvider
 import com.huanchengfly.tieba.post.utils.ThemeUtil
 
@@ -83,12 +87,15 @@ abstract class BaseComposeActivity : BaseActivity() {
                     onCreateContent(systemUiController)
                 }
 
-                LocalAccountProvider {
-                    CompositionLocalProvider(
-                        LocalWindowSizeClass provides calculateWindowSizeClass(activity = this)
-                    ) {
-                        Content()
+                Box(modifier = Modifier.fillMaxSize()) {
+                    LocalAccountProvider {
+                        CompositionLocalProvider(
+                            LocalWindowSizeClass provides calculateWindowSizeClass(activity = this@BaseComposeActivity)
+                        ) {
+                            Content()
+                        }
                     }
+                    AppToastHost()
                 }
             }
         }
@@ -109,7 +116,7 @@ abstract class BaseComposeActivity : BaseActivity() {
     fun handleCommonEvent(event: CommonUiEvent) {
         when (event) {
             is CommonUiEvent.Toast -> {
-                Toast.makeText(this, event.message, event.length).show()
+                AppToast.show(this, event.message, event.length)
             }
 
             else -> {}

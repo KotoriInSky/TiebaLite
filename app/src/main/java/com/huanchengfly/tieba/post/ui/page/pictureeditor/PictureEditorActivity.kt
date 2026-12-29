@@ -7,13 +7,17 @@ import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.core.view.WindowCompat
 import com.huanchengfly.tieba.post.activities.BaseActivity
 import com.huanchengfly.tieba.post.ui.common.theme.compose.TiebaLiteTheme
 import com.huanchengfly.tieba.post.ui.utils.rememberSystemUiController
+import com.huanchengfly.tieba.post.ui.widgets.compose.AppToastHost
 
 /** The addresses of the picture before and after. */
 class EditedPicture(val original: String, val edited: String)
@@ -75,7 +79,10 @@ class PictureEditorActivity : BaseActivity() {
                     }
                     if (result != null) finish()
                 }
-                PictureEditorPage(viewModel = viewModel, onClose = { finish() })
+                Box(modifier = Modifier.fillMaxSize()) {
+                    PictureEditorPage(viewModel = viewModel, onClose = { finish() })
+                    AppToastHost()
+                }
             }
         }
     }

@@ -42,6 +42,8 @@ import com.huanchengfly.tieba.post.api.retrofit.exception.getErrorMessage
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
 import com.huanchengfly.tieba.post.ui.page.webview.MyWebChromeClient
 import com.huanchengfly.tieba.post.ui.page.webview.MyWebViewClient
+import com.huanchengfly.tieba.post.ui.page.webview.WebViewPromptController
+import com.huanchengfly.tieba.post.ui.page.webview.WebViewPromptHost
 import com.huanchengfly.tieba.post.ui.page.webview.isInternalHost
 import com.huanchengfly.tieba.post.ui.widgets.compose.BackNavigationIcon
 import com.huanchengfly.tieba.post.ui.widgets.compose.ClickMenu
@@ -82,6 +84,7 @@ fun LoginPage(
     val coroutineScope = rememberCoroutineScope()
     val webViewState = rememberSaveableWebViewState()
     val webViewNavigator = rememberWebViewNavigator()
+    val promptController = remember { WebViewPromptController() }
     var loaded by rememberSaveable {
         mutableStateOf(false)
     }
@@ -215,14 +218,17 @@ fun LoginPage(
                         displayZoomControls = false
                     }
                 },
-                client = remember(navigator) {
+                client = remember(navigator, promptController) {
                     LoginWebViewClient(
                         navigator,
                         coroutineScope,
-                        snackbarHostState
+                        snackbarHostState,
+                        promptController
                     )
                 },
-                chromeClient = remember { MyWebChromeClient(context, coroutineScope) }
+                chromeClient = remember(promptController) {
+                    MyWebChromeClient(context, coroutineScope, promptController)
+                }
             )
 
             if (isLoading) {
@@ -233,13 +239,16 @@ fun LoginPage(
             }
         }
     }
+
+    WebViewPromptHost(controller = promptController)
 }
 
 class LoginWebViewClient(
     nativeNavigator: DestinationsNavigator? = null,
     val coroutineScope: CoroutineScope,
     val snackbarHostState: SnackbarHostState,
-) : MyWebViewClient(nativeNavigator) {
+    promptController: WebViewPromptController? = null,
+) : MyWebViewClient(nativeNavigator, promptController) {
     private var isLoadingAccount = false
 
     override fun injectCookies(url: String) {}

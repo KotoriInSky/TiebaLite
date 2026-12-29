@@ -20,7 +20,6 @@ import android.text.TextUtils
 import android.util.Base64
 import android.webkit.URLUtil
 import android.widget.ImageView
-import android.widget.Toast
 import androidx.annotation.IntDef
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -36,6 +35,7 @@ import com.github.panpf.sketch.transform.RoundedCornersTransformation
 import com.huanchengfly.tieba.post.App.Companion.INSTANCE
 import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.dpToPxFloat
+import com.huanchengfly.tieba.post.ui.widgets.compose.AppToast
 import com.huanchengfly.tieba.post.utils.PermissionUtils.PermissionData
 import com.huanchengfly.tieba.post.utils.PermissionUtils.askPermission
 import com.huanchengfly.tieba.post.utils.ThemeUtil.isNightMode
@@ -329,11 +329,10 @@ object ImageUtil {
                             }
                         }
                         withContext(Dispatchers.Main) {
-                            Toast.makeText(
+                            AppToast.show(
                                 appContext,
-                                appContext.getString(R.string.toast_photo_saved, relativePath),
-                                Toast.LENGTH_SHORT
-                            ).show()
+                                appContext.getString(R.string.toast_photo_saved, relativePath)
+                            )
                         }
                     } catch (e: Exception) {
                         e.printStackTrace()
@@ -378,11 +377,10 @@ object ImageUtil {
                             )
                         )
                         withContext(Dispatchers.Main) {
-                            Toast.makeText(
+                            AppToast.show(
                                 appContext,
-                                appContext.getString(R.string.toast_photo_saved, destFile.path),
-                                Toast.LENGTH_SHORT
-                            ).show()
+                                appContext.getString(R.string.toast_photo_saved, destFile.path)
+                            )
                         }
                     }
                 }

@@ -39,6 +39,7 @@ class VoicePlayerView @JvmOverloads constructor(
     private lateinit var progressBar: ProgressBar
 
     var url: String? = null
+    var onLongClickDownload: (() -> Unit)? = null
 
     var isMini = false
         set(value) {
@@ -136,9 +137,25 @@ class VoicePlayerView @JvmOverloads constructor(
         else animationView.pauseAnimation()
     }
 
+    fun downloadAudio() {
+        val audioUrl = url ?: return
+        val uri = Uri.parse(audioUrl)
+        val md5 = uri.getQueryParameter("voice_md5")
+        FileUtil.downloadBySystem(
+            context,
+            FileUtil.FILE_TYPE_AUDIO,
+            audioUrl,
+            (md5 ?: System.currentTimeMillis().toString()) + ".mp3"
+        )
+    }
+
     override fun onLongClick(v: View): Boolean {
         // Not for one that was recorded here
         if (url?.startsWith("http") != true) return false
+        if (onLongClickDownload != null) {
+            onLongClickDownload?.invoke()
+            return true
+        }
         val popupMenu = PopupUtil.create(this)
         popupMenu.inflate(R.menu.menu_audio_long_click)
         popupMenu.setOnMenuItemClickListener(this)
@@ -148,16 +165,7 @@ class VoicePlayerView @JvmOverloads constructor(
 
     override fun onMenuItemClick(item: MenuItem): Boolean {
         if (item.itemId == R.id.menu_download) {
-            if (url != null) {
-                val uri = Uri.parse(url)
-                val md5 = uri.getQueryParameter("voice_md5")
-                FileUtil.downloadBySystem(
-                    context,
-                    FileUtil.FILE_TYPE_AUDIO,
-                    url,
-                    (md5 ?: System.currentTimeMillis().toString()) + ".mp3"
-                )
-            }
+            downloadAudio()
             return true
         }
         return false

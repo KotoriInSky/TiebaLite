@@ -52,6 +52,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
+import com.huanchengfly.tieba.post.ui.widgets.compose.AppToastHost
 import com.huanchengfly.tieba.post.ui.widgets.compose.ProvideContentColor
 import com.huanchengfly.tieba.post.ui.widgets.compose.dialogs.getActivityWindow
 import com.huanchengfly.tieba.post.ui.widgets.compose.dialogs.getDialogWindow
@@ -377,8 +378,10 @@ private fun EditorSheetWindow(
             .fillMaxSize()
             .drawBehind { drawRect(Color.Black, alpha = ScrimAlpha * state.visibleFraction) }
             .pointerInput(state) { detectTapGestures { currentOnBack() } },
-        content = content
-    )
+    ) {
+        content()
+        AppToastHost()
+    }
 }
 
 private fun hideKeyboard(window: android.view.Window?, view: View) {

@@ -5,7 +5,8 @@ import android.os.Handler;
 import android.util.Log;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
-import android.widget.Toast;
+
+import com.huanchengfly.tieba.post.ui.widgets.compose.AppToast;
 
 public class TiebaLiteJavaScript {
     public static final String TAG = "JsBridge";
@@ -22,7 +23,7 @@ public class TiebaLiteJavaScript {
     @JavascriptInterface
     public void toast(final String text) {
         handler.post(() -> {
-            Toast.makeText(context, text, Toast.LENGTH_SHORT).show();
+            AppToast.show(context, text);
         });
     }
 

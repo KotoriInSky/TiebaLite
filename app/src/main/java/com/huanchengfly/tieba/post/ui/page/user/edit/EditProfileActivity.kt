@@ -72,6 +72,7 @@ import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
 import com.huanchengfly.tieba.post.ui.common.theme.compose.TiebaLiteTheme
 import com.huanchengfly.tieba.post.ui.common.theme.utils.ThemeUtils
 import com.huanchengfly.tieba.post.ui.utils.rememberSystemUiController
+import com.huanchengfly.tieba.post.ui.widgets.compose.AppToastHost
 import com.huanchengfly.tieba.post.ui.widgets.compose.ActionItem
 import com.huanchengfly.tieba.post.ui.widgets.compose.BackNavigationIcon
 import com.huanchengfly.tieba.post.ui.widgets.compose.BaseTextField
@@ -205,7 +206,10 @@ class EditProfileActivity : BaseActivity() {
                         )
                     }
                 }
-                PageEditProfile(viewModel, onBackPressed = { onBackPressed() })
+                Box(modifier = Modifier.fillMaxSize()) {
+                    PageEditProfile(viewModel, onBackPressed = { onBackPressed() })
+                    AppToastHost()
+                }
             }
         }
         handler.post {

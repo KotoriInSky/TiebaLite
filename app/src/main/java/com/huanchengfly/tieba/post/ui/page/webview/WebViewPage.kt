@@ -15,13 +15,20 @@ import android.webkit.WebView
 import androidx.browser.customtabs.CustomTabColorSchemeParams
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.Checkbox
+import androidx.compose.material.CheckboxDefaults
 import androidx.compose.material.DropdownMenuItem
 import androidx.compose.material.Icon
 import androidx.compose.material.LinearProgressIndicator
@@ -33,6 +40,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -42,7 +50,9 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.getSystemService
@@ -61,6 +71,10 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.AccompanistWebChromeClient
 import com.huanchengfly.tieba.post.ui.widgets.compose.AccompanistWebViewClient
 import com.huanchengfly.tieba.post.ui.widgets.compose.BackNavigationIcon
 import com.huanchengfly.tieba.post.ui.widgets.compose.ClickMenu
+import com.huanchengfly.tieba.post.ui.widgets.compose.Dialog
+import com.huanchengfly.tieba.post.ui.widgets.compose.DialogNegativeButton
+import com.huanchengfly.tieba.post.ui.widgets.compose.DialogPositiveButton
+import com.huanchengfly.tieba.post.ui.widgets.compose.DialogState
 import com.huanchengfly.tieba.post.ui.widgets.compose.LazyLoad
 import com.huanchengfly.tieba.post.ui.widgets.compose.LoadingState
 import com.huanchengfly.tieba.post.ui.widgets.compose.MyScaffold
@@ -73,6 +87,7 @@ import com.huanchengfly.tieba.post.utils.AccountUtil
 import com.huanchengfly.tieba.post.utils.DialogUtil
 import com.huanchengfly.tieba.post.utils.PermissionUtils
 import com.huanchengfly.tieba.post.utils.PermissionUtils.PermissionData
+import com.huanchengfly.tieba.post.utils.SharedPreferencesUtil
 import com.huanchengfly.tieba.post.utils.TiebaUtil
 import com.huanchengfly.tieba.post.utils.appPreferences
 import com.huanchengfly.tieba.post.utils.compose.launchActivityForResult
@@ -99,6 +114,7 @@ fun WebViewPage(
     val coroutineScope = rememberCoroutineScope()
     val webViewState = rememberSaveableWebViewState()
     val webViewNavigator = rememberWebViewNavigator()
+    val promptController = remember { WebViewPromptController() }
     var loaded by rememberSaveable {
         mutableStateOf(false)
     }
@@ -254,8 +270,12 @@ fun WebViewPage(
                         displayZoomControls = false
                     }
                 },
-                client = remember(navigator) { MyWebViewClient(navigator) },
-                chromeClient = remember { MyWebChromeClient(context, coroutineScope) }
+                client = remember(navigator, promptController) {
+                    MyWebViewClient(navigator, promptController)
+                },
+                chromeClient = remember(promptController) {
+                    MyWebChromeClient(context, coroutineScope, promptController)
+                }
             )
 
             if (isLoading) {
@@ -266,6 +286,8 @@ fun WebViewPage(
             }
         }
     }
+
+    WebViewPromptHost(controller = promptController)
 }
 
 fun isTiebaHost(host: String): Boolean {
@@ -281,8 +303,277 @@ fun isInternalHost(host: String): Boolean {
             host.contains("m.help.baidu.com")
 }
 
+sealed interface WebViewPrompt {
+    data class JsAlert(
+        val message: String?,
+        val result: JsResult?,
+    ) : WebViewPrompt
+
+    data class JsConfirm(
+        val title: String,
+        val message: String?,
+        val result: JsResult,
+    ) : WebViewPrompt
+
+    data class Permission(
+        val bean: PermissionBean,
+        val onGranted: (Boolean) -> Unit,
+        val onDenied: (Boolean) -> Unit,
+    ) : WebViewPrompt
+}
+
+class WebViewPromptController {
+    private val queue = ArrayDeque<WebViewPrompt>()
+    private var currentResolved = false
+
+    internal var currentPrompt by mutableStateOf<WebViewPrompt?>(null)
+        private set
+
+    fun requestPermission(
+        context: Context,
+        bean: PermissionBean,
+        onGranted: (Boolean) -> Unit = {},
+        onDenied: (Boolean) -> Unit = {},
+    ) {
+        val sp = SharedPreferencesUtil.get(context, SharedPreferencesUtil.SP_PERMISSION)
+        when (sp.getInt("${bean.data}_${bean.id}", PermissionDialog.STATE_UNSET)) {
+            PermissionDialog.STATE_ALLOW -> onGranted(true)
+            PermissionDialog.STATE_DENIED -> onDenied(true)
+            else -> enqueue(WebViewPrompt.Permission(bean, onGranted, onDenied))
+        }
+    }
+
+    fun showJsAlert(message: String?, result: JsResult?) {
+        enqueue(WebViewPrompt.JsAlert(message, result))
+    }
+
+    fun showJsConfirm(title: String, message: String?, result: JsResult) {
+        enqueue(WebViewPrompt.JsConfirm(title, message, result))
+    }
+
+    internal fun resolvePrompt(prompt: WebViewPrompt, action: () -> Unit) {
+        if (currentPrompt === prompt && !currentResolved) {
+            currentResolved = true
+            action()
+        }
+    }
+
+    internal fun onPromptDismissed(prompt: WebViewPrompt) {
+        if (currentPrompt === prompt) {
+            if (!currentResolved) {
+                currentResolved = true
+                cancelPrompt(prompt)
+            }
+            currentPrompt = queue.removeFirstOrNull()
+            currentResolved = false
+        }
+    }
+
+    fun dismissAll() {
+        currentPrompt?.let { prompt ->
+            if (!currentResolved) {
+                currentResolved = true
+                cancelPrompt(prompt)
+            }
+        }
+        currentPrompt = null
+        currentResolved = false
+        while (queue.isNotEmpty()) {
+            cancelPrompt(queue.removeFirst())
+        }
+    }
+
+    private fun enqueue(prompt: WebViewPrompt) {
+        if (currentPrompt == null) {
+            currentPrompt = prompt
+            currentResolved = false
+        } else {
+            queue.addLast(prompt)
+        }
+    }
+
+    private fun cancelPrompt(prompt: WebViewPrompt) {
+        when (prompt) {
+            is WebViewPrompt.JsAlert -> prompt.result?.cancel()
+            is WebViewPrompt.JsConfirm -> prompt.result.cancel()
+            is WebViewPrompt.Permission -> prompt.onDenied(false)
+        }
+    }
+}
+
+@Composable
+fun WebViewPromptHost(controller: WebViewPromptController) {
+    DisposableEffect(controller) {
+        onDispose {
+            controller.dismissAll()
+        }
+    }
+
+    val prompt = controller.currentPrompt ?: return
+    val context = LocalContext.current
+
+    key(prompt) {
+        val dialogState = remember { DialogState().apply { show() } }
+        when (prompt) {
+            is WebViewPrompt.JsAlert -> {
+                Dialog(
+                    dialogState = dialogState,
+                    onDismiss = { controller.onPromptDismissed(prompt) },
+                    cancelable = false,
+                    cancelableOnTouchOutside = false,
+                    buttons = {
+                        DialogPositiveButton(
+                            text = stringResource(id = R.string.button_sure_default),
+                            onClick = {
+                                controller.resolvePrompt(prompt) {
+                                    prompt.result?.confirm()
+                                }
+                            },
+                        )
+                    },
+                ) {
+                    Text(
+                        text = prompt.message.orEmpty(),
+                        modifier = Modifier.padding(horizontal = 24.dp),
+                        style = MaterialTheme.typography.body1,
+                    )
+                }
+            }
+
+            is WebViewPrompt.JsConfirm -> {
+                Dialog(
+                    dialogState = dialogState,
+                    onDismiss = { controller.onPromptDismissed(prompt) },
+                    title = {
+                        Text(text = prompt.title)
+                    },
+                    buttons = {
+                        DialogPositiveButton(
+                            text = stringResource(id = android.R.string.ok),
+                            onClick = {
+                                controller.resolvePrompt(prompt) {
+                                    prompt.result.confirm()
+                                }
+                            },
+                        )
+                        DialogNegativeButton(
+                            text = stringResource(id = android.R.string.cancel),
+                            onClick = {
+                                controller.resolvePrompt(prompt) {
+                                    prompt.result.cancel()
+                                }
+                            },
+                        )
+                    },
+                ) {
+                    Text(
+                        text = prompt.message.orEmpty(),
+                        modifier = Modifier.padding(horizontal = 24.dp),
+                        style = MaterialTheme.typography.body1,
+                    )
+                }
+            }
+
+            is WebViewPrompt.Permission -> {
+                var rememberChoice by remember { mutableStateOf(false) }
+                Dialog(
+                    dialogState = dialogState,
+                    onDismiss = { controller.onPromptDismissed(prompt) },
+                    buttons = {
+                        DialogPositiveButton(
+                            text = stringResource(id = R.string.button_allow),
+                            onClick = {
+                                controller.resolvePrompt(prompt) {
+                                    if (rememberChoice) {
+                                        SharedPreferencesUtil.get(
+                                            context,
+                                            SharedPreferencesUtil.SP_PERMISSION,
+                                        )
+                                            .edit()
+                                            .putInt(
+                                                "${prompt.bean.data}_${prompt.bean.id}",
+                                                PermissionDialog.STATE_ALLOW,
+                                            )
+                                            .apply()
+                                    }
+                                    prompt.onGranted(rememberChoice)
+                                }
+                            },
+                        )
+                        DialogNegativeButton(
+                            text = stringResource(id = R.string.button_denied),
+                            onClick = {
+                                controller.resolvePrompt(prompt) {
+                                    if (rememberChoice) {
+                                        SharedPreferencesUtil.get(
+                                            context,
+                                            SharedPreferencesUtil.SP_PERMISSION,
+                                        )
+                                            .edit()
+                                            .putInt(
+                                                "${prompt.bean.data}_${prompt.bean.id}",
+                                                PermissionDialog.STATE_DENIED,
+                                            )
+                                            .apply()
+                                    }
+                                    prompt.onDenied(rememberChoice)
+                                }
+                            },
+                        )
+                    },
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                painter = painterResource(id = prompt.bean.icon),
+                                contentDescription = null,
+                                modifier = Modifier.size(36.dp),
+                                tint = ExtendedTheme.colors.primary,
+                            )
+                            Spacer(modifier = Modifier.width(16.dp))
+                            Text(
+                                text = prompt.bean.title,
+                                style = MaterialTheme.typography.h6.copy(fontWeight = FontWeight.Bold),
+                            )
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { rememberChoice = !rememberChoice }
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(
+                                checked = rememberChoice,
+                                onCheckedChange = { rememberChoice = it },
+                                colors = CheckboxDefaults.colors(
+                                    checkedColor = ExtendedTheme.colors.primary,
+                                ),
+                            )
+                            Text(
+                                text = stringResource(id = R.string.title_not_ask),
+                                style = MaterialTheme.typography.body2.copy(fontWeight = FontWeight.Bold),
+                                color = ExtendedTheme.colors.textSecondary,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 open class MyWebViewClient(
     protected val nativeNavigator: DestinationsNavigator? = null,
+    protected val promptController: WebViewPromptController? = null,
 ) : AccompanistWebViewClient() {
     val context: Context
         get() = state.webView?.context ?: App.INSTANCE
@@ -386,17 +677,23 @@ open class MyWebViewClient(
             context.getString(R.string.name_multi_app)
         }
         val scheme = intent.scheme ?: ""
-        PermissionDialog(
-            context,
-            PermissionBean(
-                PermissionDialog.CustomPermission.PERMISSION_START_APP,
-                "${host}_${scheme}",
-                context.getString(R.string.title_start_app_permission, host, appName),
-                R.drawable.ic_round_exit_to_app
-            )
+        val bean = PermissionBean(
+            PermissionDialog.CustomPermission.PERMISSION_START_APP,
+            "${host}_${scheme}",
+            context.getString(R.string.title_start_app_permission, host, appName),
+            R.drawable.ic_round_exit_to_app
         )
-            .setOnGrantedCallback { context.startActivity(intent) }
-            .show()
+        if (promptController != null) {
+            promptController.requestPermission(
+                context = context,
+                bean = bean,
+                onGranted = { context.startActivity(intent) },
+            )
+        } else {
+            PermissionDialog(context, bean)
+                .setOnGrantedCallback { context.startActivity(intent) }
+                .show()
+        }
     }
 
     private fun launchThirdPartyApp(
@@ -443,6 +740,7 @@ open class MyWebViewClient(
 class MyWebChromeClient(
     context: Context,
     coroutineScope: CoroutineScope,
+    private val promptController: WebViewPromptController? = null,
 ) : AccompanistWebChromeClient() {
     private val contextWeakReference = WeakReference(context)
 
@@ -472,49 +770,58 @@ class MyWebChromeClient(
         callback: GeolocationPermissions.Callback?,
     ) {
         if (origin == null || callback == null) return
-        PermissionDialog(
-            context,
-            PermissionBean(
-                PermissionDialog.CustomPermission.PERMISSION_LOCATION,
+        val bean = PermissionBean(
+            PermissionDialog.CustomPermission.PERMISSION_LOCATION,
+            origin,
+            context.getString(
+                R.string.title_ask_permission,
                 origin,
-                context.getString(
-                    R.string.title_ask_permission,
-                    origin,
-                    context.getString(R.string.common_permission_location)
-                ),
-                R.drawable.ic_round_location_on
-            )
+                context.getString(R.string.common_permission_location)
+            ),
+            R.drawable.ic_round_location_on
         )
-            .setOnGrantedCallback { isForever: Boolean ->
-                PermissionUtils.askPermission(
-                    context,
-                    PermissionData(
-                        listOf(
-                            Permission.ACCESS_COARSE_LOCATION,
-                            Permission.ACCESS_FINE_LOCATION
-                        ),
-                        context.getString(R.string.usage_webview_location_permission)
+        val onGranted: (Boolean) -> Unit = { isForever: Boolean ->
+            PermissionUtils.askPermission(
+                context,
+                PermissionData(
+                    listOf(
+                        Permission.ACCESS_COARSE_LOCATION,
+                        Permission.ACCESS_FINE_LOCATION
                     ),
-                    R.string.tip_no_permission,
-                    {
-                        if (isEnabledLocationFunction()) {
-                            callback.invoke(origin, true, isForever)
-                        } else {
-                            callback.invoke(origin, false, false)
-                        }
+                    context.getString(R.string.usage_webview_location_permission)
+                ),
+                R.string.tip_no_permission,
+                {
+                    if (isEnabledLocationFunction()) {
+                        callback.invoke(origin, true, isForever)
+                    } else {
+                        callback.invoke(origin, false, false)
                     }
-                ) {
-                    callback.invoke(origin, false, false)
                 }
+            ) {
+                callback.invoke(origin, false, false)
             }
-            .setOnDeniedCallback {
-                callback.invoke(
-                    origin,
-                    false,
-                    false
-                )
-            }
-            .show()
+        }
+        val onDenied: (Boolean) -> Unit = {
+            callback.invoke(
+                origin,
+                false,
+                false
+            )
+        }
+        if (promptController != null) {
+            promptController.requestPermission(
+                context = context,
+                bean = bean,
+                onGranted = onGranted,
+                onDenied = onDenied,
+            )
+        } else {
+            PermissionDialog(context, bean)
+                .setOnGrantedCallback(onGranted)
+                .setOnDeniedCallback(onDenied)
+                .show()
+        }
     }
 
     override fun onShowFileChooser(
@@ -535,14 +842,18 @@ class MyWebChromeClient(
         message: String?,
         result: JsResult?,
     ): Boolean {
-        DialogUtil.build(view?.context ?: context)
-            .setMessage(message)
-            .setPositiveButton(R.string.button_sure_default) { _, _ ->
-                result?.confirm()
-            }
-            .setCancelable(false)
-            .create()
-            .show()
+        if (promptController != null) {
+            promptController.showJsAlert(message, result)
+        } else {
+            DialogUtil.build(view?.context ?: context)
+                .setMessage(message)
+                .setPositiveButton(R.string.button_sure_default) { _, _ ->
+                    result?.confirm()
+                }
+                .setCancelable(false)
+                .create()
+                .show()
+        }
         return true
     }
 
@@ -554,36 +865,49 @@ class MyWebChromeClient(
     ): Boolean {
         val context = view.context ?: context
         if ("ClipboardGuardCopyRequest".equals(message, ignoreCase = true)) {
-            val uri = Uri.parse(url)
-            if (uri != null && uri.host != null) {
-                PermissionDialog(
-                    context,
-                    PermissionBean(
-                        PermissionDialog.CustomPermission.PERMISSION_CLIPBOARD_COPY,
-                        uri.host,
-                        context.getString(
-                            R.string.title_ask_permission_clipboard_copy,
-                            uri.host
-                        ),
-                        R.drawable.ic_round_file_copy
-                    )
+            val host = url?.toUri()?.host
+            if (host != null) {
+                val bean = PermissionBean(
+                    PermissionDialog.CustomPermission.PERMISSION_CLIPBOARD_COPY,
+                    host,
+                    context.getString(
+                        R.string.title_ask_permission_clipboard_copy,
+                        host
+                    ),
+                    R.drawable.ic_round_file_copy
                 )
-                    .setOnGrantedCallback { result.confirm() }
-                    .setOnDeniedCallback { result.cancel() }
-                    .show()
+                if (promptController != null) {
+                    promptController.requestPermission(
+                        context = context,
+                        bean = bean,
+                        onGranted = { result.confirm() },
+                        onDenied = { result.cancel() },
+                    )
+                } else {
+                    PermissionDialog(context, bean)
+                        .setOnGrantedCallback { result.confirm() }
+                        .setOnDeniedCallback { result.cancel() }
+                        .show()
+                }
+            } else {
+                result.cancel()
             }
         } else {
-            DialogUtil.build(view.context)
-                .setTitle("Confirm")
-                .setMessage(message)
-                .setPositiveButton(android.R.string.ok) { _, _ ->
-                    result.confirm()
-                }
-                .setNegativeButton(android.R.string.cancel) { _, _ ->
-                    result.cancel()
-                }
-                .create()
-                .show()
+            if (promptController != null) {
+                promptController.showJsConfirm("Confirm", message, result)
+            } else {
+                DialogUtil.build(view.context)
+                    .setTitle("Confirm")
+                    .setMessage(message)
+                    .setPositiveButton(android.R.string.ok) { _, _ ->
+                        result.confirm()
+                    }
+                    .setNegativeButton(android.R.string.cancel) { _, _ ->
+                        result.cancel()
+                    }
+                    .create()
+                    .show()
+            }
         }
         return true
     }
