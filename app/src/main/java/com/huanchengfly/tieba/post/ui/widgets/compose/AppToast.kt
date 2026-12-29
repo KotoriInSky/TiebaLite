@@ -12,14 +12,16 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.MaterialTheme
@@ -183,27 +185,23 @@ internal fun UnifiedToastCapsule(
     val actionText = actionLabel
     val actionCallback = onAction
     val hasAction = !actionText.isNullOrBlank() && actionCallback != null
-    val shape = if (hasAction) RoundedCornerShape(16.dp) else RoundedCornerShape(50)
 
     Surface(
-        shape = shape,
+        shape = RoundedCornerShape(24.dp),
         color = containerColor,
         border = BorderStroke(0.5.dp, borderColor),
         elevation = 6.dp,
-        modifier = modifier.then(
-            if (hasAction) {
-                Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 420.dp)
-            } else {
-                Modifier.widthIn(max = 320.dp)
-            }
-        )
+        modifier = modifier.widthIn(max = 320.dp)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(
+                start = 18.dp,
+                end = if (hasAction) 12.dp else 18.dp,
+                top = 10.dp,
+                bottom = 10.dp
+            )
         ) {
             Text(
                 text = message,
@@ -211,18 +209,24 @@ internal fun UnifiedToastCapsule(
                 style = MaterialTheme.typography.body2,
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
-                modifier = if (hasAction) Modifier.weight(1f) else Modifier
+                modifier = if (hasAction) Modifier.weight(1f, fill = false) else Modifier
             )
             if (!actionText.isNullOrBlank() && actionCallback != null) {
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .height(14.dp)
+                        .background(Color.White.copy(alpha = 0.16f))
+                )
                 Text(
                     text = actionText,
                     color = actionColor,
                     style = MaterialTheme.typography.body2,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(12.dp))
                         .clickable(onClick = actionCallback)
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
                 )
             }
         }
