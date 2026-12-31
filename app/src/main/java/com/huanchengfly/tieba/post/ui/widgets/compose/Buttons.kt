@@ -27,8 +27,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
+import com.huanchengfly.tieba.post.utils.measureTextSizePx
 
 @Composable
 fun Button(
@@ -106,4 +110,24 @@ fun TextButton(
         contentPadding = contentPadding,
         content = content
     )
+}
+
+/**
+ * Reserves a stable font-scale-aware minimum width for like/action count labels so digit changes
+ * (e.g. `0 -> 1 -> 10 -> 100 -> 9999`) do not shift neighboring metadata or jump icons.
+ */
+@Composable
+fun rememberCountSlotMinWidth(
+    style: TextStyle,
+    vararg sampleTexts: String = arrayOf("9999"),
+): Dp {
+    val density = LocalDensity.current
+    var maxWidthPx = 0
+    for (sample in sampleTexts) {
+        val widthPx = measureTextSizePx(sample, style).width
+        if (widthPx > maxWidthPx) {
+            maxWidthPx = widthPx
+        }
+    }
+    return with(density) { maxWidthPx.toDp() }
 }

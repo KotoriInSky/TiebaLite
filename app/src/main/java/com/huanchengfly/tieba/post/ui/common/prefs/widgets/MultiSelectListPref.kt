@@ -1,12 +1,7 @@
 package com.huanchengfly.tieba.post.ui.common.prefs.widgets
 
 import android.util.Log
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
@@ -18,18 +13,17 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.ui.common.prefs.LocalPrefsDataStore
-import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
 import com.huanchengfly.tieba.post.ui.widgets.compose.Dialog
 import com.huanchengfly.tieba.post.ui.widgets.compose.DialogPositiveButton
+import com.huanchengfly.tieba.post.ui.widgets.compose.picker.ListMultiPicker
 import com.huanchengfly.tieba.post.ui.widgets.compose.rememberDialogState
+import kotlinx.collections.immutable.toImmutableList
+import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.coroutines.launch
 
 /**
@@ -54,6 +48,7 @@ fun MultiSelectListPref(
     enabled: Boolean = true,
     leadingIcon: @Composable (() -> Unit)? = null,
     entries: Map<String, String> = emptyMap(),
+    icons: Map<String, @Composable () -> Unit> = emptyMap(),
 ) {
     val dialogState = rememberDialogState()
     val selectionKey = stringSetPreferencesKey(key)
@@ -90,6 +85,9 @@ fun MultiSelectListPref(
         onClick = { if (enabled) dialogState.show() },
     )
 
+    val itemTitles = remember(entries) { entries.values.toImmutableList() }
+    val itemValues = remember(entries) { entries.keys.toImmutableList() }
+
     Dialog(
         dialogState = dialogState,
         title = { Text(text = title) },
@@ -97,42 +95,14 @@ fun MultiSelectListPref(
             DialogPositiveButton(text = stringResource(id = R.string.button_finish))
         }
     ) {
-        Column(modifier = Modifier.padding(bottom = 16.dp)) {
-            entries.forEach { (entry, name) ->
-                MultiSelectItem(
-                    text = name,
-                    selected = entry in selected,
-                    onToggle = { toggle(entry) }
-                )
-            }
-        }
+        ListMultiPicker(
+            itemTitles = itemTitles,
+            itemValues = itemValues,
+            selectedValues = selected,
+            onItemToggle = { _, _, value, _ -> toggle(value) },
+            modifier = Modifier.padding(bottom = 16.dp),
+            itemIcons = icons.toImmutableMap(),
+            enabled = enabled,
+        )
     }
-}
-
-@Composable
-private fun MultiSelectItem(
-    text: String,
-    selected: Boolean,
-    onToggle: () -> Unit,
-) {
-    val primary = ExtendedTheme.colors.primary
-    val background by animateColorAsState(
-        targetValue = primary.copy(alpha = if (selected) 0.12f else 0f),
-        label = "MultiSelectItemBackground"
-    )
-    val textColor by animateColorAsState(
-        targetValue = if (selected) primary else ExtendedTheme.colors.text,
-        label = "MultiSelectItemText"
-    )
-    Text(
-        text = text,
-        color = textColor,
-        fontSize = 16.sp,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(background)
-            .toggleable(value = selected, role = Role.Checkbox, onValueChange = { onToggle() })
-            .padding(vertical = 16.dp, horizontal = 24.dp)
-    )
 }

@@ -115,6 +115,8 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.ScrollableTabRow
 import com.huanchengfly.tieba.post.ui.widgets.compose.Sizes
 import com.huanchengfly.tieba.post.ui.widgets.compose.Toolbar
 import com.huanchengfly.tieba.post.ui.widgets.compose.UserHeader
+import com.huanchengfly.tieba.post.ui.widgets.compose.share.ShareSheet
+import com.huanchengfly.tieba.post.ui.widgets.compose.share.toShareCard
 import com.huanchengfly.tieba.post.ui.widgets.compose.slideToPage
 import com.huanchengfly.tieba.post.ui.widgets.compose.states.StateScreen
 import com.huanchengfly.tieba.post.utils.AccountUtil.LocalAccount
@@ -273,7 +275,10 @@ private fun UserProfileToolbar(
     onBack: () -> Unit,
 ) {
     val navigator = LocalNavigator.current
-    val context = LocalContext.current
+    val shareState = rememberDialogState()
+    ShareSheet(shareState) {
+        user.get().toShareCard()
+    }
 
     Toolbar(
         title = {
@@ -293,11 +298,7 @@ private fun UserProfileToolbar(
                 icon = Icons.Rounded.Share,
                 contentDescription = stringResource(id = R.string.title_share)
             ) {
-                TiebaUtil.shareText(
-                    context,
-                    "https://tieba.baidu.com/home/main?id=${user.get { portrait }}&uid=${user.get { id }}",
-                    user.get { nameShow.ifEmpty { name } }
-                )
+                shareState.show()
             }
             user.takeUnless { isSelf }?.let {
                 if (LocalAccount.current != null) {

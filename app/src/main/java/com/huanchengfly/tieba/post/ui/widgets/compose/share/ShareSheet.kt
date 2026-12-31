@@ -249,6 +249,9 @@ private fun ColumnScope.ShareSheetContent(
 private fun ShareCard.linkTitle(context: Context): String? = when (this) {
     is ThreadShareCard -> title.ifBlank { text.lineSequence().first().take(50) }.ifBlank { null }
     is ForumShareCard -> context.getString(R.string.title_forum, forumName)
+    is UserShareCard -> name.ifBlank { null }
+    is ReplyShareCard -> text.lineSequence().firstOrNull()?.take(50)?.ifBlank { null }
+        ?: threadTitle.ifBlank { null }
 }
 
 /** Pictures that take too long are left out. */

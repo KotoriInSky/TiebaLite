@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
@@ -181,11 +182,14 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.VerticalGrid
 import com.huanchengfly.tieba.post.ui.widgets.compose.buildChipInlineContent
 import com.huanchengfly.tieba.post.ui.widgets.compose.buildLevelChipInlineContent
 import com.huanchengfly.tieba.post.ui.widgets.compose.isPostBlocked
+import com.huanchengfly.tieba.post.ui.widgets.compose.rememberCountSlotMinWidth
 import com.huanchengfly.tieba.post.ui.widgets.compose.rememberDialogState
 import com.huanchengfly.tieba.post.ui.widgets.compose.rememberMenuState
 import com.huanchengfly.tieba.post.ui.widgets.compose.share.ShareAuthor
+import com.huanchengfly.tieba.post.ui.widgets.compose.share.ShareCard
 import com.huanchengfly.tieba.post.ui.widgets.compose.share.ShareSheet
 import com.huanchengfly.tieba.post.ui.widgets.compose.share.ThreadShareCard
+import com.huanchengfly.tieba.post.ui.widgets.compose.share.toReplyShareCard
 import com.huanchengfly.tieba.post.ui.widgets.compose.share.withContent
 import com.huanchengfly.tieba.post.ui.widgets.compose.smoothScrollToItem
 import com.huanchengfly.tieba.post.ui.widgets.compose.states.StateScreen
@@ -241,10 +245,12 @@ fun PostAgreeBtn(
         targetValue = if (hasAgreed) ExtendedTheme.colors.accent else ExtendedTheme.colors.textSecondary,
         label = "postAgreeBtnColor"
     )
+    val countStyle = MaterialTheme.typography.caption.copy(fontFeatureSettings = "tnum")
+    val countMinWidth = rememberCountSlotMinWidth(countStyle, "99")
     Button(
         onClick = onClick,
         shape = RoundedCornerShape(4.dp),
-        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+        contentPadding = PaddingValues(start = 6.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
         colors = ButtonDefaults.buttonColors(
             backgroundColor = ExtendedTheme.colors.background,
             contentColor = animatedColor
@@ -255,20 +261,21 @@ fun PostAgreeBtn(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
+            Text(
+                text = if (agreeNum > 0) agreeNum.getShortNumString() else "",
+                color = animatedColor,
+                style = countStyle,
+                textAlign = TextAlign.End,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.widthIn(min = countMinWidth)
+            )
             Icon(
                 imageVector = if (hasAgreed) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                 contentDescription = stringResource(id = R.string.title_agree),
                 tint = animatedColor,
                 modifier = Modifier.size(16.dp)
             )
-            if (agreeNum > 0) {
-                Text(
-                    text = agreeNum.getShortNumString(),
-                    color = animatedColor,
-                    style = MaterialTheme.typography.caption,
-                    textAlign = TextAlign.Center
-                )
-            }
         }
     }
 }
@@ -282,6 +289,11 @@ private fun BottomBarAgreeBtn(
 ) {
     val color = if (hasAgreed) ExtendedTheme.colors.accent else ExtendedTheme.colors.textSecondary
     val animatedColor by animateColorAsState(color, label = "agreeBtnColor")
+    val countStyle = MaterialTheme.typography.caption.copy(
+        fontSize = 12.sp,
+        fontFeatureSettings = "tnum"
+    )
+    val countMinWidth = rememberCountSlotMinWidth(countStyle, "99")
 
     Button(
         onClick = onClick,
@@ -295,21 +307,23 @@ private fun BottomBarAgreeBtn(
     ) {
         Row(
             modifier = Modifier.align(Alignment.CenterVertically),
-            verticalAlignment = Alignment.Top
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
+            Text(
+                text = if (agreeNum > 0) agreeNum.getShortNumString() else "",
+                style = countStyle,
+                color = animatedColor,
+                textAlign = TextAlign.End,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.widthIn(min = countMinWidth)
+            )
             Icon(
                 imageVector = if (hasAgreed) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                 contentDescription = stringResource(id = R.string.title_agree),
                 tint = animatedColor
             )
-            if (agreeNum > 0) {
-                Text(
-                    text = agreeNum.getShortNumString(),
-                    style = MaterialTheme.typography.caption,
-                    color = animatedColor,
-                    fontSize = 12.sp
-                )
-            }
         }
     }
 }
@@ -686,19 +700,21 @@ fun ThreadPage(
     var pendingJumpPostId by remember { mutableStateOf<Long?>(null) }
 
     val shareState = rememberDialogState()
+    var pendingShareCard by remember { mutableStateOf<ShareCard?>(null) }
+    fun buildThreadShareCard(): ThreadShareCard = ThreadShareCard(
+        threadId = threadId,
+        forumName = curForumName.orEmpty(),
+        forumAvatar = forum?.get { avatar },
+        title = threadTitle,
+        author = author?.get {
+            ShareAuthor(nameShow.ifBlank { name }, StringUtil.getAvatarUrl(portrait))
+        },
+        // The thread itself is counted, too
+        replyNum = thread?.get { replyNum - 1L } ?: 0L,
+        agreeNum = threadAgreeNum
+    ).withContent(firstPostContentRenders)
     ShareSheet(shareState) {
-        ThreadShareCard(
-            threadId = threadId,
-            forumName = curForumName.orEmpty(),
-            forumAvatar = forum?.get { avatar },
-            title = threadTitle,
-            author = author?.get {
-                ShareAuthor(nameShow.ifBlank { name }, StringUtil.getAvatarUrl(portrait))
-            },
-            // The thread itself is counted, too
-            replyNum = thread?.get { replyNum - 1L } ?: 0L,
-            agreeNum = threadAgreeNum
-        ).withContent(firstPostContentRenders)
+        pendingShareCard ?: buildThreadShareCard()
     }
 
     val lazyListState = rememberLazyListState()
@@ -1189,6 +1205,21 @@ fun ThreadPage(
                     CopyTextDialogPageDestination(it)
                 )
             },
+            onMenuShareClick = { post ->
+                pendingShareCard = if (post.floor <= 1) {
+                    buildThreadShareCard()
+                } else {
+                    post.toReplyShareCard(
+                        threadId = threadId,
+                        threadTitle = threadTitle,
+                        forumName = curForumName.orEmpty(),
+                        forumAvatar = forum?.get { avatar },
+                        contents = contentRenders,
+                        threadAuthorId = author?.get { id },
+                    )
+                }
+                shareState.show()
+            },
             onMenuFavoriteClick = {
                 val isPostCollected =
                     it.id == thread?.get { collectMarkPid.toLongOrNull() }
@@ -1449,6 +1480,7 @@ fun ThreadPage(
                             },
                             onShareClick = {
                                 closeBottomSheet()
+                                pendingShareCard = buildThreadShareCard()
                                 shareState.show()
                             },
                             onCopyLinkClick = {
@@ -1572,6 +1604,10 @@ fun ThreadPage(
                                                         navigator.navigate(
                                                             CopyTextDialogPageDestination(it)
                                                         )
+                                                    },
+                                                    onMenuShareClick = {
+                                                        pendingShareCard = buildThreadShareCard()
+                                                        shareState.show()
                                                     },
                                                     onMenuFavoriteClick = {
                                                         viewModel.send(
@@ -1999,6 +2035,7 @@ fun PostCard(
     onSubPostDeleteClick: ((Post, SubPostList) -> Unit)? = null,
     onOpenSubPosts: (subPostId: Long) -> Unit = {},
     onMenuCopyClick: ((String) -> Unit)? = null,
+    onMenuShareClick: ((Post) -> Unit)? = null,
     onMenuFavoriteClick: ((Post) -> Unit)? = null,
     onMenuDeleteClick: ((Post) -> Unit)? = null,
 ) {
@@ -2067,6 +2104,16 @@ fun PostCard(
                         }
                     ) {
                         Text(text = stringResource(id = R.string.menu_copy))
+                    }
+                }
+                if (onMenuShareClick != null) {
+                    DropdownMenuItem(
+                        onClick = {
+                            onMenuShareClick(post)
+                            menuState.expanded = false
+                        }
+                    ) {
+                        Text(text = stringResource(id = R.string.title_share))
                     }
                 }
                 DropdownMenuItem(

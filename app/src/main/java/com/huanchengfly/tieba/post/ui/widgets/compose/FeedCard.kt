@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Icon
 import androidx.compose.material.LocalContentColor
@@ -54,6 +55,7 @@ import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
@@ -740,6 +742,9 @@ fun ThreadAgreeBtn(
     val contentColor =
         if (hasAgree) ExtendedTheme.colors.primary else ExtendedTheme.colors.textSecondary
     val animatedColor by animateColorAsState(contentColor, label = "agreeBtnContentColor")
+    val agreeLabel = stringResource(id = R.string.title_agree)
+    val countStyle = MaterialTheme.typography.caption.copy(fontFeatureSettings = "tnum")
+    val countMinWidth = rememberCountSlotMinWidth(countStyle, agreeLabel)
 
     ActionBtn(
         icon = {
@@ -750,9 +755,12 @@ fun ThreadAgreeBtn(
         },
         text = {
             Text(
-                text = if (agreeNum == 0)
-                    stringResource(id = R.string.title_agree)
-                else agreeNum.getShortNumString()
+                text = if (agreeNum <= 0) agreeLabel else agreeNum.getShortNumString(),
+                style = countStyle,
+                textAlign = TextAlign.Start,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.widthIn(min = countMinWidth)
             )
         },
         modifier = modifier,
@@ -1016,9 +1024,9 @@ private fun ActionBtn(
 ) {
     val clickableModifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
     Row(
-        modifier = clickableModifier
-            .padding(vertical = 16.dp)
-            .then(modifier),
+        modifier = modifier
+            .then(clickableModifier)
+            .padding(vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {

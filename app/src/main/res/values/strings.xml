@@ -714,6 +714,12 @@
     <string name="share_card_forum_numbers">关注 %1$s · 贴子 %2$s</string>
     <string name="share_card_scan_thread">扫码查看原贴</string>
     <string name="share_card_scan_forum">扫码进吧</string>
+    <string name="share_card_scan_user">扫码查看主页</string>
+    <string name="share_card_scan_reply">扫码查看原回复</string>
+    <string name="share_card_floor">第 %1$d 楼</string>
+    <string name="share_card_sub_post_floor">第 %1$d 楼 · 楼中楼</string>
+    <string name="share_card_sub_post">楼中楼</string>
+    <string name="share_card_origin_thread">来自原贴</string>
     <string name="share_card_source">分享自贴吧 Lite</string>
     <string name="toast_share_failed">分享失败，请重试</string>
     <string name="title_bawu_team">吧务团队</string>

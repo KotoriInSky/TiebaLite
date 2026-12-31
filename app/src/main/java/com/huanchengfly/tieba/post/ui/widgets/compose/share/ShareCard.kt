@@ -2,15 +2,19 @@ package com.huanchengfly.tieba.post.ui.widgets.compose.share
 
 import androidx.compose.runtime.Immutable
 import com.huanchengfly.tieba.post.api.models.SearchThreadBean
+import com.huanchengfly.tieba.post.api.models.protos.Post
 import com.huanchengfly.tieba.post.api.models.protos.PostInfoList
+import com.huanchengfly.tieba.post.api.models.protos.SubPostList
 import com.huanchengfly.tieba.post.api.models.protos.ThreadInfo
 import com.huanchengfly.tieba.post.api.models.protos.User
 import com.huanchengfly.tieba.post.api.models.protos.VideoInfo
 import com.huanchengfly.tieba.post.api.models.protos.abstractText
 import com.huanchengfly.tieba.post.api.models.protos.frsPage.ForumInfo
+import com.huanchengfly.tieba.post.api.models.protos.resolvedAuthorId
 import com.huanchengfly.tieba.post.ui.common.PbContentRender
 import com.huanchengfly.tieba.post.ui.common.PicContentRender
 import com.huanchengfly.tieba.post.ui.common.TextContentRender
+import com.huanchengfly.tieba.post.ui.common.ThumbnailsContentRender
 import com.huanchengfly.tieba.post.ui.common.VideoContentRender
 import com.huanchengfly.tieba.post.utils.StringUtil
 import java.net.URLEncoder
@@ -61,6 +65,56 @@ data class ForumShareCard(
     /** Encoded, or many apps would end the link at the first Chinese character. */
     override val url: String
         get() = "https://tieba.baidu.com/f?kw=" + URLEncoder.encode(forumName, "UTF-8")
+}
+
+@Immutable
+data class UserShareCard(
+    val uid: Long,
+    val name: String,
+    val portrait: String = "",
+    val avatar: String? = null,
+    val intro: String = "",
+    val tbAge: String = "",
+    val concernNum: Int = 0,
+    val fansNum: Int = 0,
+    val totalAgreeNum: Long = 0,
+    val badge: String = "",
+) : ShareCard {
+    override val url: String
+        get() = buildString {
+            append("https://tieba.baidu.com/home/main?")
+            if (portrait.isNotBlank()) {
+                append("id=")
+                append(URLEncoder.encode(portrait, "UTF-8"))
+                append('&')
+            }
+            append("uid=")
+            append(uid)
+        }
+}
+
+@Immutable
+data class ReplyShareCard(
+    val threadId: Long,
+    val postId: Long,
+    val floor: Int = 0,
+    val forumName: String = "",
+    val forumAvatar: String? = null,
+    val threadTitle: String = "",
+    val author: ShareAuthor? = null,
+    val isLz: Boolean = false,
+    /** May contain emoticons like #(name) */
+    val text: String = "",
+    val pictures: List<SharePicture> = emptyList(),
+    val agreeNum: Long = 0,
+    val isSubPost: Boolean = false,
+) : ShareCard {
+    override val url: String
+        get() = if (postId > 0L) {
+            "https://tieba.baidu.com/p/$threadId?pid=$postId"
+        } else {
+            "https://tieba.baidu.com/p/$threadId"
+        }
 }
 
 /** Threads without a title of their own repeat the beginning of their text as the title. */
@@ -153,17 +207,111 @@ fun ForumInfo.toShareCard() = ForumShareCard(
     threadNum = thread_num
 )
 
-/** The first post as it is shown on the page of the thread. */
-fun ThreadShareCard.withContent(contents: List<PbContentRender>): ThreadShareCard {
+fun User.toShareCard(): UserShareCard = UserShareCard(
+    uid = id,
+    name = nameShow.ifBlank { name },
+    portrait = portrait,
+    avatar = StringUtil.getAvatarUrl(portrait),
+    intro = display_intro.ifBlank { intro },
+    tbAge = tb_age,
+    concernNum = concern_num,
+    fansNum = fans_num,
+    totalAgreeNum = total_agree_num.toLong(),
+    badge = bazhu_grade?.desc?.takeIf { it.isNotBlank() }
+        ?: new_god_data?.takeIf { it.status != 0 && it.field_name.isNotBlank() }?.field_name
+        ?: ""
+)
+
+internal data class ExtractedShareContent(
+    val text: String,
+    val pictures: List<SharePicture>,
+    val isVideo: Boolean,
+)
+
+internal fun extractShareContent(contents: List<PbContentRender>): ExtractedShareContent {
     val video = contents.firstNotNullOfOrNull { it as? VideoContentRender }
         ?.takeIf { it.picUrl.isNotBlank() }
+    val text = contents.filterIsInstance<TextContentRender>()
+        .joinToString("\n") { it.toString().trim() }
+        .trim()
+    val pictures = video?.let {
+        listOf(SharePicture(it.picUrl, pictureRatio(it.width, it.height)))
+    } ?: contents.flatMap { render ->
+        when (render) {
+            is PicContentRender -> listOf(
+                SharePicture(render.picUrl, pictureRatio(render.width, render.height))
+            )
+
+            is ThumbnailsContentRender -> render.pics.map {
+                SharePicture(it.picUrl, pictureRatio(it.width, it.height))
+            }
+
+            else -> emptyList()
+        }
+    }
+    return ExtractedShareContent(text = text, pictures = pictures, isVideo = video != null)
+}
+
+fun Post.toReplyShareCard(
+    threadId: Long,
+    threadTitle: String,
+    forumName: String,
+    forumAvatar: String?,
+    contents: List<PbContentRender>,
+    threadAuthorId: Long? = null,
+): ReplyShareCard {
+    val extracted = extractShareContent(contents)
+    val authorId = resolvedAuthorId
+    return ReplyShareCard(
+        threadId = threadId,
+        postId = id,
+        floor = floor,
+        forumName = forumName,
+        forumAvatar = forumAvatar,
+        threadTitle = threadTitle,
+        author = author?.toShareAuthor(),
+        isLz = threadAuthorId != null && threadAuthorId != 0L && authorId == threadAuthorId,
+        text = extracted.text,
+        pictures = extracted.pictures,
+        agreeNum = agree?.diffAgreeNum ?: 0L,
+        isSubPost = false,
+    )
+}
+
+fun SubPostList.toReplyShareCard(
+    threadId: Long,
+    floorPostId: Long,
+    floor: Int,
+    threadTitle: String,
+    forumName: String,
+    forumAvatar: String?,
+    contents: List<PbContentRender>,
+    threadAuthorId: Long? = null,
+): ReplyShareCard {
+    val extracted = extractShareContent(contents)
+    val authorId = resolvedAuthorId
+    return ReplyShareCard(
+        threadId = threadId,
+        postId = floorPostId,
+        floor = floor,
+        forumName = forumName,
+        forumAvatar = forumAvatar,
+        threadTitle = threadTitle,
+        author = author?.toShareAuthor(),
+        isLz = threadAuthorId != null && threadAuthorId != 0L && authorId == threadAuthorId,
+        text = extracted.text,
+        pictures = extracted.pictures,
+        agreeNum = agree?.diffAgreeNum ?: 0L,
+        isSubPost = true,
+    )
+}
+
+/** The first post as it is shown on the page of the thread. */
+fun ThreadShareCard.withContent(contents: List<PbContentRender>): ThreadShareCard {
+    val extracted = extractShareContent(contents)
     return copy(
-        text = contents.filterIsInstance<TextContentRender>()
-            .joinToString("\n") { it.toString().trim() }
-            .trim(),
-        pictures = video?.let { listOf(SharePicture(it.picUrl, pictureRatio(it.width, it.height))) }
-            ?: contents.filterIsInstance<PicContentRender>()
-                .map { SharePicture(it.picUrl, pictureRatio(it.width, it.height)) },
-        isVideo = video != null
+        text = extracted.text,
+        pictures = extracted.pictures,
+        isVideo = extracted.isVideo
     )
 }
