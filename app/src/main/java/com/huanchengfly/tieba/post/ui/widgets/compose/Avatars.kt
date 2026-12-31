@@ -11,6 +11,7 @@ import androidx.compose.material.Icon
 import androidx.compose.material.LocalContentAlpha
 import androidx.compose.material.LocalContentColor
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -145,9 +146,17 @@ fun Avatar(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val resourceUri = remember(context, data) {
+        runCatching {
+            newResourceUri(
+                context.resources.getResourceTypeName(data),
+                context.resources.getResourceEntryName(data)
+            )
+        }.getOrElse { newResourceUri(data) }
+    }
 
     AsyncImage(
-        request = DisplayRequest(LocalContext.current, newResourceUri(data)) {
+        request = DisplayRequest(context, resourceUri) {
             placeholder(ImageUtil.getPlaceHolder(context, 0))
             crossfade()
         },

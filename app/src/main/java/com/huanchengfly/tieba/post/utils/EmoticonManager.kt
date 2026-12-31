@@ -355,7 +355,7 @@ object EmoticonManager {
         id ?: return ""
         val resId = getEmoticonResId(context, id)
         if (resId != 0) {
-            return newResourceUri(resId)
+            return newResourceUri("drawable", id)
         }
         val emoticonFile = getEmoticonFile(id)
         if (!emoticonFile.exists()) {

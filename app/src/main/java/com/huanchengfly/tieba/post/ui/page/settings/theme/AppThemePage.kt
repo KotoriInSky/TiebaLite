@@ -424,7 +424,12 @@ fun AppThemePage(
                                     if (context.appPreferences.translucentThemeBackgroundPath != null) {
                                         newFileUri(context.appPreferences.translucentThemeBackgroundPath!!)
                                     } else {
-                                        newResourceUri(R.drawable.user_header)
+                                        runCatching {
+                                            newResourceUri(
+                                                context.resources.getResourceTypeName(R.drawable.user_header),
+                                                context.resources.getResourceEntryName(R.drawable.user_header)
+                                            )
+                                        }.getOrElse { newResourceUri(R.drawable.user_header) }
                                     }
                                 AsyncImage(
                                     imageUri = previewImageUri,
