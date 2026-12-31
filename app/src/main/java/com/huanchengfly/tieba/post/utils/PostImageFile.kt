@@ -40,7 +40,6 @@ class PostImageFile private constructor(
                 } ?: throw IOException("无法读取图片")
                 input.use { source -> file.outputStream().use { source.copyTo(it) } }
                 val uploadAsOrigin = originImage || isGif(file)
-                if (!uploadAsOrigin) applyRotation(file)
                 return PostImageFile(file, uploadAsOrigin)
             } catch (e: Throwable) {
                 file.delete()
@@ -52,6 +51,7 @@ class PostImageFile private constructor(
         fun createSquare(context: Context, uri: Uri): PostImageFile {
             val image = create(context, uri, originImage = false)
             try {
+                applyRotation(image.file)
                 val bitmap = decode(image.file, MAX_SQUARE_SIDE * 2)
                     ?: throw IOException("无法读取图片")
                 val sourceSide = min(bitmap.width, bitmap.height)
@@ -107,18 +107,45 @@ class PostImageFile private constructor(
                     ExifInterface.ORIENTATION_NORMAL
                 )
             }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
-            val degrees = when (orientation) {
-                ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-                ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-                ExifInterface.ORIENTATION_ROTATE_270 -> 270f
-                else -> return
-            }
+            val matrix = exifTransformMatrix(orientation) ?: return
             val bitmap = decode(file, MAX_ROTATE_SIDE) ?: return
             val rotated = Bitmap.createBitmap(
                 bitmap, 0, 0, bitmap.width, bitmap.height,
-                Matrix().apply { postRotate(degrees) }, true
+                matrix, true
             )
-            file.outputStream().use { rotated.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+            try {
+                file.outputStream().use { rotated.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+            } finally {
+                if (rotated !== bitmap) {
+                    rotated.recycle()
+                }
+                bitmap.recycle()
+            }
+        }
+
+        internal fun exifTransformMatrix(orientation: Int): Matrix? = when (orientation) {
+            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> Matrix().apply { postScale(-1f, 1f) }
+            ExifInterface.ORIENTATION_ROTATE_180 -> Matrix().apply { postRotate(180f) }
+            ExifInterface.ORIENTATION_FLIP_VERTICAL -> Matrix().apply { postScale(1f, -1f) }
+            ExifInterface.ORIENTATION_TRANSPOSE -> Matrix().apply {
+                postRotate(90f)
+                postScale(-1f, 1f)
+            }
+            ExifInterface.ORIENTATION_ROTATE_90 -> Matrix().apply { postRotate(90f) }
+            ExifInterface.ORIENTATION_TRANSVERSE -> Matrix().apply {
+                postRotate(270f)
+                postScale(-1f, 1f)
+            }
+            ExifInterface.ORIENTATION_ROTATE_270 -> Matrix().apply { postRotate(270f) }
+            else -> null
+        }
+
+        internal fun isExifRotated90Or270(orientation: Int): Boolean = when (orientation) {
+            ExifInterface.ORIENTATION_ROTATE_90,
+            ExifInterface.ORIENTATION_ROTATE_270,
+            ExifInterface.ORIENTATION_TRANSPOSE,
+            ExifInterface.ORIENTATION_TRANSVERSE -> true
+            else -> false
         }
     }
 }
