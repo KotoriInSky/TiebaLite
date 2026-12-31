@@ -39,7 +39,6 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.AppToast
 import com.huanchengfly.tieba.post.utils.PermissionUtils.PermissionData
 import com.huanchengfly.tieba.post.utils.PermissionUtils.askPermission
 import com.huanchengfly.tieba.post.utils.ThemeUtil.isNightMode
-import com.zhihu.matisse.MimeType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -78,6 +77,8 @@ object ImageUtil {
     const val LOAD_TYPE_NO_RADIUS = 2
     const val LOAD_TYPE_ALWAYS_ROUND = 3
     const val TAG = "ImageUtil"
+    private const val MIME_TYPE_JPEG = "image/jpeg"
+    private const val MIME_TYPE_GIF = "image/gif"
     private fun isGifFile(file: File?): Boolean {
         if (file == null) return false
         try {
@@ -298,11 +299,11 @@ object ImageUtil {
         CoroutineScope(Dispatchers.IO).launch {
             val downloadResult = DownloadRequest(appContext, url).execute()
             if (downloadResult is DownloadResult.Success) {
-                var mimeType = MimeType.JPEG.toString()
+                var mimeType = MIME_TYPE_JPEG
                 var fileName = URLUtil.guessFileName(url, null, mimeType)
                 downloadResult.data.data.newInputStream().use { inputStream ->
                     if (isGifFile(inputStream)) {
-                        mimeType = MimeType.GIF.toString()
+                        mimeType = MIME_TYPE_GIF
                         fileName = FileUtil.changeFileExtension(fileName, ".gif")
                     }
                 }
@@ -348,7 +349,7 @@ object ImageUtil {
         CoroutineScope(Dispatchers.IO).launch {
             val downloadResult = DownloadRequest(appContext, url).execute()
             if (downloadResult is DownloadResult.Success) {
-                var fileName = URLUtil.guessFileName(url, null, MimeType.JPEG.toString())
+                var fileName = URLUtil.guessFileName(url, null, MIME_TYPE_JPEG)
                 downloadResult.data.data.newInputStream().use { inputStream ->
                     if (isGifFile(inputStream)) {
                         fileName = FileUtil.changeFileExtension(fileName, ".gif")
@@ -400,7 +401,7 @@ object ImageUtil {
     }
 
     fun getPicId(picUrl: String?): String {
-        val fileName = URLUtil.guessFileName(picUrl, null, MimeType.JPEG.toString())
+        val fileName = URLUtil.guessFileName(picUrl, null, MIME_TYPE_JPEG)
         return fileName.replace(".jpg", "")
     }
 

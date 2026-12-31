@@ -12,11 +12,7 @@ import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.appcompat.app.AppCompatActivity
 import com.huanchengfly.tieba.post.App
-import com.huanchengfly.tieba.post.R
-import com.zhihu.matisse.Matisse
-import com.zhihu.matisse.MimeType
-import com.zhihu.matisse.engine.impl.GlideEngine
-import com.zhihu.matisse.ui.MatisseActivity
+import com.huanchengfly.tieba.post.ui.page.mediapicker.BuiltInPhotoPickerActivity
 
 fun AppCompatActivity.registerPickMediasLauncher(callback: (PickMediasResult) -> Unit): ActivityResultLauncher<PickMediasRequest> {
     return registerForActivityResult(
@@ -36,8 +32,16 @@ fun isPhotoPickerAvailable(): Boolean {
     }
 }
 
+fun shouldUseBuiltInPhotoPicker(): Boolean {
+    return App.INSTANCE.appPreferences.doNotUsePhotoPicker || !isPhotoPickerAvailable()
+}
+
 fun shouldUsePhotoPicker(): Boolean {
-    return !App.INSTANCE.appPreferences.doNotUsePhotoPicker && isPhotoPickerAvailable()
+    return !shouldUseBuiltInPhotoPicker()
+}
+
+fun shouldUseBuiltInVideoPicker(): Boolean {
+    return App.INSTANCE.appPreferences.useBuiltInVideoPicker || !isPhotoPickerAvailable()
 }
 
 fun Intent.getClipDataUris(): List<Uri> {
@@ -102,6 +106,7 @@ data class PickMediasResult(
 
 object PickMediasContract : ActivityResultContract<PickMediasRequest, PickMediasResult>() {
     private var curRequestId: String? = null
+    private var launchedNativePicker: Boolean = false
 
     val hasCurrentRequest: Boolean
         get() = curRequestId != null
@@ -109,37 +114,37 @@ object PickMediasContract : ActivityResultContract<PickMediasRequest, PickMedias
     override fun createIntent(context: Context, input: PickMediasRequest): Intent {
         curRequestId = input.id
         if (shouldUsePhotoPicker()) {
+            launchedNativePicker = true
             return Intent(MediaStore.ACTION_PICK_IMAGES).apply {
                 type = PickMediasRequest.getMimeType(input.mediaType)
                 if (input.maxItems > 1) {
-                    putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, input.maxItems)
+                    putExtra(
+                        MediaStore.EXTRA_PICK_IMAGES_MAX,
+                        input.maxItems.coerceAtMost(MediaStore.getPickImagesMaxLimit())
+                    )
                 }
             }
         }
-        val mimeType: Set<MimeType> = when (val mediaType = input.mediaType) {
-            is PickMediasRequest.ImageOnly -> MimeType.ofImage()
-            is PickMediasRequest.VideoOnly -> MimeType.ofVideo()
-            is PickMediasRequest.SingleMimeType -> setOf(MimeType.valueOf(mediaType.mimeType))
-            is PickMediasRequest.ImageAndVideo -> MimeType.ofAll()
-        }
-        Matisse.from(context as Activity)
-            .choose(mimeType)
-            .theme(if (ThemeUtil.isNightMode()) R.style.Matisse_Dracula else R.style.Matisse_Zhihu)
-            .countable(input.maxItems > 1)
-            .maxSelectable(input.maxItems)
-            .imageEngine(GlideEngine())
-        return Intent(context, MatisseActivity::class.java)
+        launchedNativePicker = false
+        val singleMime = (input.mediaType as? PickMediasRequest.SingleMimeType)?.mimeType
+        return BuiltInPhotoPickerActivity.createIntent(
+            context = context,
+            maxItems = input.maxItems,
+            mimeType = singleMime,
+        )
     }
 
     override fun parseResult(resultCode: Int, intent: Intent?): PickMediasResult {
         val id = curRequestId + ""
+        val wasNative = launchedNativePicker
         curRequestId = null
+        launchedNativePicker = false
         if (resultCode != Activity.RESULT_OK || intent == null) {
             return PickMediasResult(id, emptyList())
         }
-        if (shouldUsePhotoPicker()) {
+        if (wasNative) {
             return PickMediasResult(id, intent.getClipDataUris())
         }
-        return PickMediasResult(id, Matisse.obtainResult(intent))
+        return PickMediasResult(id, BuiltInPhotoPickerActivity.extractResultUris(intent))
     }
 }

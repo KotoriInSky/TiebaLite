@@ -251,7 +251,6 @@ dependencies {
     implementation(libs.litepal)
     implementation(libs.jaredrummler.colorpicker)
 
-    implementation(libs.matisse)
     implementation(libs.xxpermissions)
 
     implementation(libs.ucrop)

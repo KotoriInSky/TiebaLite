@@ -6,7 +6,6 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.view.MenuItem
 import android.view.MotionEvent
@@ -454,7 +453,7 @@ class TranslucentThemeActivity : BaseActivity(), View.OnClickListener, OnSeekBar
             R.id.button_back -> {
                 finish()
             }
-            R.id.select_pic -> askPermission {
+            R.id.select_pic -> {
                 selectImageLauncher.launch(PickMediasRequest(mediaType = PickMediasRequest.ImageOnly))
             }
             R.id.custom_color -> {
@@ -480,31 +479,6 @@ class TranslucentThemeActivity : BaseActivity(), View.OnClickListener, OnSeekBar
                 appPreferences.translucentBackgroundTheme = TRANSLUCENT_THEME_LIGHT
                 refreshTheme()
             }
-        }
-    }
-
-    private fun askPermission(granted: () -> Unit) {
-        if (shouldUsePhotoPicker()) {
-            granted()
-            return
-        }
-        requestPermission {
-            unchecked = true
-            permissions = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-                listOf(
-                    PermissionUtils.READ_EXTERNAL_STORAGE,
-                    PermissionUtils.WRITE_EXTERNAL_STORAGE
-                )
-            } else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-                listOf(
-                    PermissionUtils.READ_EXTERNAL_STORAGE
-                )
-            } else {
-                listOf(PermissionUtils.READ_MEDIA_IMAGES)
-            }
-            description = getString(R.string.tip_permission_storage)
-            onGranted = granted
-            onDenied = { toastShort(R.string.toast_no_permission_insert_photo) }
         }
     }
 

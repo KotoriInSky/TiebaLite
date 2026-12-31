@@ -1,10 +1,13 @@
 package com.huanchengfly.tieba.post.utils
 
+import android.Manifest
 import android.app.Activity
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import androidx.core.content.ContextCompat
 import com.hjq.permissions.OnPermissionCallback
 import com.hjq.permissions.OnPermissionInterceptor
 import com.hjq.permissions.Permission
@@ -55,6 +58,28 @@ object PermissionUtils {
 
     const val READ_MEDIA_IMAGES = "android.permission.READ_MEDIA_IMAGES"
     const val POST_NOTIFICATIONS = "android.permission.POST_NOTIFICATIONS"
+
+    fun imageStoragePermission(): String =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Manifest.permission.READ_MEDIA_IMAGES
+        } else {
+            Manifest.permission.READ_EXTERNAL_STORAGE
+        }
+
+    fun hasFullImageStoragePermission(context: Context): Boolean =
+        ContextCompat.checkSelfPermission(context, imageStoragePermission()) ==
+            PackageManager.PERMISSION_GRANTED
+
+    fun hasPartialImageStoragePermission(context: Context): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+            !hasFullImageStoragePermission(context) &&
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
+            ) == PackageManager.PERMISSION_GRANTED
+
+    fun hasImageStorageAccess(context: Context): Boolean =
+        hasFullImageStoragePermission(context) || hasPartialImageStoragePermission(context)
 
     /**
      * Turn permissions into text.

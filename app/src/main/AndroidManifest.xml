@@ -534,6 +534,14 @@
             android:exported="false"
             android:label="@string/title_edit_picture" />
 
+        <activity
+            android:name=".ui.page.mediapicker.BuiltInPhotoPickerActivity"
+            android:enableOnBackInvokedCallback="false"
+            android:configChanges="screenSize|screenLayout|orientation|smallestScreenSize|keyboardHidden"
+            android:exported="false"
+            android:label="@string/title_photo_picker"
+            android:windowSoftInputMode="adjustResize" />
+
         <receiver android:name=".receivers.AutoSignAlarm" />
 
         <provider
