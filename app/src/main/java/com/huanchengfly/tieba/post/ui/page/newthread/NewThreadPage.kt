@@ -1,9 +1,16 @@
 package com.huanchengfly.tieba.post.ui.page.newthread
 
+import android.os.Build
 import android.view.View
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,6 +18,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Badge
 import androidx.compose.material.BadgedBox
 import androidx.compose.material.CircularProgressIndicator
@@ -20,16 +30,19 @@ import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.outlined.Drafts
 import androidx.compose.material.icons.outlined.EmojiEmotions
 import androidx.compose.material.icons.outlined.InsertPhoto
 import androidx.compose.material.icons.outlined.KeyboardVoice
 import androidx.compose.material.icons.outlined.Poll
+import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material.icons.rounded.AlternateEmail
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -37,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
@@ -51,9 +65,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.widget.addTextChangedListener
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.arch.collectPartialAsState
 import com.huanchengfly.tieba.post.arch.pageViewModel
+import com.huanchengfly.tieba.post.components.video.SelectedVideo
+import com.huanchengfly.tieba.post.rememberPreferenceAsState
 import com.huanchengfly.tieba.post.toastShort
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
 import com.huanchengfly.tieba.post.ui.page.destinations.NewThreadPageDestination
@@ -68,6 +85,7 @@ import com.huanchengfly.tieba.post.ui.page.reply.noImageUploads
 import com.huanchengfly.tieba.post.ui.page.reply.rememberVoiceRecorder
 import com.huanchengfly.tieba.post.ui.page.reply.withoutPictures
 import com.huanchengfly.tieba.post.ui.widgets.compose.BaseTextField
+import com.huanchengfly.tieba.post.ui.widgets.compose.Chip
 import com.huanchengfly.tieba.post.ui.widgets.compose.Dialog
 import com.huanchengfly.tieba.post.ui.widgets.compose.DialogNegativeButton
 import com.huanchengfly.tieba.post.ui.widgets.compose.DialogPositiveButton
@@ -80,9 +98,13 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.editor.rememberEditorSheet
 import com.huanchengfly.tieba.post.ui.widgets.compose.editor.rememberKeyboardSpace
 import com.huanchengfly.tieba.post.ui.widgets.compose.rememberDialogState
 import com.huanchengfly.tieba.post.ui.widgets.edittext.widget.UndoableEditText
+import com.huanchengfly.tieba.post.utils.AppPreferencesUtils
+import com.huanchengfly.tieba.post.utils.PermissionUtils
 import com.huanchengfly.tieba.post.utils.StringUtil
 import com.huanchengfly.tieba.post.utils.appPreferences
 import com.huanchengfly.tieba.post.utils.hideKeyboard
+import com.huanchengfly.tieba.post.utils.isPhotoPickerAvailable
+import com.huanchengfly.tieba.post.utils.shouldUseBuiltInVideoPicker
 import com.huanchengfly.tieba.post.utils.showKeyboard
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
@@ -105,7 +127,7 @@ fun NewThreadPage(
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
 
-    LaunchedEffect(Unit) { viewModel.init(forumId) }
+    LaunchedEffect(Unit) { viewModel.init(forumId, forumName) }
 
     val isSubmitting by viewModel.uiState.collectPartialAsState(
         prop1 = NewThreadUiState::isSubmitting,
@@ -113,6 +135,10 @@ fun NewThreadPage(
     )
     val uploadingImage by viewModel.uiState.collectPartialAsState(
         prop1 = NewThreadUiState::uploadingImage,
+        initial = 0
+    )
+    val uploadingVideoProgress by viewModel.uiState.collectPartialAsState(
+        prop1 = NewThreadUiState::uploadingVideoProgress,
         initial = 0
     )
     val failure by viewModel.uiState.collectPartialAsState(
@@ -150,12 +176,87 @@ fun NewThreadPage(
         if (panelType != ReplyPanelType.VOICE) recorder.finish()
     }
 
+    val useBuiltInVideoPicker by rememberPreferenceAsState(
+        key = booleanPreferencesKey(AppPreferencesUtils.USE_BUILT_IN_VIDEO_PICKER_KEY),
+        defaultValue = false
+    )
+
+    val videoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.onVideoSelected(uri) { msg -> context.toastShort(msg) }
+        }
+    }
+
     val sheetState = rememberEditorSheetState()
     val keyboardSpace = rememberKeyboardSpace(waitForKeyboard = false)
     val pollDialogState = rememberDialogState()
     val scoreDialogState = rememberDialogState()
     val mentionDialogState = rememberDialogState()
+    val topicDialogState = rememberDialogState()
+    val questionDialogState = rememberDialogState()
+    val publishOptionsDialogState = rememberDialogState()
+    val draftsDialogState = rememberDialogState()
+    val exitPromptDialogState = rememberDialogState()
+    val videoPickerDialogState = rememberDialogState()
+    var videoPickerPermissionDenied by remember { mutableStateOf(false) }
+    var videoPickerPartialAccess by remember { mutableStateOf(false) }
+    var videoPickerReloadTrigger by remember { mutableIntStateOf(0) }
     val coroutineScope = rememberCoroutineScope()
+
+    val videoPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted || PermissionUtils.hasVideoStorageAccess(context)) {
+            videoPickerPermissionDenied = false
+            videoPickerPartialAccess = PermissionUtils.hasPartialVideoStoragePermission(context)
+            videoPickerReloadTrigger++
+            videoPickerDialogState.show()
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            // Android 14+ grants temporary one-time access when the user picks "Select photos and videos"
+            coroutineScope.launch {
+                val accessibleVideos = LocalVideoRepository.queryLocalVideos(context)
+                if (accessibleVideos.isNotEmpty()) {
+                    videoPickerPermissionDenied = false
+                    videoPickerPartialAccess = true
+                    videoPickerReloadTrigger++
+                    videoPickerDialogState.show()
+                } else {
+                    context.toastShort(R.string.toast_no_permission_video_picker)
+                    videoPickerPermissionDenied = true
+                    videoPickerPartialAccess = false
+                    videoPickerDialogState.show()
+                }
+            }
+        } else {
+            context.toastShort(R.string.toast_no_permission_video_picker)
+            videoPickerPermissionDenied = true
+            videoPickerPartialAccess = false
+            videoPickerDialogState.show()
+        }
+    }
+
+    fun launchSystemVideoPicker() {
+        videoPickerLauncher.launch(
+            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
+        )
+    }
+
+    fun launchBuiltInVideoPicker() {
+        if (PermissionUtils.hasVideoStorageAccess(context)) {
+            videoPickerPermissionDenied = false
+            videoPickerPartialAccess = PermissionUtils.hasPartialVideoStoragePermission(context)
+            videoPickerReloadTrigger++
+            videoPickerDialogState.show()
+        } else {
+            videoPermissionLauncher.launch(PermissionUtils.videoStoragePermission())
+        }
+    }
+
+    fun pickVideo(preferBuiltIn: Boolean) {
+        if (preferBuiltIn) launchBuiltInVideoPicker() else launchSystemVideoPicker()
+    }
     val windowInfo = LocalWindowInfo.current
     var editText by remember { mutableStateOf<UndoableEditText?>(null) }
     var inlinePictures by remember { mutableStateOf<InlinePictures?>(null) }
@@ -204,9 +305,23 @@ fun NewThreadPage(
         }
     }
 
-    /** Rating threads have neither a poll nor pictures in their text. */
+    /** Rating threads have neither a poll, video, question mode, nor pictures in their text. */
     fun whenAllowed(isAllowed: Boolean, action: () -> Unit) {
         if (isAllowed) action() else context.toastShort(R.string.toast_score_exclusive)
+    }
+
+    fun requestClose() {
+        if (isSubmitting) {
+            context.toastShort(R.string.toast_new_thread_wait)
+            return
+        }
+        if (viewModel.hasUnsavedContent) {
+            hideKeyboard()
+            closePanel()
+            exitPromptDialogState.show()
+        } else {
+            sheetState.close()
+        }
     }
 
     fun submit() {
@@ -220,8 +335,8 @@ fun NewThreadPage(
             return
         }
         hideKeyboard()
-        // The pictures show the progress of their upload
-        if (panelType != ReplyPanelType.IMAGE) closePanel()
+        // The pictures and video panels show the progress of their upload
+        if (panelType != ReplyPanelType.IMAGE && panelType != ReplyPanelType.VIDEO) closePanel()
         viewModel.submit(forumName, tbs)
     }
 
@@ -230,7 +345,7 @@ fun NewThreadPage(
             // Leaving now would hide whether the thread was created
             isSubmitting -> context.toastShort(R.string.toast_new_thread_wait)
             panelType != ReplyPanelType.NONE -> closePanel()
-            else -> sheetState.close()
+            else -> requestClose()
         }
     }
 
@@ -266,7 +381,7 @@ fun NewThreadPage(
 
     val canSubmit = !isSubmitting && !recorder.isRecording && viewModel.title.isNotBlank() &&
             (viewModel.text.isNotBlank() || selectedImages.isNotEmpty() || voice != null ||
-                    viewModel.poll != null || viewModel.score != null)
+                    viewModel.selectedVideo != null || viewModel.poll != null || viewModel.score != null)
 
     fun continueTyping() {
         if (panelType == ReplyPanelType.NONE) coroutineScope.launch {
@@ -300,8 +415,13 @@ fun NewThreadPage(
             title = stringResource(id = R.string.title_new_thread, forumName),
             isSubmitting = isSubmitting,
             canSubmit = canSubmit,
-            onClose = {
-                if (isSubmitting) onBack() else sheetState.close()
+            draftCount = viewModel.savedDrafts.size,
+            onClose = ::requestClose,
+            onOpenDrafts = {
+                hideKeyboard()
+                closePanel()
+                viewModel.refreshSavedDrafts()
+                draftsDialogState.show()
             },
             onSubmit = ::submit,
             modifier = dragModifier
@@ -355,6 +475,16 @@ fun NewThreadPage(
                 .weight(1f)
                 .padding(16.dp)
         )
+        if (panelType != ReplyPanelType.VIDEO) {
+            viewModel.selectedVideo?.let { video ->
+                SelectedVideoBar(
+                    video = video,
+                    enabled = !isSubmitting,
+                    onClick = { togglePanel(ReplyPanelType.VIDEO) },
+                    onRemove = viewModel::onRemoveVideo
+                )
+            }
+        }
         viewModel.poll?.let { poll ->
             Text(
                 text = listOf(
@@ -371,7 +501,7 @@ fun NewThreadPage(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(enabled = !isSubmitting) { pollDialogState.show() }
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
             )
         }
         viewModel.score?.let { score ->
@@ -384,7 +514,7 @@ fun NewThreadPage(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(enabled = !isSubmitting) { scoreDialogState.show() }
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
             )
         }
         AnimatedVisibility(visible = viewModel.sections.isNotEmpty()) {
@@ -395,125 +525,184 @@ fun NewThreadPage(
                 enabled = !isSubmitting
             )
         }
+        ComposerOptionsStrip(
+            topic = viewModel.topic,
+            isQuestion = viewModel.isQuestion,
+            questionTag = viewModel.questionTag,
+            visibility = viewModel.visibility,
+            isRepostToDynamic = viewModel.isRepostToDynamic,
+            contentStatement = viewModel.contentStatement,
+            enabled = !isSubmitting,
+            onOpenTopic = {
+                hideKeyboard()
+                topicDialogState.show()
+            },
+            onOpenQuestion = {
+                whenAllowed(viewModel.score == null) {
+                    hideKeyboard()
+                    questionDialogState.show()
+                }
+            },
+            onOpenPublishOptions = {
+                hideKeyboard()
+                publishOptionsDialogState.show()
+            }
+        )
         Row(
             modifier = dragModifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            IconButton(
-                onClick = { togglePanel(ReplyPanelType.EMOJI) },
-                enabled = !isSubmitting,
-                modifier = Modifier.size(24.dp)
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = Icons.Outlined.EmojiEmotions,
-                    contentDescription = stringResource(id = R.string.insert_emotions)
-                )
-            }
-            IconButton(
-                onClick = {
-                    if (panelType == ReplyPanelType.NONE) hideKeyboard()
-                    mentionDialogState.show()
-                },
-                enabled = !isSubmitting,
-                modifier = Modifier.size(24.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.AlternateEmail,
-                    contentDescription = stringResource(id = R.string.insert_mention),
+                IconButton(
+                    onClick = { togglePanel(ReplyPanelType.EMOJI) },
+                    enabled = !isSubmitting,
                     modifier = Modifier.size(24.dp)
-                )
-            }
-            IconButton(
-                onClick = {
-                    whenAllowed(viewModel.score == null) { togglePanel(ReplyPanelType.IMAGE) }
-                },
-                enabled = !isSubmitting,
-                modifier = Modifier.size(24.dp)
-            ) {
-                BadgedBox(
-                    badge = {
-                        if (selectedImages.isNotEmpty()) {
-                            Badge(
-                                backgroundColor = ExtendedTheme.colors.accent,
-                                contentColor = ExtendedTheme.colors.background,
-                            ) {
-                                Text(
-                                    text = "${selectedImages.size}",
-                                    style = MaterialTheme.typography.caption
-                                )
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.EmojiEmotions,
+                        contentDescription = stringResource(id = R.string.insert_emotions)
+                    )
+                }
+                IconButton(
+                    onClick = {
+                        if (panelType == ReplyPanelType.NONE) hideKeyboard()
+                        mentionDialogState.show()
+                    },
+                    enabled = !isSubmitting,
+                    modifier = Modifier.size(24.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AlternateEmail,
+                        contentDescription = stringResource(id = R.string.insert_mention),
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+                IconButton(
+                    onClick = {
+                        whenAllowed(viewModel.score == null) { togglePanel(ReplyPanelType.IMAGE) }
+                    },
+                    enabled = !isSubmitting,
+                    modifier = Modifier.size(24.dp)
+                ) {
+                    BadgedBox(
+                        badge = {
+                            if (selectedImages.isNotEmpty()) {
+                                Badge(
+                                    backgroundColor = ExtendedTheme.colors.accent,
+                                    contentColor = ExtendedTheme.colors.background,
+                                ) {
+                                    Text(
+                                        text = "${selectedImages.size}",
+                                        style = MaterialTheme.typography.caption
+                                    )
+                                }
                             }
                         }
-                    }
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.InsertPhoto,
-                        contentDescription = stringResource(id = R.string.insert_photo)
-                    )
-                }
-            }
-            IconButton(
-                onClick = {
-                    whenAllowed(viewModel.score == null) { togglePanel(ReplyPanelType.VOICE) }
-                },
-                enabled = !isSubmitting,
-                modifier = Modifier.size(24.dp)
-            ) {
-                BadgedBox(
-                    badge = {
-                        if (voice != null) {
-                            Badge(backgroundColor = ExtendedTheme.colors.accent)
-                        }
-                    }
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.KeyboardVoice,
-                        contentDescription = stringResource(id = R.string.insert_voice)
-                    )
-                }
-            }
-            IconButton(
-                onClick = {
-                    whenAllowed(viewModel.score == null) {
-                        hideKeyboard()
-                        pollDialogState.show()
-                    }
-                },
-                enabled = !isSubmitting,
-                modifier = Modifier.size(24.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Poll,
-                    contentDescription = stringResource(id = R.string.title_edit_poll)
-                )
-            }
-            IconButton(
-                onClick = {
-                    whenAllowed(
-                        viewModel.poll == null && selectedImages.isEmpty() &&
-                                voice == null && !recorder.isRecording
                     ) {
-                        hideKeyboard()
-                        // An open panel would add pictures or a voice to the text
-                        if (panelType == ReplyPanelType.IMAGE || panelType == ReplyPanelType.VOICE) {
-                            closePanel()
-                        }
-                        scoreDialogState.show()
+                        Icon(
+                            imageVector = Icons.Outlined.InsertPhoto,
+                            contentDescription = stringResource(id = R.string.insert_photo)
+                        )
                     }
-                },
-                enabled = !isSubmitting,
-                modifier = Modifier.size(24.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.StarBorder,
-                    contentDescription = stringResource(id = R.string.title_edit_score)
-                )
+                }
+                IconButton(
+                    onClick = {
+                        whenAllowed(viewModel.score == null) { togglePanel(ReplyPanelType.VIDEO) }
+                    },
+                    enabled = !isSubmitting,
+                    modifier = Modifier.size(24.dp)
+                ) {
+                    BadgedBox(
+                        badge = {
+                            if (viewModel.selectedVideo != null) {
+                                Badge(backgroundColor = ExtendedTheme.colors.accent)
+                            }
+                        }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Videocam,
+                            contentDescription = stringResource(id = R.string.insert_video)
+                        )
+                    }
+                }
+                IconButton(
+                    onClick = {
+                        whenAllowed(viewModel.score == null) { togglePanel(ReplyPanelType.VOICE) }
+                    },
+                    enabled = !isSubmitting,
+                    modifier = Modifier.size(24.dp)
+                ) {
+                    BadgedBox(
+                        badge = {
+                            if (voice != null) {
+                                Badge(backgroundColor = ExtendedTheme.colors.accent)
+                            }
+                        }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.KeyboardVoice,
+                            contentDescription = stringResource(id = R.string.insert_voice)
+                        )
+                    }
+                }
+                IconButton(
+                    onClick = {
+                        whenAllowed(viewModel.score == null) {
+                            hideKeyboard()
+                            pollDialogState.show()
+                        }
+                    },
+                    enabled = !isSubmitting,
+                    modifier = Modifier.size(24.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Poll,
+                        contentDescription = stringResource(id = R.string.title_edit_poll)
+                    )
+                }
+                IconButton(
+                    onClick = {
+                        whenAllowed(
+                            viewModel.poll == null && selectedImages.isEmpty() &&
+                                    viewModel.selectedVideo == null && !viewModel.isQuestion &&
+                                    voice == null && !recorder.isRecording
+                        ) {
+                            hideKeyboard()
+                            // An open panel would add pictures, video, or a voice to the text
+                            if (panelType == ReplyPanelType.IMAGE ||
+                                panelType == ReplyPanelType.VIDEO ||
+                                panelType == ReplyPanelType.VOICE
+                            ) {
+                                closePanel()
+                            }
+                            scoreDialogState.show()
+                        }
+                    },
+                    enabled = !isSubmitting,
+                    modifier = Modifier.size(24.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.StarBorder,
+                        contentDescription = stringResource(id = R.string.title_edit_score)
+                    )
+                }
             }
-            Spacer(modifier = Modifier.weight(1f))
             Text(
                 text = when {
+                    uploadingVideoProgress > 0 -> stringResource(
+                        id = R.string.text_new_thread_uploading_video,
+                        uploadingVideoProgress
+                    )
+
                     uploadingImage > 0 -> stringResource(
                         id = R.string.text_new_thread_uploading,
                         uploadingImage,
@@ -562,6 +751,24 @@ fun NewThreadPage(
                     enabled = !isSubmitting
                 )
 
+                ReplyPanelType.VIDEO -> {
+                    val effectiveBuiltInVideoPicker = useBuiltInVideoPicker || !isPhotoPickerAvailable()
+                    VideoPanel(
+                        selectedVideo = viewModel.selectedVideo,
+                        uploadingProgress = uploadingVideoProgress,
+                        enabled = !isSubmitting,
+                        useBuiltInPicker = effectiveBuiltInVideoPicker,
+                        onPickVideo = { pickVideo(shouldUseBuiltInVideoPicker()) },
+                        onPickWithAlternate = { pickVideo(!shouldUseBuiltInVideoPicker()) },
+                        onCoverTimeChange = viewModel::onCoverTimeChange,
+                        onRemoveVideo = viewModel::onRemoveVideo,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .navigationBarsPadding()
+                            .padding(16.dp)
+                    )
+                }
+
                 ReplyPanelType.VOICE -> VoicePanel(
                     recorder = recorder,
                     voice = voice,
@@ -581,6 +788,81 @@ fun NewThreadPage(
         }
     }
 
+    VideoPickerDialog(
+        dialogState = videoPickerDialogState,
+        selectedVideoUri = viewModel.selectedVideo?.uri,
+        permissionDenied = videoPickerPermissionDenied,
+        partialAccess = videoPickerPartialAccess,
+        reloadTrigger = videoPickerReloadTrigger,
+        onSelect = { uri ->
+            viewModel.onVideoSelected(uri) { msg -> context.toastShort(msg) }
+        },
+        onOpenSystemPicker = ::launchSystemVideoPicker,
+        onRequestPermission = {
+            videoPermissionLauncher.launch(PermissionUtils.videoStoragePermission())
+        },
+    )
+    TopicChooserDialog(
+        dialogState = topicDialogState,
+        selectedTopic = viewModel.topic,
+        groups = viewModel.topicGroups,
+        isLoading = viewModel.topicLoading,
+        error = viewModel.topicError,
+        onSearch = viewModel::loadTopics,
+        onSelect = viewModel::onTopicChange
+    )
+    QuestionTagDialog(
+        dialogState = questionDialogState,
+        isQuestion = viewModel.isQuestion,
+        selectedTag = viewModel.questionTag,
+        tags = viewModel.questionTags,
+        isLoading = viewModel.questionTagsLoading,
+        isCreating = viewModel.questionTagCreating,
+        error = viewModel.questionTagError,
+        onToggleQuestion = viewModel::onQuestionModeChange,
+        onSearch = viewModel::loadQuestionTags,
+        onSelectTag = viewModel::onQuestionTagChange,
+        onCreateTag = viewModel::createQuestionTag
+    )
+    PublishOptionsDialog(
+        dialogState = publishOptionsDialogState,
+        visibility = viewModel.visibility,
+        isRepostToDynamic = viewModel.isRepostToDynamic,
+        contentStatement = viewModel.contentStatement,
+        statementOptions = viewModel.contentStatementOptions,
+        onVisibilityChange = viewModel::onVisibilityChange,
+        onRepostToDynamicChange = viewModel::onRepostToDynamicChange,
+        onContentStatementChange = viewModel::onContentStatementChange
+    )
+    DraftsBoxDialog(
+        dialogState = draftsDialogState,
+        drafts = viewModel.savedDrafts,
+        activeDraftId = viewModel.activeDraftId,
+        canSaveCurrent = viewModel.hasUnsavedContent,
+        onSaveCurrent = {
+            viewModel.saveToDraftBox { saved ->
+                if (saved) context.toastShort(R.string.toast_draft_saved)
+            }
+        },
+        onRestore = {
+            viewModel.restoreSavedDraft(it)
+            context.toastShort(R.string.toast_draft_restored)
+        },
+        onDelete = viewModel::deleteSavedDraft
+    )
+    ExitDraftPromptDialog(
+        dialogState = exitPromptDialogState,
+        onSaveAndExit = {
+            viewModel.saveToDraftBox { saved ->
+                if (saved) context.toastShort(R.string.toast_draft_saved)
+                sheetState.close()
+            }
+        },
+        onDiscardAndExit = {
+            viewModel.discardAndClearAutoDraft()
+            sheetState.close()
+        }
+    )
     PollEditorDialog(
         dialogState = pollDialogState,
         poll = viewModel.poll,
@@ -601,11 +883,136 @@ fun NewThreadPage(
 }
 
 @Composable
+private fun ComposerOptionsStrip(
+    topic: SelectedTopic?,
+    isQuestion: Boolean,
+    questionTag: SelectedQuestionTag?,
+    visibility: ThreadVisibility,
+    isRepostToDynamic: Boolean,
+    contentStatement: String,
+    enabled: Boolean,
+    onOpenTopic: () -> Unit,
+    onOpenQuestion: () -> Unit,
+    onOpenPublishOptions: () -> Unit,
+) {
+    val visibilityLabel = buildList {
+        add(
+            stringResource(
+                id = if (visibility == ThreadVisibility.PRIVATE) {
+                    R.string.visibility_private
+                } else {
+                    R.string.visibility_public_short
+                }
+            )
+        )
+        if (isRepostToDynamic) add(stringResource(id = R.string.chip_sync_dynamic))
+        if (contentStatement.isNotBlank()) add(stringResource(id = R.string.chip_statement_set))
+    }.joinToString("·")
+
+    val hasCustomOptions = visibility == ThreadVisibility.PRIVATE ||
+        isRepostToDynamic ||
+        contentStatement.isNotBlank()
+
+    LazyRow(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        item(key = "topic") {
+            Chip(
+                text = topic?.let { "#${it.name}#" } ?: stringResource(id = R.string.chip_add_topic),
+                invertColor = topic != null,
+                onClick = if (enabled) onOpenTopic else null
+            )
+        }
+        item(key = "question") {
+            Chip(
+                text = when {
+                    isQuestion && questionTag != null ->
+                        stringResource(id = R.string.chip_question_with_tag, questionTag.name)
+
+                    isQuestion -> stringResource(id = R.string.chip_question_enabled)
+                    else -> stringResource(id = R.string.chip_question_mode)
+                },
+                invertColor = isQuestion,
+                onClick = if (enabled) onOpenQuestion else null
+            )
+        }
+        item(key = "options") {
+            Chip(
+                text = visibilityLabel,
+                invertColor = hasCustomOptions,
+                onClick = if (enabled) onOpenPublishOptions else null
+            )
+        }
+    }
+}
+
+@Composable
+private fun SelectedVideoBar(
+    video: SelectedVideo,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    val durationText = formatVideoDurationSeconds(video.durationSeconds)
+    val sizeMb = if (video.fileSizeBytes > 0L) {
+        formatVideoSize(video.fileSizeBytes)
+    } else {
+        ""
+    }
+    val meta = listOf(durationText, "${video.width}×${video.height}", sizeMb)
+        .filter { it.isNotBlank() }
+        .joinToString(" · ")
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(ExtendedTheme.colors.chip.copy(alpha = 0.7f))
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.Videocam,
+            contentDescription = null,
+            tint = ExtendedTheme.colors.accent,
+            modifier = Modifier.size(20.dp)
+        )
+        Text(
+            text = "${video.displayName.ifBlank { stringResource(id = R.string.label_selected_video) }} ($meta)",
+            style = MaterialTheme.typography.caption,
+            color = ExtendedTheme.colors.text,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        IconButton(
+            onClick = onRemove,
+            enabled = enabled,
+            modifier = Modifier.size(28.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Close,
+                contentDescription = stringResource(id = R.string.btn_remove_video),
+                tint = ExtendedTheme.colors.textSecondary,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+    }
+}
+
+@Composable
 private fun NewThreadHeader(
     title: String,
     isSubmitting: Boolean,
     canSubmit: Boolean,
+    draftCount: Int,
     onClose: () -> Unit,
+    onOpenDrafts: () -> Unit,
     onSubmit: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -630,6 +1037,28 @@ private fun NewThreadHeader(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
+        IconButton(onClick = onOpenDrafts, enabled = !isSubmitting) {
+            BadgedBox(
+                badge = {
+                    if (draftCount > 0) {
+                        Badge(
+                            backgroundColor = ExtendedTheme.colors.accent,
+                            contentColor = ExtendedTheme.colors.background,
+                        ) {
+                            Text(
+                                text = "$draftCount",
+                                style = MaterialTheme.typography.caption
+                            )
+                        }
+                    }
+                }
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Drafts,
+                    contentDescription = stringResource(id = R.string.title_draft_box_short)
+                )
+            }
+        }
         if (isSubmitting) {
             CircularProgressIndicator(
                 modifier = Modifier

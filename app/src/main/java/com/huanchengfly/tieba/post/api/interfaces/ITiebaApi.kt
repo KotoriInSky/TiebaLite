@@ -20,6 +20,7 @@ import com.huanchengfly.tieba.post.api.models.protos.getForumDetail.GetForumDeta
 import com.huanchengfly.tieba.post.api.models.protos.getHistoryForum.GetHistoryForumResponse
 import com.huanchengfly.tieba.post.api.models.protos.getLevelInfo.GetLevelInfoResponse
 import com.huanchengfly.tieba.post.api.models.protos.getMemberInfo.GetMemberInfoResponse
+import com.huanchengfly.tieba.post.api.models.protos.getSugTopic.GetSugTopicResponse
 import com.huanchengfly.tieba.post.api.models.protos.getUserInfo.GetUserInfoResponse
 import com.huanchengfly.tieba.post.api.models.protos.hotThreadList.HotThreadListResponse
 import com.huanchengfly.tieba.post.api.models.protos.pbFloor.PbFloorResponse
@@ -1453,7 +1454,68 @@ interface ITiebaApi {
         tabId: Int = 0,
         tabName: String = "",
         voice: UploadedVoice? = null,
+        topicId: String = "",
+        isHide: Int = 0,
+        isRepostToDynamic: Boolean = false,
+        isQuestion: Boolean = false,
+        questionTagId: String = "",
+        isCreateTag: Boolean = false,
     ): Flow<AddThreadResponse>
+
+    /**
+     * 发帖话题搜索与推荐
+     */
+    fun getSugTopicFlow(
+        forumId: Long,
+        prefix: String = "",
+        firstDir: String = "",
+        secondDir: String = "",
+        isVideoTopic: Boolean = false,
+    ): Flow<GetSugTopicResponse>
+
+    /**
+     * 获取求助帖推荐/搜索标签
+     */
+    fun getForumRecomTagListFlow(
+        firstCategory: String = "",
+        page: Int = 1,
+        pageSize: Int = 50,
+        searchWords: String? = null,
+    ): Flow<QuestionTagListBean>
+
+    /**
+     * 创建自定义求助帖标签（需登录）
+     */
+    fun addContentTagFlow(
+        forumId: Long,
+        name: String,
+    ): Flow<CreateQuestionTagBean>
+
+    /**
+     * 采纳求助帖最佳回答（需登录）
+     */
+    fun adoptAnswerFlow(
+        threadId: Long,
+        postId: Long,
+    ): Flow<CommonResponse>
+
+    /**
+     * 设置贴子隐私状态（需登录）
+     */
+    fun setThreadPrivacyFlow(
+        forumId: Long,
+        threadId: Long,
+        postId: Long,
+        isHide: Int,
+    ): Flow<CommonResponse>
+
+    /**
+     * 获取发帖器配置（展示范围、内容声明等）
+     */
+    fun publisherConfFlow(
+        forumId: Long,
+        topicId: String = "",
+    ): Flow<PublisherConfBean>
 
     /**
      * 参与贴子中的投票

@@ -30,6 +30,7 @@ import com.huanchengfly.tieba.post.api.retrofit.exception.getErrorMessage
 import com.huanchengfly.tieba.post.repository.PostSubmissionError
 import com.huanchengfly.tieba.post.ui.widgets.compose.AlertDialog
 import com.huanchengfly.tieba.post.ui.widgets.compose.rememberDialogState
+import retrofit2.HttpException
 
 sealed interface SubmitFailure {
     /** Network unreachable before the request could be sent (or during media upload). */
@@ -46,6 +47,11 @@ sealed interface SubmitFailure {
     ) : SubmitFailure
 
     data class VoiceUploadFailed(
+        val code: Int? = null,
+        val message: String,
+    ) : SubmitFailure
+
+    data class VideoUploadFailed(
         val code: Int? = null,
         val message: String,
     ) : SubmitFailure
@@ -92,7 +98,8 @@ fun Throwable.toMediaUploadFailure(
     isScoreItem: Boolean = false,
 ): SubmitFailure {
     findCommonSubmitFailure()?.let { return it }
-    val code = getErrorCode().takeIf { it > 0 }
+    val isHttpError = this is HttpException || cause is HttpException
+    val code = if (isHttpError) null else getErrorCode().takeIf { it > 0 }
     return SubmitFailure.UploadFailed(
         imageNumber = imageNumber,
         isScoreItem = isScoreItem,
@@ -103,8 +110,16 @@ fun Throwable.toMediaUploadFailure(
 
 fun Throwable.toVoiceUploadFailure(): SubmitFailure {
     findCommonSubmitFailure()?.let { return it }
-    val code = getErrorCode().takeIf { it > 0 }
+    val isHttpError = this is HttpException || cause is HttpException
+    val code = if (isHttpError) null else getErrorCode().takeIf { it > 0 }
     return SubmitFailure.VoiceUploadFailed(code = code, message = getErrorMessage())
+}
+
+fun Throwable.toVideoUploadFailure(): SubmitFailure {
+    findCommonSubmitFailure()?.let { return it }
+    val isHttpError = this is HttpException || cause is HttpException
+    val code = if (isHttpError) null else getErrorCode().takeIf { it > 0 }
+    return SubmitFailure.VideoUploadFailed(code = code, message = getErrorMessage())
 }
 
 fun Throwable.toPostSubmitFailure(): SubmitFailure = when {
@@ -223,6 +238,19 @@ fun SubmitFailureDialog(
                         )
                     }
 
+                    is SubmitFailure.VideoUploadFailed -> if (current.code != null) {
+                        stringResource(
+                            id = R.string.message_new_thread_video_failed_with_code,
+                            current.message,
+                            current.code
+                        )
+                    } else {
+                        stringResource(
+                            id = R.string.message_new_thread_video_failed,
+                            current.message
+                        )
+                    }
+
                     is SubmitFailure.Rejected -> stringResource(
                         id = R.string.message_new_thread_rejected,
                         current.message,
@@ -259,7 +287,8 @@ private fun SubmitFailureIllustration(failure: SubmitFailure) {
         is SubmitFailure.Rejected -> R.raw.lottie_error
         is SubmitFailure.Unknown -> R.raw.lottie_bug_hunting
         is SubmitFailure.UploadFailed,
-        is SubmitFailure.VoiceUploadFailed -> R.raw.lottie_upload_failed
+        is SubmitFailure.VoiceUploadFailed,
+        is SubmitFailure.VideoUploadFailed -> R.raw.lottie_upload_failed
 
         is SubmitFailure.VerificationRequired -> R.raw.lottie_verification
         is SubmitFailure.Unconfirmed -> R.raw.lottie_unconfirmed

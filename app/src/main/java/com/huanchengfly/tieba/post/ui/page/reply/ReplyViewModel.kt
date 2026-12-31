@@ -43,6 +43,7 @@ enum class ReplyPanelType {
     NONE,
     EMOJI,
     IMAGE,
+    VIDEO,
     VOICE
 }
 

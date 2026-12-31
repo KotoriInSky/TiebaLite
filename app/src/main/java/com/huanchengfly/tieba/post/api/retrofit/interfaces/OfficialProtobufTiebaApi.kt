@@ -15,6 +15,7 @@ import com.huanchengfly.tieba.post.api.models.protos.getHistoryForum.GetHistoryF
 import com.huanchengfly.tieba.post.api.models.protos.getLevelInfo.GetLevelInfoResponse
 import com.huanchengfly.tieba.post.api.models.protos.getMemberInfo.GetMemberInfoResponse
 import com.huanchengfly.tieba.post.api.models.protos.getSticker.GetStickerResponse
+import com.huanchengfly.tieba.post.api.models.protos.getSugTopic.GetSugTopicResponse
 import com.huanchengfly.tieba.post.api.models.protos.getUserInfo.GetUserInfoResponse
 import com.huanchengfly.tieba.post.api.models.protos.hotThreadList.HotThreadListResponse
 import com.huanchengfly.tieba.post.api.models.protos.pbFloor.PbFloorResponse
@@ -54,6 +55,11 @@ interface OfficialProtobufTiebaApi {
     fun topicListFlow(
         @Body body: MyMultipartBody,
     ): Flow<TopicListResponse>
+
+    @POST("/c/f/recommend/getSugTopic?cmd=309416")
+    fun getSugTopicFlow(
+        @Body body: MyMultipartBody,
+    ): Flow<GetSugTopicResponse>
 
     @POST("/c/f/forum/forumrecommend?cmd=303011")
     fun forumRecommendFlow(

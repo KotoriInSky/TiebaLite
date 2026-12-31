@@ -57,6 +57,7 @@ object PermissionUtils {
     const val WRITE_EXTERNAL_STORAGE = "android.permission.WRITE_EXTERNAL_STORAGE"
 
     const val READ_MEDIA_IMAGES = "android.permission.READ_MEDIA_IMAGES"
+    const val READ_MEDIA_VIDEO = "android.permission.READ_MEDIA_VIDEO"
     const val POST_NOTIFICATIONS = "android.permission.POST_NOTIFICATIONS"
 
     fun imageStoragePermission(): String =
@@ -80,6 +81,28 @@ object PermissionUtils {
 
     fun hasImageStorageAccess(context: Context): Boolean =
         hasFullImageStoragePermission(context) || hasPartialImageStoragePermission(context)
+
+    fun videoStoragePermission(): String =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Manifest.permission.READ_MEDIA_VIDEO
+        } else {
+            Manifest.permission.READ_EXTERNAL_STORAGE
+        }
+
+    fun hasFullVideoStoragePermission(context: Context): Boolean =
+        ContextCompat.checkSelfPermission(context, videoStoragePermission()) ==
+            PackageManager.PERMISSION_GRANTED
+
+    fun hasPartialVideoStoragePermission(context: Context): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+            !hasFullVideoStoragePermission(context) &&
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
+            ) == PackageManager.PERMISSION_GRANTED
+
+    fun hasVideoStorageAccess(context: Context): Boolean =
+        hasFullVideoStoragePermission(context) || hasPartialVideoStoragePermission(context)
 
     /**
      * Turn permissions into text.

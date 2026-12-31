@@ -41,6 +41,9 @@ import com.huanchengfly.tieba.post.api.models.MsgBean
 import com.huanchengfly.tieba.post.api.models.NewCollectDataBean
 import com.huanchengfly.tieba.post.api.models.PersonalizedBean
 import com.huanchengfly.tieba.post.api.models.PicPageBean
+import com.huanchengfly.tieba.post.api.models.CreateQuestionTagBean
+import com.huanchengfly.tieba.post.api.models.PublisherConfBean
+import com.huanchengfly.tieba.post.api.models.QuestionTagListBean
 import com.huanchengfly.tieba.post.api.models.Profile
 import com.huanchengfly.tieba.post.api.models.ProfileBean
 import com.huanchengfly.tieba.post.api.models.SearchForumBean
@@ -96,6 +99,9 @@ import com.huanchengfly.tieba.post.api.models.protos.getLevelInfo.GetLevelInfoRe
 import com.huanchengfly.tieba.post.api.models.protos.getMemberInfo.GetMemberInfoRequest
 import com.huanchengfly.tieba.post.api.models.protos.getMemberInfo.GetMemberInfoRequestData
 import com.huanchengfly.tieba.post.api.models.protos.getMemberInfo.GetMemberInfoResponse
+import com.huanchengfly.tieba.post.api.models.protos.getSugTopic.GetSugTopicRequest
+import com.huanchengfly.tieba.post.api.models.protos.getSugTopic.GetSugTopicRequestData
+import com.huanchengfly.tieba.post.api.models.protos.getSugTopic.GetSugTopicResponse
 import com.huanchengfly.tieba.post.api.models.protos.getUserInfo.GetUserInfoRequest
 import com.huanchengfly.tieba.post.api.models.protos.getUserInfo.GetUserInfoRequestData
 import com.huanchengfly.tieba.post.api.models.protos.getUserInfo.GetUserInfoResponse
@@ -1304,6 +1310,12 @@ object MixedTiebaApiImpl : ITiebaApi {
         tabId: Int,
         tabName: String,
         voice: UploadedVoice?,
+        topicId: String,
+        isHide: Int,
+        isRepostToDynamic: Boolean,
+        isQuestion: Boolean,
+        questionTagId: String,
+        isCreateTag: Boolean,
     ): Flow<AddThreadResponse> {
         return RetrofitTiebaApi.OFFICIAL_PROTOBUF_TIEBA_POST_API
             .addThreadFlow(
@@ -1325,11 +1337,14 @@ object MixedTiebaApiImpl : ITiebaApi {
                             is_article = "0",
                             is_feedback = "0",
                             is_forum_business_account = "0",
-                            is_hide = "0",
+                            is_hide = isHide.toString(),
                             is_link_thread = "0",
                             is_ntitle = "0",
                             is_pictxt = "0",
-                            is_repost_to_dynamic = "0",
+                            is_repost_to_dynamic = if (isRepostToDynamic) "1" else "0",
+                            is_question = if (isQuestion) 1 else 0,
+                            question_tag_id = if (isQuestion) questionTagId else "",
+                            is_create_tag = if (isQuestion && isCreateTag) 1 else 0,
                             kw = forumName,
                             name_show = nameShow ?: AccountUtil.getAccountInfo { this.nameShow }
                                 .orEmpty(),
@@ -1341,6 +1356,7 @@ object MixedTiebaApiImpl : ITiebaApi {
                             is_general_tab = if (tabId > 0) "1" else "",
                             takephoto_num = "0",
                             title = title,
+                            topic_id = topicId,
                             vcode_tag = "12",
                             voice_md5 = voice?.id.orEmpty(),
                             during_time = voice?.durationSeconds?.toString().orEmpty(),
@@ -1350,6 +1366,84 @@ object MixedTiebaApiImpl : ITiebaApi {
                 )
             )
     }
+
+    override fun getSugTopicFlow(
+        forumId: Long,
+        prefix: String,
+        firstDir: String,
+        secondDir: String,
+        isVideoTopic: Boolean,
+    ): Flow<GetSugTopicResponse> {
+        return RetrofitTiebaApi.OFFICIAL_PROTOBUF_TIEBA_V12_API.getSugTopicFlow(
+            buildProtobufRequestBody(
+                GetSugTopicRequest(
+                    GetSugTopicRequestData(
+                        common = buildCommonRequest(clientVersion = ClientVersion.TIEBA_V12),
+                        prefix = prefix,
+                        fid = forumId,
+                        first_dir = firstDir,
+                        second_dir = secondDir,
+                        is_video_topic = if (isVideoTopic) 1 else 0,
+                    )
+                ),
+                clientVersion = ClientVersion.TIEBA_V12,
+                needSToken = true
+            )
+        )
+    }
+
+    override fun getForumRecomTagListFlow(
+        firstCategory: String,
+        page: Int,
+        pageSize: Int,
+        searchWords: String?,
+    ): Flow<QuestionTagListBean> =
+        RetrofitTiebaApi.OFFICIAL_TIEBA_API.getForumRecomTagListFlow(
+            firstCategory = firstCategory,
+            pageSize = pageSize,
+            page = page,
+            searchWords = searchWords?.takeIf { it.isNotBlank() }
+        )
+
+    override fun addContentTagFlow(
+        forumId: Long,
+        name: String,
+    ): Flow<CreateQuestionTagBean> =
+        RetrofitTiebaApi.OFFICIAL_TIEBA_API.addContentTagFlow(
+            forumId = forumId.toString(),
+            name = name
+        )
+
+    override fun adoptAnswerFlow(
+        threadId: Long,
+        postId: Long,
+    ): Flow<CommonResponse> =
+        RetrofitTiebaApi.OFFICIAL_TIEBA_API.adoptAnswerFlow(
+            threadId = threadId,
+            postId = postId
+        )
+
+    override fun setThreadPrivacyFlow(
+        forumId: Long,
+        threadId: Long,
+        postId: Long,
+        isHide: Int,
+    ): Flow<CommonResponse> =
+        RetrofitTiebaApi.OFFICIAL_TIEBA_API.setThreadPrivacyFlow(
+            forumId = forumId,
+            threadId = threadId,
+            postId = postId,
+            isHide = isHide
+        )
+
+    override fun publisherConfFlow(
+        forumId: Long,
+        topicId: String,
+    ): Flow<PublisherConfBean> =
+        RetrofitTiebaApi.OFFICIAL_TIEBA_API.publisherConfFlow(
+            forumId = forumId.toString(),
+            topicId = topicId
+        )
 
     override fun addPollPostFlow(
         threadId: Long,

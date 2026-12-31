@@ -674,4 +674,77 @@ interface OfficialTiebaApi {
         @Field("uid") uid: Long?,
         @Field("pn") page: Int,
     ): Flow<UserRelationBean>
+
+    @POST("/c/f/forum/getForumRecomTagList")
+    @FormUrlEncoded
+    fun getForumRecomTagListFlow(
+        @Field("first_category") firstCategory: String = "",
+        @Field("rn") pageSize: Int = 50,
+        @Field("pn") page: Int = 1,
+        @Field("search_words") searchWords: String? = null,
+    ): Flow<QuestionTagListBean>
+
+    @Headers("${Header.FORCE_LOGIN}: ${Header.FORCE_LOGIN_TRUE}")
+    @POST("/c/c/tag/addContentTag")
+    @FormUrlEncoded
+    fun addContentTagFlow(
+        @Field("forum_id") forumId: String,
+        @Field("name") name: String,
+        @Field("tbs") tbs: String? = AccountUtil.getLoginInfo()?.tbs,
+    ): Flow<CreateQuestionTagBean>
+
+    @Headers("${Header.FORCE_LOGIN}: ${Header.FORCE_LOGIN_TRUE}")
+    @POST("/c/c/question/adoptAnswer")
+    @FormUrlEncoded
+    fun adoptAnswerFlow(
+        @Field("tid") threadId: Long,
+        @Field("pid") postId: Long,
+        @Field("tbs") tbs: String? = AccountUtil.getLoginInfo()?.tbs,
+    ): Flow<CommonResponse>
+
+    @Headers("${Header.FORCE_LOGIN}: ${Header.FORCE_LOGIN_TRUE}")
+    @POST("/c/c/thread/setPrivacy")
+    @FormUrlEncoded
+    fun setThreadPrivacyFlow(
+        @Field("forum_id") forumId: Long,
+        @Field("thread_id") threadId: Long,
+        @Field("post_id") postId: Long,
+        @Field("is_hide") isHide: Int,
+        @Field("tbs") tbs: String? = AccountUtil.getLoginInfo()?.tbs,
+    ): Flow<CommonResponse>
+
+    @Headers("${Header.FORCE_LOGIN}: ${Header.FORCE_LOGIN_TRUE}")
+    @POST("/c/f/publisher/conf")
+    @FormUrlEncoded
+    fun publisherConfFlow(
+        @Field("fid") forumId: String,
+        @Field("tid") threadId: String = "0",
+        @Field("load_type") loadType: String = "1",
+        @Field("tab") tab: String = "0",
+        @Field("topic_id") topicId: String = "",
+    ): Flow<PublisherConfBean>
+
+    @Headers("${Header.FORCE_LOGIN}: ${Header.FORCE_LOGIN_TRUE}")
+    @POST("/c/c/video/uploadVideoStatus")
+    @FormUrlEncoded
+    fun uploadVideoStatusFlow(
+        @Field("chunk_sum") chunkSum: Int,
+        @Field("video_size") videoSize: Long,
+        @Field("chunk_size") chunkSize: Int,
+        @Field("is_merge") isMerge: Int,
+        @Field("video_md5") videoMd5: String,
+        @Field("video_len") videoLenSeconds: Int,
+        @Field("tbs") tbs: String? = AccountUtil.getLoginInfo()?.tbs,
+        @Field("upload_id") uploadId: String? = null,
+    ): Flow<VideoUploadBean>
+
+    @Headers(
+        "${Header.FORCE_LOGIN}: ${Header.FORCE_LOGIN_TRUE}",
+        "${Header.DROP_HEADERS}: ${Header.CHARSET},${Header.CLIENT_TYPE}",
+        "${Header.NO_COMMON_PARAMS}: ${Param.SWAN_GAME_VER},${Param.SDK_VER}",
+    )
+    @POST("/c/c/video/uploadVideoData")
+    fun uploadVideoDataFlow(
+        @Body body: RequestBody,
+    ): Flow<VideoUploadBean>
 }

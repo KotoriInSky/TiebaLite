@@ -7,6 +7,11 @@ import com.huanchengfly.tieba.post.components.voice.UploadedVoice
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 sealed interface NewThreadResult {
     data class Posted(val threadId: Long, val message: String) : NewThreadResult
@@ -33,6 +38,12 @@ object NewThreadRepository {
         ext: String = "",
         section: ForumSection? = null,
         voice: UploadedVoice? = null,
+        topicId: String = "",
+        isHide: Int = 0,
+        isRepostToDynamic: Boolean = false,
+        isQuestion: Boolean = false,
+        questionTagId: String = "",
+        isCreateTag: Boolean = false,
     ): Flow<NewThreadResult> =
         TiebaApi.getInstance()
             .addThreadFlow(
@@ -44,7 +55,13 @@ object NewThreadRepository {
                 ext = ext,
                 tabId = section?.id ?: 0,
                 tabName = section?.name.orEmpty(),
-                voice = voice
+                voice = voice,
+                topicId = topicId,
+                isHide = isHide,
+                isRepostToDynamic = isRepostToDynamic,
+                isQuestion = isQuestion,
+                questionTagId = questionTagId,
+                isCreateTag = isCreateTag,
             )
             .map { it.toNewThreadResult() }
             .onEach {
@@ -116,3 +133,42 @@ fun UploadPictureResultBean.toContentTag(): String {
 
 fun buildPostContent(text: String, imageTags: List<String>): String =
     (listOf(text.trim()).filter { it.isNotEmpty() } + imageTags).joinToString("\n")
+
+/**
+ * Merges optional thread metadata (`is_hide`, `content_statement`) with any existing `ext` JSON
+ * payload (such as a rating thread's `score_info`). Returns an empty string when no extra fields
+ * are needed so plain threads keep the exact default wire payload.
+ */
+fun buildNewThreadExtJson(
+    scoreExtJson: String = "",
+    isHide: Int = 0,
+    contentStatement: String = "",
+): String {
+    val trimmedStatement = contentStatement.trim()
+    if (scoreExtJson.isBlank() && isHide == 0 && trimmedStatement.isEmpty()) return ""
+
+    val entries = LinkedHashMap<String, JsonElement>()
+    if (scoreExtJson.isNotBlank()) {
+        val parsed = runCatching { Json.parseToJsonElement(scoreExtJson) as? JsonObject }.getOrNull()
+        parsed?.forEach { (k, v) -> entries[k] = v }
+    }
+    if (isHide != 0 || scoreExtJson.isNotBlank()) {
+        entries["is_hide"] = JsonPrimitive(isHide)
+    }
+    if (trimmedStatement.isNotEmpty()) {
+        entries["content_statement"] = JsonPrimitive(trimmedStatement)
+    }
+    return Json.encodeToString(JsonObject(entries))
+}
+
+/**
+ * Ensures the chosen topic `#topicName#` is present in the thread content without duplicating it
+ * if the user already typed or inserted it.
+ */
+fun appendTopicTagIfMissing(text: String, topicName: String?): String {
+    val cleanTopic = topicName?.trim().orEmpty()
+    if (cleanTopic.isEmpty()) return text
+    val tag = "#$cleanTopic#"
+    if (text.contains(tag)) return text
+    return if (text.isBlank()) tag else "$tag\n$text"
+}

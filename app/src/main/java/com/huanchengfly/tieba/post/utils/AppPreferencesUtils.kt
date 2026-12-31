@@ -30,6 +30,7 @@ open class AppPreferencesUtils private constructor(ctx: Context) {
         const val PREDICTIVE_BACK_KEY = "predictive_back"
         const val CHECK_POST_VISIBILITY_KEY = "check_post_visibility"
         const val SUB_POST_NESTED_STYLE_KEY = "sub_post_nested_style"
+        const val USE_BUILT_IN_VIDEO_PICKER_KEY = "useBuiltInVideoPicker"
 
         private var instance: AppPreferencesUtils? = null
 
@@ -108,6 +109,11 @@ open class AppPreferencesUtils private constructor(ctx: Context) {
     var darkTheme by DataStoreDelegates.string(key = "dark_theme", defaultValue = "grey_dark")
 
     var doNotUsePhotoPicker by DataStoreDelegates.boolean(defaultValue = false)
+
+    var useBuiltInVideoPicker by DataStoreDelegates.boolean(
+        defaultValue = false,
+        key = USE_BUILT_IN_VIDEO_PICKER_KEY
+    )
 
     var useDynamicColorTheme by DataStoreDelegates.boolean(defaultValue = false)
 

@@ -21,6 +21,7 @@ import androidx.compose.material.icons.outlined.SpeakerNotesOff
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.Swipe
 import androidx.compose.material.icons.outlined.Verified
+import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.WatchLater
 import androidx.compose.runtime.Composable
@@ -51,6 +52,7 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.TitleCentredToolbar
 import com.huanchengfly.tieba.post.utils.AppPreferencesUtils.Companion.CHECK_POST_VISIBILITY_KEY
 import com.huanchengfly.tieba.post.utils.AppPreferencesUtils.Companion.PREDICTIVE_BACK_KEY
 import com.huanchengfly.tieba.post.utils.AppPreferencesUtils.Companion.SUB_POST_NESTED_STYLE_KEY
+import com.huanchengfly.tieba.post.utils.AppPreferencesUtils.Companion.USE_BUILT_IN_VIDEO_PICKER_KEY
 import com.huanchengfly.tieba.post.utils.isPhotoPickerAvailable
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
@@ -410,6 +412,32 @@ fun HabitSettingsPage(
                         LeadingIcon {
                             AvatarIcon(
                                 icon = Icons.Outlined.ImageSearch,
+                                size = Sizes.Small,
+                                contentDescription = null,
+                            )
+                        }
+                    },
+                    enabled = isPhotoPickerAvailable()
+                )
+            }
+            prefsItem {
+                SwitchPref(
+                    key = USE_BUILT_IN_VIDEO_PICKER_KEY,
+                    title = stringResource(id = R.string.title_use_built_in_video_picker),
+                    summary = {
+                        if (!isPhotoPickerAvailable()) {
+                            context.getString(R.string.summary_video_picker_not_supported)
+                        } else if (it) {
+                            context.getString(R.string.summary_use_built_in_video_picker_on)
+                        } else {
+                            context.getString(R.string.summary_use_built_in_video_picker_off)
+                        }
+                    },
+                    defaultChecked = false,
+                    leadingIcon = {
+                        LeadingIcon {
+                            AvatarIcon(
+                                icon = Icons.Outlined.VideoLibrary,
                                 size = Sizes.Small,
                                 contentDescription = null,
                             )
