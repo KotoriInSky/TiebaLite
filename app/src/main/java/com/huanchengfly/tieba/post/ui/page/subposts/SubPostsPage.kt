@@ -1,24 +1,45 @@
 package com.huanchengfly.tieba.post.ui.page.subposts
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.DropdownMenuItem
 import androidx.compose.material.Icon
@@ -28,8 +49,13 @@ import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,17 +66,28 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastForEach
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import com.huanchengfly.tieba.post.App
 import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.api.models.protos.SubPostList
 import com.huanchengfly.tieba.post.api.models.protos.User
 import com.huanchengfly.tieba.post.api.models.protos.bawuType
+import com.huanchengfly.tieba.post.api.models.protos.renders
 import com.huanchengfly.tieba.post.api.models.protos.resolvedAuthorId
 import com.huanchengfly.tieba.post.arch.GlobalEvent
 import com.huanchengfly.tieba.post.arch.ImmutableHolder
@@ -59,10 +96,15 @@ import com.huanchengfly.tieba.post.arch.onEvent
 import com.huanchengfly.tieba.post.arch.onGlobalEvent
 import com.huanchengfly.tieba.post.arch.pageViewModel
 import com.huanchengfly.tieba.post.arch.wrapImmutable
+import com.huanchengfly.tieba.post.dataStore
 import com.huanchengfly.tieba.post.repository.DeletionRepository
 import com.huanchengfly.tieba.post.repository.PostedItem
+import com.huanchengfly.tieba.post.ui.common.PbContentRender
+import com.huanchengfly.tieba.post.ui.common.PbContentText
+import com.huanchengfly.tieba.post.ui.common.TextContentRender
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
 import com.huanchengfly.tieba.post.ui.common.theme.compose.threadBottomBar
+import com.huanchengfly.tieba.post.ui.common.withThumbnails
 import com.huanchengfly.tieba.post.ui.page.LocalNavigator
 import com.huanchengfly.tieba.post.ui.page.ProvideNavigator
 import com.huanchengfly.tieba.post.ui.page.destinations.CopyTextDialogPageDestination
@@ -76,7 +118,6 @@ import com.huanchengfly.tieba.post.ui.page.thread.UserNameText
 import com.huanchengfly.tieba.post.ui.widgets.compose.Avatar
 import com.huanchengfly.tieba.post.ui.widgets.compose.BlockTip
 import com.huanchengfly.tieba.post.ui.widgets.compose.BlockableContent
-import com.huanchengfly.tieba.post.ui.widgets.compose.Card
 import com.huanchengfly.tieba.post.ui.widgets.compose.CollapsibleItem
 import com.huanchengfly.tieba.post.ui.widgets.compose.ConfirmDialog
 import com.huanchengfly.tieba.post.ui.widgets.compose.DeletionOverlay
@@ -95,18 +136,34 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.editor.HalfHeightEditorShe
 import com.huanchengfly.tieba.post.ui.widgets.compose.editor.rememberEditorSheetState
 import com.huanchengfly.tieba.post.ui.widgets.compose.rememberDialogState
 import com.huanchengfly.tieba.post.ui.widgets.compose.rememberMenuState
+import com.huanchengfly.tieba.post.ui.widgets.compose.share.ShareCard
+import com.huanchengfly.tieba.post.ui.widgets.compose.share.ShareSheet
+import com.huanchengfly.tieba.post.ui.widgets.compose.share.ThreadShareCard
+import com.huanchengfly.tieba.post.ui.widgets.compose.share.toReplyShareCard
 import com.huanchengfly.tieba.post.ui.widgets.compose.smoothScrollToItem
 import com.huanchengfly.tieba.post.ui.widgets.compose.states.StateScreen
 import com.huanchengfly.tieba.post.utils.AccountUtil.LocalAccount
+import com.huanchengfly.tieba.post.utils.AppPreferencesUtils.Companion.SUB_POST_NESTED_STYLE_KEY
 import com.huanchengfly.tieba.post.utils.DateTimeUtils
 import com.huanchengfly.tieba.post.utils.StringUtil
+import com.huanchengfly.tieba.post.utils.StringUtil.getShortNumString
 import com.huanchengfly.tieba.post.utils.TiebaUtil
 import com.huanchengfly.tieba.post.utils.appPreferences
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
+import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+
+private val BubbleShape = RoundedCornerShape(
+    topStart = 6.dp,
+    topEnd = 16.dp,
+    bottomEnd = 16.dp,
+    bottomStart = 16.dp,
+)
 
 @Destination
 @Composable
@@ -299,19 +356,83 @@ internal fun SubPostsContent(
     )
 
     val hiddenPostIds by DeletionRepository.posts.hiddenIds.collectAsState()
+    val context = LocalContext.current
+    val nestedPrefKey = remember { booleanPreferencesKey(SUB_POST_NESTED_STYLE_KEY) }
+    val nestedPrefEnabled by remember(context) {
+        context.dataStore.data
+            .map { it[nestedPrefKey] ?: false }
+            .distinctUntilChanged()
+    }.collectAsState(initial = context.appPreferences.subPostNestedStyle)
+    var nestedSessionToggle by remember(nestedPrefEnabled) { mutableStateOf(nestedPrefEnabled) }
+    val nestedEnabled = nestedPrefEnabled && nestedSessionToggle
+    var collapsedClusterIds by remember(resolvedPostId) { mutableStateOf(emptySet<Long>()) }
+    val subPostClusters = remember(subPosts, nestedEnabled) {
+        if (nestedEnabled) groupSubPostClusters(buildSubPostTree(subPosts)) else persistentListOf()
+    }
+
+    // Subtle fade + lift transition when toggling between Nested <-> Flat views
+    val density = LocalDensity.current
+    val viewSwitchAlpha = remember { Animatable(1f) }
+    val viewSwitchOffsetPx = remember { Animatable(0f) }
+    var initializedMode by remember { mutableStateOf(false) }
+    LaunchedEffect(nestedEnabled) {
+        if (!initializedMode) {
+            initializedMode = true
+            return@LaunchedEffect
+        }
+        viewSwitchAlpha.snapTo(0.28f)
+        viewSwitchOffsetPx.snapTo(with(density) { 8.dp.toPx() })
+        launch {
+            viewSwitchAlpha.animateTo(1f, animationSpec = tween(durationMillis = 220))
+        }
+        launch {
+            viewSwitchOffsetPx.animateTo(
+                0f,
+                animationSpec = spring(dampingRatio = 0.85f, stiffness = 420f)
+            )
+        }
+    }
 
     viewModel.onEvent<SubPostsUiEvent.ScrollToSubPosts> {
         delay(20)
         // It can also be the floor itself, which is at the top
         if (subPostId != 0L && post?.get { id } == subPostId) return@onEvent
-        val index = subPosts.indexOfFirst { it.id == subPostId }
+        val index = if (nestedEnabled) {
+            val clusterIndex = subPostClusters.indexOfFirst { cluster ->
+                cluster.root.item.id == subPostId || cluster.replies.any { it.item.id == subPostId }
+            }
+            if (clusterIndex >= 0) {
+                val rootId = subPostClusters[clusterIndex].root.item.id
+                if (rootId in collapsedClusterIds) {
+                    collapsedClusterIds = collapsedClusterIds - rootId
+                    delay(20)
+                }
+            }
+            clusterIndex
+        } else {
+            subPosts.indexOfFirst { it.id == subPostId }
+        }
         // At half height the floor would be out of sight, although nobody asked for a reply
         if (isSheet && index < 0) return@onEvent
-        lazyListState.scrollToItem(2 + index)
+        if (index >= 0 || !isSheet) lazyListState.scrollToItem(2 + index)
     }
     viewModel.onEvent<SubPostsUiEvent.ScrollToMyReply> { event ->
         delay(20)
-        val index = subPosts.indexOfFirst { it.id == event.replyId }
+        val index = if (nestedEnabled) {
+            val clusterIndex = subPostClusters.indexOfFirst { cluster ->
+                cluster.root.item.id == event.replyId || cluster.replies.any { it.item.id == event.replyId }
+            }
+            if (clusterIndex >= 0) {
+                val rootId = subPostClusters[clusterIndex].root.item.id
+                if (rootId in collapsedClusterIds) {
+                    collapsedClusterIds = collapsedClusterIds - rootId
+                    delay(20)
+                }
+            }
+            clusterIndex
+        } else {
+            subPosts.indexOfFirst { it.id == event.replyId }
+        }
         // The entry before it goes to the top, where the header covers it
         if (index >= 0) lazyListState.smoothScrollToItem(1 + index)
     }
@@ -362,6 +483,23 @@ internal fun SubPostsContent(
         ReplyDialog(args = currentReplyArgs!!, state = replyDialogState)
     }
 
+    val shareState = rememberDialogState()
+    var pendingShareCard by remember { mutableStateOf<ShareCard?>(null) }
+    ShareSheet(shareState) {
+        pendingShareCard ?: post?.get()?.toReplyShareCard(
+            threadId = threadId,
+            threadTitle = thread?.get { title }.orEmpty(),
+            forumName = forum?.get { name }.orEmpty(),
+            forumAvatar = forum?.get { avatar },
+            contents = postContentRenders,
+            threadAuthorId = thread?.get { author?.id },
+        ) ?: ThreadShareCard(
+            threadId = threadId,
+            forumName = forum?.get { name }.orEmpty(),
+            title = thread?.get { title }.orEmpty(),
+        )
+    }
+
     onGlobalEvent<GlobalEvent.ReplySuccess>(
         filter = { it.threadId == threadId && it.postId == resolvedPostId }
     ) { event ->
@@ -375,6 +513,54 @@ internal fun SubPostsContent(
     fun showReplyDialog(args: ReplyArgs) {
         currentReplyArgs = args
         replyDialogState.show()
+    }
+
+    fun handleAgreeSubPost(subPost: SubPostList) {
+        val hasAgreed = subPost.agree?.hasAgree != 0
+        viewModel.send(
+            SubPostsUiIntent.Agree(
+                resolvedForumId,
+                threadId,
+                resolvedPostId,
+                subPostId = subPost.id,
+                agree = !hasAgreed
+            )
+        )
+    }
+
+    fun handleReplySubPost(subPost: SubPostList) {
+        showReplyDialog(
+            ReplyArgs(
+                forumId = resolvedForumId,
+                forumName = forum?.get { name } ?: "",
+                threadId = threadId,
+                postId = resolvedPostId,
+                subPostId = subPost.id,
+                replyUserId = subPost.resolvedAuthorId,
+                replyUserName = subPost.author?.nameShow.takeIf { name -> !name.isNullOrEmpty() }
+                    ?: subPost.author?.name,
+                replyUserPortrait = subPost.author?.portrait,
+            )
+        )
+    }
+
+    fun handleShareSubPost(subPost: SubPostList, contents: ImmutableList<PbContentRender>) {
+        pendingShareCard = subPost.toReplyShareCard(
+            threadId = threadId,
+            floorPostId = resolvedPostId,
+            floor = post?.get { floor } ?: 0,
+            threadTitle = thread?.get { title }.orEmpty(),
+            forumName = forum?.get { name }.orEmpty(),
+            forumAvatar = forum?.get { avatar },
+            contents = contents,
+            threadAuthorId = thread?.get { author?.id },
+        )
+        shareState.show()
+    }
+
+    val itemMotionModifier = Modifier.graphicsLayer {
+        alpha = viewSwitchAlpha.value
+        translationY = viewSwitchOffsetPx.value
     }
 
     StateScreen(
@@ -391,7 +577,9 @@ internal fun SubPostsContent(
                     title = {
                         Text(
                             text = subPostsTitle(post?.get { floor }),
-                            fontWeight = FontWeight.Bold, style = MaterialTheme.typography.h6)
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.h6
+                        )
                     },
                     navigationIcon = {
                         IconButton(onClick = onNavigateUp) {
@@ -488,7 +676,6 @@ internal fun SubPostsContent(
                             resolvedForumId,
                             threadId,
                             resolvedPostId,
-//                            subPostId,
                             page = currentPage + 1,
                         )
                     )
@@ -540,6 +727,17 @@ internal fun SubPostsContent(
                                             CopyTextDialogPageDestination(it)
                                         )
                                     },
+                                    onMenuShareClick = { targetPost ->
+                                        pendingShareCard = targetPost.toReplyShareCard(
+                                            threadId = threadId,
+                                            threadTitle = thread?.get { title }.orEmpty(),
+                                            forumName = forum?.get { name }.orEmpty(),
+                                            forumAvatar = forum?.get { avatar },
+                                            contents = postContentRenders,
+                                            threadAuthorId = thread?.get { author?.id },
+                                        )
+                                        shareState.show()
+                                    },
                                 ) {
                                     deleteSubPost = null
                                     confirmDeleteDialogState.show()
@@ -553,77 +751,125 @@ internal fun SubPostsContent(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .background(ExtendedTheme.colors.background)
-                                .padding(horizontal = 16.dp, vertical = 8.dp)
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(
                                 text = stringResource(
                                     id = R.string.title_sub_posts_header,
                                     totalCount - subPosts.count { it.id in hiddenPostIds }
                                 ),
-                                style = MaterialTheme.typography.subtitle1
+                                style = MaterialTheme.typography.subtitle1,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f)
                             )
+                            if (nestedPrefEnabled) {
+                                SubPostsModeSegmentedControl(
+                                    nestedEnabled = nestedEnabled,
+                                    onModeChange = { nestedSessionToggle = it }
+                                )
+                            }
                         }
                     }
-                    itemsIndexed(
-                        items = subPosts,
-                        key = { _, subPost -> subPost.id },
-                        contentType = { _, _ -> "SubPostItem" }
-                    ) { index, item ->
-                        CollapsibleItem(
-                            visible = item.id !in hiddenPostIds,
-                            modifier = Modifier.animateItem(
-                                placementSpec = null,
-                                fadeOutSpec = null
-                            )
-                        ) {
-                            SubPostItem(
-                                item = item,
-                                postedItem = remember(item.id, threadId, resolvedPostId) {
-                                    PostedItem.SubPost(threadId, resolvedPostId, item.id)
-                                },
-                                canDelete = { it.resolvedAuthorId == account?.uid?.toLongOrNull() },
-                                threadAuthorId = thread?.get { author?.id },
-                                onUserClick = {
-                                    navigator.navigate(UserProfilePageDestination(it.id))
-                                },
-                                onAgree = {
-                                    val hasAgreed = it.agree?.hasAgree != 0
-                                    viewModel.send(
-                                        SubPostsUiIntent.Agree(
-                                            resolvedForumId,
-                                            threadId,
-                                            resolvedPostId,
-                                            subPostId = it.id,
-                                            agree = !hasAgreed
-                                        )
+                    if (nestedEnabled) {
+                        itemsIndexed(
+                            items = subPostClusters,
+                            key = { _, cluster -> "cluster_${cluster.root.item.id}" },
+                            contentType = { _, _ -> "NestedSubPostCluster" }
+                        ) { index, cluster ->
+                            val rootItem = cluster.root.item
+                            val isCollapsed = rootItem.id in collapsedClusterIds
+                            val visibleReplies = remember(cluster.replies, hiddenPostIds) {
+                                cluster.replies.filter { it.item.id !in hiddenPostIds }
+                            }
+                            CollapsibleItem(
+                                visible = rootItem.id !in hiddenPostIds,
+                                modifier = Modifier
+                                    .animateItem(
+                                        fadeInSpec = tween(220),
+                                        placementSpec = spring(
+                                            dampingRatio = 0.86f,
+                                            stiffness = 380f
+                                        ),
+                                        fadeOutSpec = tween(160),
                                     )
-                                },
-                                onReplyClick = {
-                                    showReplyDialog(
-                                        ReplyArgs(
-                                            forumId = resolvedForumId,
-                                            forumName = forum?.get { name } ?: "",
-                                            threadId = threadId,
-                                            postId = resolvedPostId,
-                                            subPostId = it.id,
-                                            replyUserId = it.resolvedAuthorId,
-                                            replyUserName = it.author?.nameShow.takeIf { name -> !name.isNullOrEmpty() }
-                                                ?: it.author?.name,
-                                            replyUserPortrait = it.author?.portrait,
-                                        )
+                                    .then(itemMotionModifier)
+                            ) {
+                                NestedSubPostClusterItem(
+                                    cluster = cluster,
+                                    visibleReplies = visibleReplies,
+                                    isCollapsed = isCollapsed,
+                                    onToggleCollapse = {
+                                        collapsedClusterIds = if (isCollapsed) {
+                                            collapsedClusterIds - rootItem.id
+                                        } else {
+                                            collapsedClusterIds + rootItem.id
+                                        }
+                                    },
+                                    threadId = threadId,
+                                    resolvedPostId = resolvedPostId,
+                                    threadAuthorId = thread?.get { author?.id },
+                                    canDelete = { it.resolvedAuthorId == account?.uid?.toLongOrNull() },
+                                    onUserClick = {
+                                        navigator.navigate(UserProfilePageDestination(it.id))
+                                    },
+                                    onAgree = ::handleAgreeSubPost,
+                                    onReplyClick = ::handleReplySubPost,
+                                    onMenuCopyClick = {
+                                        navigator.navigate(CopyTextDialogPageDestination(it))
+                                    },
+                                    onMenuShareClick = ::handleShareSubPost,
+                                    onMenuDeleteClick = {
+                                        deleteSubPost = it.wrapImmutable()
+                                        confirmDeleteDialogState.show()
+                                    },
+                                )
+                            }
+                        }
+                    } else {
+                        itemsIndexed(
+                            items = subPosts,
+                            key = { _, subPost -> "flat_${subPost.id}" },
+                            contentType = { _, _ -> "SubPostItem" }
+                        ) { _, item ->
+                            CollapsibleItem(
+                                visible = item.id !in hiddenPostIds,
+                                modifier = Modifier
+                                    .animateItem(
+                                        fadeInSpec = tween(220),
+                                        placementSpec = spring(
+                                            dampingRatio = 0.86f,
+                                            stiffness = 380f
+                                        ),
+                                        fadeOutSpec = tween(160),
                                     )
-                                },
-                                onMenuCopyClick = {
-                                    navigator.navigate(
-                                        CopyTextDialogPageDestination(it)
-                                    )
-//                                TiebaUtil.copyText(context, it)
-                                },
-                                onMenuDeleteClick = {
-                                    deleteSubPost = it.wrapImmutable()
-                                    confirmDeleteDialogState.show()
-                                },
-                            )
+                                    .then(itemMotionModifier)
+                            ) {
+                                SubPostItem(
+                                    item = item,
+                                    postedItem = remember(item.id, threadId, resolvedPostId) {
+                                        PostedItem.SubPost(threadId, resolvedPostId, item.id)
+                                    },
+                                    canDelete = { it.resolvedAuthorId == account?.uid?.toLongOrNull() },
+                                    threadAuthorId = thread?.get { author?.id },
+                                    onUserClick = {
+                                        navigator.navigate(UserProfilePageDestination(it.id))
+                                    },
+                                    onAgree = ::handleAgreeSubPost,
+                                    onReplyClick = ::handleReplySubPost,
+                                    onMenuCopyClick = {
+                                        navigator.navigate(CopyTextDialogPageDestination(it))
+                                    },
+                                    onMenuShareClick = { subPost ->
+                                        handleShareSubPost(subPost, item.subPostContentRenders)
+                                    },
+                                    onMenuDeleteClick = {
+                                        deleteSubPost = it.wrapImmutable()
+                                        confirmDeleteDialogState.show()
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -637,16 +883,747 @@ internal fun SubPostsContent(
     }
 }
 
+/**
+ * Borderless sliding segmented pill for switching between Nested Bubbles (`嵌套视图`) and Flat (`平铺`).
+ */
+@Composable
+private fun SubPostsModeSegmentedControl(
+    nestedEnabled: Boolean,
+    onModeChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val isNight = ExtendedTheme.colors.isNightMode
+    val trackColor = ExtendedTheme.colors.chip
+    val thumbColor = if (isNight) {
+        lerp(ExtendedTheme.colors.card, Color.White, 0.08f)
+    } else {
+        ExtendedTheme.colors.background
+    }
+    val nestedTextColor by animateColorAsState(
+        targetValue = if (nestedEnabled) ExtendedTheme.colors.text else ExtendedTheme.colors.textSecondary,
+        animationSpec = tween(200),
+        label = "nestedSegTextColor"
+    )
+    val flatTextColor by animateColorAsState(
+        targetValue = if (!nestedEnabled) ExtendedTheme.colors.text else ExtendedTheme.colors.textSecondary,
+        animationSpec = tween(200),
+        label = "flatSegTextColor"
+    )
+
+    BoxWithConstraints(
+        modifier = modifier
+            .width(136.dp)
+            .height(28.dp)
+            .clip(RoundedCornerShape(100))
+            .background(trackColor)
+            .padding(2.5.dp)
+    ) {
+        val segmentWidth = maxWidth / 2
+        val thumbOffset by animateDpAsState(
+            targetValue = if (nestedEnabled) 0.dp else segmentWidth,
+            animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
+            label = "subPostsSegThumbOffset"
+        )
+
+        Box(
+            modifier = Modifier
+                .offset(x = thumbOffset)
+                .width(segmentWidth)
+                .fillMaxHeight()
+                .then(
+                    if (!isNight) {
+                        Modifier.shadow(
+                            elevation = 1.5.dp,
+                            shape = RoundedCornerShape(100),
+                            ambientColor = Color.Black.copy(alpha = 0.12f),
+                            spotColor = Color.Black.copy(alpha = 0.12f),
+                        )
+                    } else {
+                        Modifier
+                    }
+                )
+                .clip(RoundedCornerShape(100))
+                .background(thumbColor)
+        )
+
+        Row(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = { if (!nestedEnabled) onModeChange(true) }
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = stringResource(id = R.string.tip_sub_post_nested_badge),
+                    fontSize = 11.5.sp,
+                    fontWeight = if (nestedEnabled) FontWeight.SemiBold else FontWeight.Medium,
+                    color = nestedTextColor,
+                    maxLines = 1,
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = { if (nestedEnabled) onModeChange(false) }
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = stringResource(id = R.string.tip_sub_post_flat_badge),
+                    fontSize = 11.5.sp,
+                    fontWeight = if (!nestedEnabled) FontWeight.SemiBold else FontWeight.Medium,
+                    color = flatTextColor,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Design #2 · Minimal Wrap-Content Bubbles:
+ * - Root comment sits cleanly directly on the sheet with no box or borders.
+ * - Child replies flow as borderless wrap-content speech bubbles with stepped indentation,
+ *   subtle tonal deepening per level, stripped `回复 xxx :` prefixes, and magnetic collapse/expand
+ *   into a compact accent-tinted overlapping-avatar pill.
+ */
+@Composable
+private fun NestedSubPostClusterItem(
+    cluster: SubPostCluster,
+    visibleReplies: List<SubPostTreeNode>,
+    isCollapsed: Boolean,
+    onToggleCollapse: () -> Unit,
+    threadId: Long,
+    resolvedPostId: Long,
+    threadAuthorId: Long?,
+    canDelete: (SubPostList) -> Boolean,
+    onUserClick: (User) -> Unit,
+    onAgree: (SubPostList) -> Unit,
+    onReplyClick: (SubPostList) -> Unit,
+    onMenuCopyClick: (String) -> Unit,
+    onMenuShareClick: (SubPostList, ImmutableList<PbContentRender>) -> Unit,
+    onMenuDeleteClick: (SubPostList) -> Unit,
+) {
+    val rootItem = cluster.root.item
+    val replyCount = visibleReplies.size
+    val distinctReplierPortraits = remember(visibleReplies) {
+        visibleReplies
+            .mapNotNull { it.item.subPost.get().author }
+            .distinctBy { it.id }
+            .take(3)
+            .map { StringUtil.getAvatarUrl(it.portrait) }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = if (replyCount > 0) 6.dp else 0.dp)
+    ) {
+        // Root comment matches the floor post (层主) and flat mode pixel-for-pixel
+        SubPostItem(
+            item = rootItem,
+            postedItem = remember(rootItem.id, threadId, resolvedPostId) {
+                PostedItem.SubPost(threadId, resolvedPostId, rootItem.id)
+            },
+            threadAuthorId = threadAuthorId,
+            avatarSize = Sizes.Small,
+            topPadding = 12.dp,
+            bottomPadding = if (replyCount > 0) 4.dp else 12.dp,
+            contentSpacing = 8.dp,
+            canDelete = canDelete,
+            onUserClick = onUserClick,
+            onAgree = onAgree,
+            onReplyClick = onReplyClick,
+            onMenuCopyClick = onMenuCopyClick,
+            onMenuShareClick = { subPost ->
+                onMenuShareClick(subPost, rootItem.subPostContentRenders)
+            },
+            onMenuDeleteClick = onMenuDeleteClick,
+        )
+
+        if (replyCount > 0) {
+            // Collapsed state: magnetic compact accent-tinted bubble pill with overlapping avatars
+            AnimatedVisibility(
+                visible = isCollapsed,
+                enter = expandVertically(
+                    animationSpec = spring(dampingRatio = 0.82f, stiffness = 400f),
+                    expandFrom = Alignment.Top,
+                ) + fadeIn(tween(200)) + scaleIn(
+                    initialScale = 0.92f,
+                    transformOrigin = TransformOrigin(0f, 0f),
+                    animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
+                ),
+                exit = shrinkVertically(
+                    animationSpec = spring(dampingRatio = 0.92f, stiffness = 440f),
+                    shrinkTowards = Alignment.Top,
+                ) + fadeOut(tween(140)) + scaleOut(
+                    targetScale = 0.92f,
+                    transformOrigin = TransformOrigin(0f, 0f),
+                    animationSpec = tween(140),
+                ),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 60.dp, end = 16.dp, top = 6.dp)
+                ) {
+                    CollapsedRepliesBubblePill(
+                        replyCount = replyCount,
+                        avatarUrls = distinctReplierPortraits,
+                        onClick = onToggleCollapse,
+                    )
+                }
+            }
+
+            // Expanded state: wrap-content borderless bubble stream + clean collapse pill
+            AnimatedVisibility(
+                visible = !isCollapsed,
+                enter = expandVertically(
+                    animationSpec = spring(dampingRatio = 0.86f, stiffness = 360f),
+                    expandFrom = Alignment.Top,
+                ) + fadeIn(tween(220)),
+                exit = shrinkVertically(
+                    animationSpec = spring(dampingRatio = 0.94f, stiffness = 440f),
+                    shrinkTowards = Alignment.Top,
+                ) + fadeOut(tween(150)),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    visibleReplies.forEach { replyNode ->
+                        NestedReplyBubbleRow(
+                            node = replyNode,
+                            threadAuthorId = threadAuthorId,
+                            canDelete = canDelete,
+                            onUserClick = onUserClick,
+                            onAgree = onAgree,
+                            onReplyClick = onReplyClick,
+                            onMenuCopyClick = onMenuCopyClick,
+                            onMenuShareClick = onMenuShareClick,
+                            onMenuDeleteClick = onMenuDeleteClick,
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 60.dp, end = 16.dp, top = 2.dp)
+                    ) {
+                        CollapseRepliesNeutralPill(
+                            replyCount = replyCount,
+                            onClick = onToggleCollapse,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun nestedBubbleIndent(visualDepth: Int): Dp = when (visualDepth) {
+    1 -> 60.dp
+    2 -> 72.dp
+    else -> 84.dp
+}
+
+private fun nestedBubbleAvatarSize(visualDepth: Int): Dp = when (visualDepth) {
+    1 -> 24.dp
+    else -> 20.dp
+}
+
+private fun nestedBubbleFontSize(visualDepth: Int) = when (visualDepth) {
+    1 -> 14.sp
+    else -> 13.5.sp
+}
+
+private fun nestedBubbleColor(
+    visualDepth: Int,
+    background: Color,
+    isNightMode: Boolean,
+): Color {
+    return if (isNightMode) {
+        val tintTarget = Color(0xFF94A3C8)
+        val fraction = when (visualDepth) {
+            1 -> 0.11f
+            2 -> 0.165f
+            else -> 0.22f
+        }
+        lerp(background, tintTarget, fraction)
+    } else {
+        val tintTarget = Color(0xFF475569)
+        val fraction = when (visualDepth) {
+            1 -> 0.055f
+            2 -> 0.095f
+            else -> 0.135f
+        }
+        lerp(background, tintTarget, fraction)
+    }
+}
+
+@Composable
+private fun NestedReplyBubbleRow(
+    node: SubPostTreeNode,
+    threadAuthorId: Long?,
+    canDelete: (SubPostList) -> Boolean,
+    onUserClick: (User) -> Unit,
+    onAgree: (SubPostList) -> Unit,
+    onReplyClick: (SubPostList) -> Unit,
+    onMenuCopyClick: (String) -> Unit,
+    onMenuShareClick: (SubPostList, ImmutableList<PbContentRender>) -> Unit,
+    onMenuDeleteClick: (SubPostList) -> Unit,
+) {
+    val item = node.item
+    val (subPostHolder, originalRenders, blocked) = item
+    val subPost = subPostHolder.get()
+    val context = LocalContext.current
+    val navigator = LocalNavigator.current
+    val coroutineScope = rememberCoroutineScope()
+    val visualDepth = node.depth.coerceIn(1, MAX_SUB_POST_VISUAL_DEPTH)
+    val startIndent = nestedBubbleIndent(visualDepth)
+    val childAvatarSize = nestedBubbleAvatarSize(visualDepth)
+    val childFontSize = nestedBubbleFontSize(visualDepth)
+
+    val bubbleRenders = remember(subPost.id, subPost.content, originalRenders) {
+        val stripped = stripLeadingReplyPrefix(subPost.content)
+        if (stripped === subPost.content) {
+            originalRenders
+        } else {
+            stripped.renders.withThumbnails(subPost.id)
+        }
+    }
+
+    val author = subPost.author
+    val displayName = remember(author) {
+        author?.nameShow?.takeIf { it.isNotBlank() } ?: author?.name.orEmpty()
+    }
+    val isLz = author != null && threadAuthorId != null && author.id == threadAuthorId
+    val bawuType = author?.bawuType
+    val relativeTime = remember(subPost.time) {
+        DateTimeUtils.getRelativeTimeString(App.INSTANCE, subPost.time.toLong())
+    }
+    val hasAgreed = subPost.agree?.hasAgree == 1
+    val agreeNum = subPost.agree?.diffAgreeNum ?: 0L
+    val bubbleBg = nestedBubbleColor(
+        visualDepth = visualDepth,
+        background = ExtendedTheme.colors.background,
+        isNightMode = ExtendedTheme.colors.isNightMode,
+    )
+    val menuState = rememberMenuState()
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = startIndent, end = 16.dp)
+    ) {
+        BlockableContent(
+            blocked = blocked,
+            blockedTip = {
+                Box(
+                    modifier = Modifier
+                        .clip(BubbleShape)
+                        .background(bubbleBg)
+                        .padding(horizontal = 11.dp, vertical = 7.dp)
+                ) {
+                    BlockTip(
+                        text = {
+                            Text(
+                                text = stringResource(id = R.string.tip_blocked_sub_post),
+                                style = MaterialTheme.typography.caption
+                            )
+                        }
+                    )
+                }
+            }
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                if (author != null) {
+                    Avatar(
+                        data = StringUtil.getAvatarUrl(author.portrait),
+                        size = childAvatarSize,
+                        contentDescription = displayName,
+                        modifier = Modifier
+                            .padding(top = 2.dp)
+                            .clip(CircleShape)
+                            .clickable { onUserClick(author) }
+                    )
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    horizontalAlignment = Alignment.Start,
+                ) {
+                    // Compact single-line header: author + LZ/bawu + ▸ parent + · time
+                    Row(
+                        modifier = Modifier.padding(start = 2.dp, bottom = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        if (displayName.isNotEmpty()) {
+                            Text(
+                                text = displayName,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = ExtendedTheme.colors.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .weight(1f, fill = false)
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .clickable(enabled = author != null) {
+                                        author?.let(onUserClick)
+                                    }
+                            )
+                        }
+                        if (isLz) {
+                            Text(
+                                text = stringResource(id = R.string.tip_lz),
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = ExtendedTheme.colors.accent,
+                                maxLines = 1,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(100))
+                                    .background(ExtendedTheme.colors.accent.copy(alpha = 0.12f))
+                                    .padding(horizontal = 5.dp, vertical = 1.dp)
+                            )
+                        } else if (!bawuType.isNullOrBlank()) {
+                            Text(
+                                text = bawuType,
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = ExtendedTheme.colors.accent,
+                                maxLines = 1,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(100))
+                                    .background(ExtendedTheme.colors.accent.copy(alpha = 0.12f))
+                                    .padding(horizontal = 5.dp, vertical = 1.dp)
+                            )
+                        }
+                        if (node.depth >= 2 && !node.parentAuthorName.isNullOrBlank()) {
+                            Text(
+                                text = "▸ ${node.parentAuthorName}",
+                                fontSize = 11.sp,
+                                color = ExtendedTheme.colors.textSecondary.copy(alpha = 0.85f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                        }
+                        Text(
+                            text = "· $relativeTime",
+                            fontSize = 11.sp,
+                            color = ExtendedTheme.colors.textSecondary.copy(alpha = 0.72f),
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+
+                    // Wrap-content borderless bubble + adjacent like button
+                    Row(
+                        verticalAlignment = Alignment.Bottom,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .clip(BubbleShape)
+                                .background(bubbleBg)
+                        ) {
+                            LongClickMenu(
+                                menuState = menuState,
+                                menuContent = {
+                                    if (!context.appPreferences.hideReply) {
+                                        DropdownMenuItem(
+                                            onClick = {
+                                                onReplyClick(subPost)
+                                                menuState.expanded = false
+                                            }
+                                        ) {
+                                            Text(text = stringResource(id = R.string.btn_reply))
+                                        }
+                                    }
+                                    DropdownMenuItem(
+                                        onClick = {
+                                            onMenuCopyClick(
+                                                originalRenders.joinToString("\n") { it.toString() }
+                                            )
+                                            menuState.expanded = false
+                                        }
+                                    ) {
+                                        Text(text = stringResource(id = R.string.menu_copy))
+                                    }
+                                    DropdownMenuItem(
+                                        onClick = {
+                                            onMenuShareClick(subPost, originalRenders)
+                                            menuState.expanded = false
+                                        }
+                                    ) {
+                                        Text(text = stringResource(id = R.string.title_share))
+                                    }
+                                    DropdownMenuItem(
+                                        onClick = {
+                                            coroutineScope.launch {
+                                                TiebaUtil.reportPost(
+                                                    context,
+                                                    navigator,
+                                                    subPost.id.toString()
+                                                )
+                                            }
+                                            menuState.expanded = false
+                                        }
+                                    ) {
+                                        Text(text = stringResource(id = R.string.title_report))
+                                    }
+                                    if (canDelete(subPost)) {
+                                        DropdownMenuItem(
+                                            onClick = {
+                                                onMenuDeleteClick(subPost)
+                                                menuState.expanded = false
+                                            }
+                                        ) {
+                                            Text(text = stringResource(id = R.string.title_delete))
+                                        }
+                                    }
+                                },
+                                onClick = { onReplyClick(subPost) }
+                                    .takeUnless { context.appPreferences.hideReply }
+                            ) {
+                                Column(
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    modifier = Modifier.padding(
+                                        horizontal = 11.dp,
+                                        vertical = 7.dp
+                                    )
+                                ) {
+                                    bubbleRenders.fastForEach { render ->
+                                        if (render is TextContentRender) {
+                                            PbContentText(
+                                                text = render.text,
+                                                fontSize = childFontSize,
+                                                style = MaterialTheme.typography.body1,
+                                                lineSpacing = 0.6.sp
+                                            )
+                                        } else {
+                                            render.Render()
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        SubPostBubbleAgreeBtn(
+                            hasAgreed = hasAgreed,
+                            agreeNum = agreeNum,
+                            onClick = { onAgree(subPost) }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SubPostBubbleAgreeBtn(
+    hasAgreed: Boolean,
+    agreeNum: Long,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val animatedColor by animateColorAsState(
+        targetValue = if (hasAgreed) ExtendedTheme.colors.accent else ExtendedTheme.colors.textSecondary.copy(alpha = 0.78f),
+        animationSpec = tween(180),
+        label = "bubbleAgreeColor"
+    )
+    val heartScale = remember { Animatable(1f) }
+    var previousAgreed by remember { mutableStateOf(hasAgreed) }
+    LaunchedEffect(hasAgreed) {
+        if (hasAgreed && !previousAgreed) {
+            heartScale.snapTo(1f)
+            heartScale.animateTo(
+                1.34f,
+                animationSpec = spring(dampingRatio = 0.45f, stiffness = 700f)
+            )
+            heartScale.animateTo(
+                1f,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = 500f)
+            )
+        }
+        previousAgreed = hasAgreed
+    }
+
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(100))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Icon(
+            imageVector = if (hasAgreed) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+            contentDescription = stringResource(id = R.string.title_agree),
+            tint = animatedColor,
+            modifier = Modifier
+                .size(14.dp)
+                .graphicsLayer {
+                    scaleX = heartScale.value
+                    scaleY = heartScale.value
+                }
+        )
+        if (agreeNum > 0) {
+            Text(
+                text = agreeNum.getShortNumString(),
+                color = animatedColor,
+                style = MaterialTheme.typography.caption.copy(
+                    fontSize = 11.sp,
+                    fontFeatureSettings = "tnum"
+                ),
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CollapsedRepliesBubblePill(
+    replyCount: Int,
+    avatarUrls: List<String>,
+    onClick: () -> Unit,
+) {
+    val isNight = ExtendedTheme.colors.isNightMode
+    val pillBg = ExtendedTheme.colors.accent.copy(alpha = if (isNight) 0.16f else 0.10f)
+    val ringColor = ExtendedTheme.colors.background
+
+    Row(
+        modifier = Modifier
+            .clip(BubbleShape)
+            .background(pillBg)
+            .clickable(onClick = onClick)
+            .padding(start = 8.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (avatarUrls.isNotEmpty()) {
+            OverlappingMiniAvatars(
+                avatarUrls = avatarUrls,
+                ringColor = ringColor,
+            )
+        }
+        Text(
+            text = stringResource(id = R.string.tip_sub_post_collapsed_count, replyCount),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = ExtendedTheme.colors.accent,
+        )
+        Icon(
+            imageVector = Icons.Rounded.KeyboardArrowDown,
+            contentDescription = stringResource(id = R.string.desc_sub_post_expand),
+            tint = ExtendedTheme.colors.accent,
+            modifier = Modifier.size(15.dp)
+        )
+    }
+}
+
+@Composable
+private fun OverlappingMiniAvatars(
+    avatarUrls: List<String>,
+    ringColor: Color,
+) {
+    val avatarSize = 16.dp
+    val ringPadding = 1.5.dp
+    val outerSize = avatarSize + ringPadding * 2
+    val overlapStep = 12.dp
+    val totalWidth = outerSize + overlapStep * (avatarUrls.size - 1).coerceAtLeast(0)
+
+    Box(
+        modifier = Modifier
+            .width(totalWidth)
+            .height(outerSize),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        avatarUrls.forEachIndexed { index, url ->
+            Box(
+                modifier = Modifier
+                    .offset(x = overlapStep * index)
+                    .size(outerSize)
+                    .clip(CircleShape)
+                    .background(ringColor)
+                    .padding(ringPadding),
+                contentAlignment = Alignment.Center
+            ) {
+                Avatar(
+                    data = url,
+                    size = avatarSize,
+                    contentDescription = null,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CollapseRepliesNeutralPill(
+    replyCount: Int,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(100))
+            .background(ExtendedTheme.colors.chip)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 11.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Text(
+            text = stringResource(id = R.string.tip_sub_post_collapse_count, replyCount),
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.Medium,
+            color = ExtendedTheme.colors.textSecondary,
+        )
+        Icon(
+            imageVector = Icons.Rounded.KeyboardArrowUp,
+            contentDescription = stringResource(id = R.string.desc_sub_post_collapse),
+            tint = ExtendedTheme.colors.textSecondary,
+            modifier = Modifier.size(14.dp)
+        )
+    }
+}
+
 @Composable
 private fun SubPostItem(
     item: SubPostItemData,
     postedItem: PostedItem,
     threadAuthorId: Long? = null,
+    avatarSize: Dp = Sizes.Small,
+    horizontalStartPadding: Dp = 16.dp,
+    topPadding: Dp = 12.dp,
+    bottomPadding: Dp = 12.dp,
+    contentSpacing: Dp = 8.dp,
     canDelete: (SubPostList) -> Boolean = { false },
     onUserClick: (User) -> Unit = {},
     onAgree: (SubPostList) -> Unit = {},
     onReplyClick: (SubPostList) -> Unit = {},
     onMenuCopyClick: ((String) -> Unit)? = null,
+    onMenuShareClick: ((SubPostList) -> Unit)? = null,
     onMenuDeleteClick: ((SubPostList) -> Unit)? = null,
 ) {
     val (subPost, contentRenders, blocked) = item
@@ -661,68 +1638,88 @@ private fun SubPostItem(
         subPost.get { agree?.diffAgreeNum ?: 0L }
     }
     val menuState = rememberMenuState()
-    BlockableContent(
-        blocked = blocked,
-        blockedTip = { BlockTip(text = { Text(text = stringResource(id = R.string.tip_blocked_sub_post)) }) },
+
+    // Apply padding directly here (not via Card's built-in 16dp horizontal/vertical padding)
+    // so level-1 sub-posts align pixel-for-pixel with the floor PostCard (16dp start/end, 36dp avatar)
+    // in both Flat and Nested modes without double indentation.
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(
+                start = horizontalStartPadding,
+                end = 16.dp,
+                top = topPadding,
+                bottom = bottomPadding
+            )
     ) {
-        LongClickMenu(
-            menuState = menuState,
-            indication = null,
-            menuContent = {
-                if (!context.appPreferences.hideReply) {
-                    DropdownMenuItem(
-                        onClick = {
-                            onReplyClick(subPost.get())
-                            menuState.expanded = false
-                        }
-                    ) {
-                        Text(text = stringResource(id = R.string.btn_reply))
-                    }
-                }
-                if (onMenuCopyClick != null) {
-                    DropdownMenuItem(
-                        onClick = {
-                            onMenuCopyClick(contentRenders.joinToString("\n") { it.toString() })
-                            menuState.expanded = false
-                        }
-                    ) {
-                        Text(text = stringResource(id = R.string.menu_copy))
-                    }
-                }
-                DropdownMenuItem(
-                    onClick = {
-                        coroutineScope.launch {
-                            TiebaUtil.reportPost(context, navigator, subPost.get { id }.toString())
-                        }
-                        menuState.expanded = false
-                    }
-                ) {
-                    Text(text = stringResource(id = R.string.title_report))
-                }
-                if (canDelete(subPost.get()) && onMenuDeleteClick != null) {
-                    DropdownMenuItem(
-                        onClick = {
-                            onMenuDeleteClick(subPost.get())
-                            menuState.expanded = false
-                        }
-                    ) {
-                        Text(text = stringResource(id = R.string.title_delete))
-                    }
-                }
-            },
-            onClick = { onReplyClick(subPost.get()) }.takeUnless { context.appPreferences.hideReply }
+        BlockableContent(
+            blocked = blocked,
+            blockedTip = { BlockTip(text = { Text(text = stringResource(id = R.string.tip_blocked_sub_post)) }) },
         ) {
-            Card(
-                header = {
+            LongClickMenu(
+                menuState = menuState,
+                indication = null,
+                menuContent = {
+                    if (!context.appPreferences.hideReply) {
+                        DropdownMenuItem(
+                            onClick = {
+                                onReplyClick(subPost.get())
+                                menuState.expanded = false
+                            }
+                        ) {
+                            Text(text = stringResource(id = R.string.btn_reply))
+                        }
+                    }
+                    if (onMenuCopyClick != null) {
+                        DropdownMenuItem(
+                            onClick = {
+                                onMenuCopyClick(contentRenders.joinToString("\n") { it.toString() })
+                                menuState.expanded = false
+                            }
+                        ) {
+                            Text(text = stringResource(id = R.string.menu_copy))
+                        }
+                    }
+                    if (onMenuShareClick != null) {
+                        DropdownMenuItem(
+                            onClick = {
+                                onMenuShareClick(subPost.get())
+                                menuState.expanded = false
+                            }
+                        ) {
+                            Text(text = stringResource(id = R.string.title_share))
+                        }
+                    }
+                    DropdownMenuItem(
+                        onClick = {
+                            coroutineScope.launch {
+                                TiebaUtil.reportPost(context, navigator, subPost.get { id }.toString())
+                            }
+                            menuState.expanded = false
+                        }
+                    ) {
+                        Text(text = stringResource(id = R.string.title_report))
+                    }
+                    if (canDelete(subPost.get()) && onMenuDeleteClick != null) {
+                        DropdownMenuItem(
+                            onClick = {
+                                onMenuDeleteClick(subPost.get())
+                                menuState.expanded = false
+                            }
+                        ) {
+                            Text(text = stringResource(id = R.string.title_delete))
+                        }
+                    }
+                },
+                onClick = { onReplyClick(subPost.get()) }.takeUnless { context.appPreferences.hideReply }
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
                     if (author != null) {
                         UserHeader(
                             avatar = {
                                 Avatar(
                                     data = StringUtil.getAvatarUrl(author.get { portrait }),
-                                    size = Sizes.Small,
+                                    size = avatarSize,
                                     contentDescription = null
                                 )
                             },
@@ -759,18 +1756,16 @@ private fun SubPostItem(
                             )
                         }
                     }
-                },
-                content = {
                     Column(
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(contentSpacing),
                         modifier = Modifier
-                            .padding(start = Sizes.Small + 8.dp)
+                            .padding(start = avatarSize + 8.dp, top = 8.dp)
                             .fillMaxWidth()
                     ) {
                         contentRenders.fastForEach { it.Render() }
                     }
                 }
-            )
+            }
         }
     }
 }

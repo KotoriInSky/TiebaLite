@@ -782,4 +782,14 @@
     <string name="message_last_read_floor">上次看到第 %1$d 楼</string>
     <string name="message_last_read_floor_see_lz">上次看到第 %1$d 楼（只看楼主）</string>
     <string name="button_jump_last_read">跳转</string>
+    <string name="title_sub_post_nested_style">楼中楼嵌套结构（实验性）</string>
+    <string name="summary_sub_post_nested_style">按回复关系将楼中楼展示为类 Reddit 树状缩进，支持折叠分支</string>
+    <string name="tip_sub_post_nested_badge">嵌套视图</string>
+    <string name="tip_sub_post_flat_badge">平铺</string>
+    <string name="tip_sub_post_collapsed">展开 %1$d 条回复</string>
+    <string name="tip_sub_post_collapsed_count">%1$d 条回复</string>
+    <string name="tip_sub_post_collapse_count">收起 %1$d 条</string>
+    <string name="desc_sub_post_toggle_nested">切换楼中楼嵌套视图</string>
+    <string name="desc_sub_post_collapse">收起回复分支</string>
+    <string name="desc_sub_post_expand">展开回复分支</string>
 </resources>

@@ -10,6 +10,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.BrandingWatermark
 import androidx.compose.material.icons.automirrored.outlined.ExitToApp
 import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.CalendarViewDay
 import androidx.compose.material.icons.outlined.ImageSearch
 import androidx.compose.material.icons.outlined.MilitaryTech
@@ -49,6 +50,7 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.Sizes
 import com.huanchengfly.tieba.post.ui.widgets.compose.TitleCentredToolbar
 import com.huanchengfly.tieba.post.utils.AppPreferencesUtils.Companion.CHECK_POST_VISIBILITY_KEY
 import com.huanchengfly.tieba.post.utils.AppPreferencesUtils.Companion.PREDICTIVE_BACK_KEY
+import com.huanchengfly.tieba.post.utils.AppPreferencesUtils.Companion.SUB_POST_NESTED_STYLE_KEY
 import com.huanchengfly.tieba.post.utils.isPhotoPickerAvailable
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
@@ -288,6 +290,23 @@ fun HabitSettingsPage(
                         }
                     },
                     summary = stringResource(id = R.string.summary_show_level_name)
+                )
+            }
+            prefsItem {
+                SwitchPref(
+                    key = SUB_POST_NESTED_STYLE_KEY,
+                    title = stringResource(id = R.string.title_sub_post_nested_style),
+                    defaultChecked = false,
+                    leadingIcon = {
+                        LeadingIcon {
+                            AvatarIcon(
+                                icon = Icons.Outlined.AccountTree,
+                                size = Sizes.Small,
+                                contentDescription = null,
+                            )
+                        }
+                    },
+                    summary = stringResource(id = R.string.summary_sub_post_nested_style)
                 )
             }
             // Older systems do not tell apps about a gesture before it is done

@@ -29,6 +29,7 @@ open class AppPreferencesUtils private constructor(ctx: Context) {
     companion object {
         const val PREDICTIVE_BACK_KEY = "predictive_back"
         const val CHECK_POST_VISIBILITY_KEY = "check_post_visibility"
+        const val SUB_POST_NESTED_STYLE_KEY = "sub_post_nested_style"
 
         private var instance: AppPreferencesUtils? = null
 
@@ -118,6 +119,11 @@ open class AppPreferencesUtils private constructor(ctx: Context) {
     var fontScale by DataStoreDelegates.float(defaultValue = 1.0f)
 
     var hideBlockedContent by DataStoreDelegates.boolean(defaultValue = false)
+
+    var subPostNestedStyle by DataStoreDelegates.boolean(
+        defaultValue = false,
+        key = SUB_POST_NESTED_STYLE_KEY
+    )
 
     var hideExplore by DataStoreDelegates.boolean(defaultValue = false)
 
