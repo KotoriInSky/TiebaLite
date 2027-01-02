@@ -54,6 +54,8 @@ import androidx.core.view.WindowInsetsCompat
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
 import com.huanchengfly.tieba.post.ui.widgets.compose.AppToastHost
 import com.huanchengfly.tieba.post.ui.widgets.compose.ProvideContentColor
+import com.huanchengfly.tieba.post.ui.widgets.compose.SheetDefaults
+import com.huanchengfly.tieba.post.ui.widgets.compose.SheetDragHandle
 import com.huanchengfly.tieba.post.ui.widgets.compose.dialogs.getActivityWindow
 import com.huanchengfly.tieba.post.ui.widgets.compose.dialogs.getDialogWindow
 import com.huanchengfly.tieba.post.utils.ThemeUtil
@@ -398,7 +400,7 @@ private fun EditorSheetSurface(
         Column(
             modifier = modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
+                .clip(SheetDefaults.TopShape)
                 .background(ExtendedTheme.colors.windowBackground)
                 // Taps must not reach the scrim
                 .pointerInput(Unit) { detectTapGestures { } },
@@ -409,24 +411,10 @@ private fun EditorSheetSurface(
 
 @Composable
 private fun SheetHandle(modifier: Modifier) {
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(top = 10.dp, bottom = 6.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Box(
-            modifier = Modifier
-                .size(width = 36.dp, height = 4.dp)
-                .background(
-                    color = ExtendedTheme.colors.textSecondary.copy(alpha = 0.4f),
-                    shape = CircleShape
-                )
-        )
-    }
+    SheetDragHandle(modifier = modifier, topPadding = 10.dp, bottomPadding = 6.dp)
 }
 
 private val MaxSheetWidth = 640.dp
 
 private const val HalfHeightTop = 0.45f
-private const val ScrimAlpha = 0.32f
+private const val ScrimAlpha = SheetDefaults.ScrimAlpha

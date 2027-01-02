@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -181,7 +182,7 @@ internal fun UnifiedToastCapsule(
     val isNightMode = ExtendedTheme.colors.isNightMode
     val containerColor = if (isNightMode) Color(0xFF2B2F3B) else Color(0xFF222630)
     val borderColor = Color.White.copy(alpha = if (isNightMode) 0.12f else 0.08f)
-    val actionColor = Color(0xFF82B1FF)
+    val actionColor = lerp(ExtendedTheme.colors.accent, Color.White, 0.35f)
     val actionText = actionLabel
     val actionCallback = onAction
     val hasAction = !actionText.isNullOrBlank() && actionCallback != null
@@ -190,7 +191,7 @@ internal fun UnifiedToastCapsule(
         shape = RoundedCornerShape(24.dp),
         color = containerColor,
         border = BorderStroke(0.5.dp, borderColor),
-        elevation = 6.dp,
+        elevation = if (isNightMode) 0.dp else 6.dp,
         modifier = modifier.widthIn(max = 320.dp)
     ) {
         Row(

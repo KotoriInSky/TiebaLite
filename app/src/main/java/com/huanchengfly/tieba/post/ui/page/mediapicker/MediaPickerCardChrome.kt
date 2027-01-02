@@ -71,17 +71,20 @@ import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
 import com.huanchengfly.tieba.post.ui.common.theme.compose.invertChipBackground
 import com.huanchengfly.tieba.post.ui.common.theme.compose.invertChipContent
 import com.huanchengfly.tieba.post.ui.widgets.compose.Button
+import com.huanchengfly.tieba.post.ui.widgets.compose.SheetDefaults
+import com.huanchengfly.tieba.post.ui.widgets.compose.SheetDragHandle
+import com.huanchengfly.tieba.post.ui.widgets.compose.SlideEasing
 import com.huanchengfly.tieba.post.ui.widgets.compose.TextButton
 import com.huanchengfly.tieba.post.ui.widgets.compose.VerticalDivider
 import com.huanchengfly.tieba.post.utils.ThemeUtil
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-internal val MediaPickerScrimColor = Color.Black.copy(alpha = 0.42f)
-internal const val MediaPickerEnterAnimDurationMillis = 260
-internal const val MediaPickerExitAnimDurationMillis = 200
+internal val MediaPickerScrimColor = SheetDefaults.ScrimColor
+internal const val MediaPickerEnterAnimDurationMillis = SheetDefaults.EnterDurationMillis
+internal const val MediaPickerExitAnimDurationMillis = SheetDefaults.ExitDurationMillis
 
-internal val MediaPickerSheetShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+internal val MediaPickerSheetShape = SheetDefaults.TopShape
 internal val MediaPickerTileShape = RoundedCornerShape(12.dp)
 internal val MediaPickerBadgeShape = RoundedCornerShape(6.dp)
 internal const val MediaPickerGridColumns = 3
@@ -221,14 +224,14 @@ fun MediaPickerSheetOverlay(
                     initialOffsetY = { it },
                     animationSpec = tween(
                         durationMillis = MediaPickerEnterAnimDurationMillis,
-                        easing = FastOutSlowInEasing,
+                        easing = SlideEasing,
                     ),
                 ),
                 exit = slideOutVertically(
                     targetOffsetY = { it },
                     animationSpec = tween(
                         durationMillis = MediaPickerExitAnimDurationMillis,
-                        easing = FastOutSlowInEasing,
+                        easing = SlideEasing,
                     ),
                 ),
             ) {
@@ -303,19 +306,7 @@ private fun MediaPickerBottomSheet(
 
 @Composable
 private fun MediaPickerSheetHandle(modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(top = 10.dp, bottom = 2.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(width = 36.dp, height = 4.dp)
-                .clip(CircleShape)
-                .background(ExtendedTheme.colors.textSecondary.copy(alpha = 0.35f))
-        )
-    }
+    SheetDragHandle(modifier = modifier, topPadding = 10.dp, bottomPadding = 2.dp)
 }
 
 @Composable

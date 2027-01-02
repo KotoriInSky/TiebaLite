@@ -12,6 +12,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -177,10 +178,19 @@ private fun ColumnScope.ShareSheetContent(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp, vertical = 8.dp)
     ) {
+        val cardShape = RoundedCornerShape(16.dp)
         Box(
             modifier = Modifier
                 .widthIn(max = 380.dp)
-                .shadow(6.dp, RoundedCornerShape(16.dp))
+                .then(
+                    if (ExtendedTheme.colors.isNightMode) {
+                        Modifier
+                            .clip(cardShape)
+                            .border(0.5.dp, ExtendedTheme.colors.divider, cardShape)
+                    } else {
+                        Modifier.shadow(6.dp, cardShape)
+                    }
+                )
         ) {
             ShareCardView(
                 card = card,

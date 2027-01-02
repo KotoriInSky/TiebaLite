@@ -1,7 +1,13 @@
 package com.huanchengfly.tieba.post.ui.widgets.compose
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
@@ -29,6 +36,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -38,10 +46,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.constraintlayout.compose.ConstraintLayout
@@ -58,6 +68,7 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.picker.TimePicker
 import com.huanchengfly.tieba.post.utils.ThemeUtil
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 @Composable
 fun DialogScope.DialogPositiveButton(
@@ -387,10 +398,34 @@ fun Dialog(
     val windowWidthSizeClass = LocalWindowSizeClass.current.widthSizeClass
     val isCompact = windowWidthSizeClass == WindowWidthSizeClass.Compact
     val sheetShape = if (isCompact) {
-        RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+        SheetDefaults.TopShape
     } else {
-        RoundedCornerShape(24.dp)
+        RoundedCornerShape(SheetDefaults.CornerRadius)
     }
+    val density = LocalDensity.current
+    val coroutineScope = rememberCoroutineScope()
+    val dragOffset = remember { Animatable(0f) }
+    var isDismissing by remember { mutableStateOf(false) }
+    val dismissThresholdPx = with(density) { 96.dp.toPx() }
+
+    LaunchedEffect(dialogState.show) {
+        if (dialogState.show) {
+            isDismissing = false
+            dragOffset.snapTo(0f)
+        }
+    }
+    LaunchedEffect(isCompact, cancelable) {
+        if ((!isCompact || !cancelable) && !isDismissing && dragOffset.value != 0f) {
+            dragOffset.animateTo(
+                targetValue = 0f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMediumLow,
+                ),
+            )
+        }
+    }
+
     BaseDialog(
         modifier = modifier,
         dialogState = dialogState,
@@ -403,8 +438,49 @@ fun Dialog(
         cancelable = cancelable,
         cancelableOnTouchOutside = cancelableOnTouchOutside,
     ) {
+        val dragEnabled = isCompact && cancelable && !isDismissing
+        val draggableState = rememberDraggableState { delta ->
+            if (!dragEnabled) return@rememberDraggableState
+            coroutineScope.launch {
+                val next = (dragOffset.value + delta).coerceAtLeast(0f)
+                dragOffset.snapTo(next)
+            }
+        }
+        val dragModifier = if (isCompact) {
+            Modifier.draggable(
+                state = draggableState,
+                orientation = Orientation.Vertical,
+                enabled = dragEnabled,
+                onDragStopped = { velocity ->
+                    if (dragOffset.value >= dismissThresholdPx || velocity > 900f) {
+                        isDismissing = true
+                        dismiss()
+                    } else {
+                        coroutineScope.launch {
+                            dragOffset.animateTo(
+                                targetValue = 0f,
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioNoBouncy,
+                                    stiffness = Spring.StiffnessMediumLow,
+                                ),
+                            )
+                        }
+                    }
+                },
+            )
+        } else {
+            Modifier
+        }
+
         Column(
             modifier = modifier
+                .then(
+                    if (isCompact) {
+                        Modifier.offset { IntOffset(0, dragOffset.value.roundToInt()) }
+                    } else {
+                        Modifier
+                    }
+                )
                 .wrapContentHeight()
                 .animateContentSize()
                 .fillMaxWidth(fraction = if (isCompact) 1f else 0.6f)
@@ -413,24 +489,16 @@ fun Dialog(
                 .background(color = ExtendedTheme.colors.windowBackground)
                 .then(if (isCompact) Modifier.navigationBarsPadding() else Modifier)
                 .padding(
-                    top = if (isCompact) 10.dp else 24.dp,
+                    top = if (isCompact) 0.dp else 24.dp,
                     bottom = if (isCompact) 20.dp else 24.dp,
                 ),
         ) {
             if (isCompact) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 12.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(width = 36.dp, height = 4.dp)
-                            .clip(CircleShape)
-                            .background(ExtendedTheme.colors.textSecondary.copy(alpha = 0.35f))
-                    )
-                }
+                SheetDragHandle(
+                    modifier = dragModifier,
+                    topPadding = 10.dp,
+                    bottomPadding = 12.dp,
+                )
             }
             ConstraintLayout(
                 modifier = Modifier
@@ -451,6 +519,7 @@ fun Dialog(
                                 Visibility.Visible
                             }
                         }
+                        .then(dragModifier)
                 ) {
                     if (title != null) {
                         Box(

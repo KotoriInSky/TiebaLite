@@ -40,11 +40,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.core.view.WindowCompat
+import com.huanchengfly.tieba.post.ui.widgets.compose.SheetDefaults
+import com.huanchengfly.tieba.post.ui.widgets.compose.SlideEasing
+import com.huanchengfly.tieba.post.utils.ThemeUtil
 import kotlinx.coroutines.delay
 
 
@@ -60,7 +64,7 @@ tailrec fun Context.getActivityWindow(): Window? = when (this) {
     else -> null
 }
 
-private const val DefaultDurationMillis: Int = 250
+private const val DefaultDurationMillis: Int = SheetDefaults.EnterDurationMillis
 
 @Composable
 private fun DialogFullScreen(
@@ -102,13 +106,18 @@ private fun DialogFullScreen(
         content = {
             val animColor = remember { Animatable(Color.Transparent) }
             LaunchedEffect(isAnimateLayout) {
+                val animDuration = if (isAnimateLayout) {
+                    properties.durationMillis
+                } else {
+                    SheetDefaults.ExitDurationMillis
+                }
                 if (properties.backgroundDimEnabled) {
                     animColor.animateTo(
-                        if (isAnimateLayout) Color.Black.copy(alpha = 0.45F) else Color.Transparent,
-                        animationSpec = tween(properties.durationMillis)
+                        if (isAnimateLayout) SheetDefaults.ScrimColor else Color.Transparent,
+                        animationSpec = tween(animDuration, easing = SlideEasing)
                     )
                 } else {
-                    delay(properties.durationMillis.toLong())
+                    delay(animDuration.toLong())
                 }
                 if (!isAnimateLayout) {
                     onDismissRequest.invoke()
@@ -153,22 +162,26 @@ private fun DialogFullScreen(
                             onTap = handleBackPress
                         )
                 )
+                val enterFloatSpec = tween<Float>(properties.durationMillis, easing = SlideEasing)
+                val enterOffsetSpec = tween<IntOffset>(properties.durationMillis, easing = SlideEasing)
+                val exitFloatSpec = tween<Float>(SheetDefaults.ExitDurationMillis, easing = SlideEasing)
+                val exitOffsetSpec = tween<IntOffset>(SheetDefaults.ExitDurationMillis, easing = SlideEasing)
                 AnimatedVisibility(
                     modifier = Modifier.pointerInput(Unit) {},
                     visible = isAnimateLayout,
                     enter = when (properties.direction) {
-                        DirectionState.TOP -> fadeIn() + slideInVertically(initialOffsetY = { -it })
-                        DirectionState.LEFT -> fadeIn() + slideInHorizontally(initialOffsetX = { -it })
-                        DirectionState.RIGHT -> fadeIn() + slideInHorizontally(initialOffsetX = { it })
-                        DirectionState.CENTER -> fadeIn() + scaleIn(initialScale = 0.8F)
-                        else -> fadeIn() + slideInVertically(initialOffsetY = { it })
+                        DirectionState.TOP -> fadeIn(enterFloatSpec) + slideInVertically(enterOffsetSpec) { -it }
+                        DirectionState.LEFT -> fadeIn(enterFloatSpec) + slideInHorizontally(enterOffsetSpec) { -it }
+                        DirectionState.RIGHT -> fadeIn(enterFloatSpec) + slideInHorizontally(enterOffsetSpec) { it }
+                        DirectionState.CENTER -> fadeIn(enterFloatSpec) + scaleIn(enterFloatSpec, initialScale = 0.88F)
+                        else -> fadeIn(enterFloatSpec) + slideInVertically(enterOffsetSpec) { it }
                     },
                     exit = when (properties.direction) {
-                        DirectionState.TOP -> fadeOut() + slideOutVertically(targetOffsetY = { -it })
-                        DirectionState.LEFT -> fadeOut() + slideOutHorizontally(targetOffsetX = { -it })
-                        DirectionState.RIGHT -> fadeOut() + slideOutHorizontally(targetOffsetX = { it })
-                        DirectionState.CENTER -> fadeOut() + scaleOut(targetScale = 0.8F)
-                        else -> fadeOut() + slideOutVertically(targetOffsetY = { it })
+                        DirectionState.TOP -> fadeOut(exitFloatSpec) + slideOutVertically(exitOffsetSpec) { -it }
+                        DirectionState.LEFT -> fadeOut(exitFloatSpec) + slideOutHorizontally(exitOffsetSpec) { -it }
+                        DirectionState.RIGHT -> fadeOut(exitFloatSpec) + slideOutHorizontally(exitOffsetSpec) { it }
+                        DirectionState.CENTER -> fadeOut(exitFloatSpec) + scaleOut(exitFloatSpec, targetScale = 0.88F)
+                        else -> fadeOut(exitFloatSpec) + slideOutVertically(exitOffsetSpec) { it }
                     }
                 ) {
                     content()
@@ -233,7 +246,7 @@ class AnyPopDialogProperties(
     val direction: DirectionState = DirectionState.BOTTOM,
     val dismissOnBackPress: Boolean = true,
     val dismissOnClickOutside: Boolean = true,
-    val isAppearanceLightNavigationBars: Boolean = true,
+    val isAppearanceLightNavigationBars: Boolean = ThemeUtil.isNavigationBarFontDark(),
     val backgroundDimEnabled: Boolean = true,
     val durationMillis: Int = DefaultDurationMillis,
     val securePolicy: SecureFlagPolicy = SecureFlagPolicy.Inherit,
@@ -249,6 +262,7 @@ class AnyPopDialogProperties(
         if (direction != other.direction) return false
         if (backgroundDimEnabled != other.backgroundDimEnabled) return false
         if (durationMillis != other.durationMillis) return false
+        if (imePadding != other.imePadding) return false
         return securePolicy == other.securePolicy
     }
 
@@ -259,6 +273,7 @@ class AnyPopDialogProperties(
         result = 31 * result + direction.hashCode()
         result = 31 * result + backgroundDimEnabled.hashCode()
         result = 31 * result + durationMillis.hashCode()
+        result = 31 * result + imePadding.hashCode()
         result = 31 * result + securePolicy.hashCode()
         return result
     }

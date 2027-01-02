@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -88,6 +89,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -116,6 +118,8 @@ import com.huanchengfly.tieba.post.ui.common.PbContentRender
 import com.huanchengfly.tieba.post.ui.common.PbContentText
 import com.huanchengfly.tieba.post.ui.common.TextContentRender
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
+import com.huanchengfly.tieba.post.ui.common.theme.compose.menuBackground
+import com.huanchengfly.tieba.post.ui.common.theme.compose.opaqueSurface
 import com.huanchengfly.tieba.post.ui.common.theme.compose.threadBottomBar
 import com.huanchengfly.tieba.post.ui.common.withThumbnails
 import com.huanchengfly.tieba.post.ui.page.LocalNavigator
@@ -125,6 +129,7 @@ import com.huanchengfly.tieba.post.ui.page.destinations.ThreadPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.UserProfilePageDestination
 import com.huanchengfly.tieba.post.ui.page.reply.ReplyArgs
 import com.huanchengfly.tieba.post.ui.page.reply.ReplyDialog
+import com.huanchengfly.tieba.post.ui.page.thread.AgreeHeartIcon
 import com.huanchengfly.tieba.post.ui.page.thread.PostAgreeBtn
 import com.huanchengfly.tieba.post.ui.page.thread.PostCard
 import com.huanchengfly.tieba.post.ui.page.thread.UserNameText
@@ -147,6 +152,7 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.VerticalDivider
 import com.huanchengfly.tieba.post.ui.widgets.compose.editor.EditorSheetStyle
 import com.huanchengfly.tieba.post.ui.widgets.compose.editor.HalfHeightEditorSheet
 import com.huanchengfly.tieba.post.ui.widgets.compose.editor.rememberEditorSheetState
+import com.huanchengfly.tieba.post.ui.widgets.compose.rememberCountSlotMinWidth
 import com.huanchengfly.tieba.post.ui.widgets.compose.rememberDialogState
 import com.huanchengfly.tieba.post.ui.widgets.compose.rememberMenuState
 import com.huanchengfly.tieba.post.ui.widgets.compose.share.ShareCard
@@ -758,6 +764,11 @@ internal fun SubPostsContent(
                 lazyListState = lazyListState,
                 isEmpty = post == null && subPosts.isEmpty(),
             ) {
+                val surfaceColor = if (isSheet) {
+                    ExtendedTheme.colors.windowBackground
+                } else {
+                    ExtendedTheme.colors.opaqueSurface
+                }
                 MyLazyColumn(state = lazyListState) {
                     item(key = "Post$postId", contentType = "MainPost") {
                         post?.let {
@@ -824,7 +835,7 @@ internal fun SubPostsContent(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(ExtendedTheme.colors.background)
+                                .background(surfaceColor)
                                 .padding(horizontal = 16.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -878,6 +889,7 @@ internal fun SubPostsContent(
                                     cluster = cluster,
                                     visibleReplies = visibleReplies,
                                     isCollapsed = isCollapsed,
+                                    surfaceColor = surfaceColor,
                                     highlightedSubPostId = highlightedSubPostId,
                                     highlightTrigger = highlightTriggerCount,
                                     onToggleCollapse = {
@@ -978,9 +990,9 @@ private fun SubPostsModeSegmentedControl(
     val isNight = ExtendedTheme.colors.isNightMode
     val trackColor = ExtendedTheme.colors.chip
     val thumbColor = if (isNight) {
-        lerp(ExtendedTheme.colors.card, Color.White, 0.08f)
+        lerp(trackColor, Color.White, 0.14f)
     } else {
-        ExtendedTheme.colors.background
+        ExtendedTheme.colors.menuBackground
     }
     val nestedTextColor by animateColorAsState(
         targetValue = if (nestedEnabled) ExtendedTheme.colors.text else ExtendedTheme.colors.textSecondary,
@@ -1126,6 +1138,7 @@ private fun NestedSubPostClusterItem(
     cluster: SubPostCluster,
     visibleReplies: List<SubPostTreeNode>,
     isCollapsed: Boolean,
+    surfaceColor: Color,
     highlightedSubPostId: Long?,
     highlightTrigger: Int,
     onToggleCollapse: () -> Unit,
@@ -1214,6 +1227,7 @@ private fun NestedSubPostClusterItem(
                     CollapsedRepliesPill(
                         replyCount = replyCount,
                         avatarUrls = distinctReplierPortraits,
+                        ringColor = surfaceColor,
                         onClick = onToggleCollapse,
                     )
                 }
@@ -1683,22 +1697,11 @@ private fun SubPostNestedAgreeBtn(
         animationSpec = tween(180),
         label = "nestedAgreeColor"
     )
-    val heartScale = remember { Animatable(1f) }
-    var previousAgreed by remember { mutableStateOf(hasAgreed) }
-    LaunchedEffect(hasAgreed) {
-        if (hasAgreed && !previousAgreed) {
-            heartScale.snapTo(1f)
-            heartScale.animateTo(
-                1.34f,
-                animationSpec = spring(dampingRatio = 0.45f, stiffness = 700f)
-            )
-            heartScale.animateTo(
-                1f,
-                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = 500f)
-            )
-        }
-        previousAgreed = hasAgreed
-    }
+    val countStyle = MaterialTheme.typography.caption.copy(
+        fontSize = 11.5.sp,
+        fontFeatureSettings = "tnum"
+    )
+    val countMinWidth = rememberCountSlotMinWidth(countStyle, "99")
 
     Row(
         modifier = modifier
@@ -1708,28 +1711,19 @@ private fun SubPostNestedAgreeBtn(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        if (agreeNum > 0) {
-            Text(
-                text = agreeNum.getShortNumString(),
-                color = animatedColor,
-                style = MaterialTheme.typography.caption.copy(
-                    fontSize = 11.5.sp,
-                    fontFeatureSettings = "tnum"
-                ),
-                maxLines = 1,
-                softWrap = false,
-            )
-        }
-        Icon(
-            imageVector = if (hasAgreed) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-            contentDescription = stringResource(id = R.string.title_agree),
+        Text(
+            text = if (agreeNum > 0) agreeNum.getShortNumString() else "",
+            color = animatedColor,
+            style = countStyle,
+            textAlign = TextAlign.End,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.widthIn(min = countMinWidth),
+        )
+        AgreeHeartIcon(
+            hasAgreed = hasAgreed,
             tint = animatedColor,
-            modifier = Modifier
-                .size(15.dp)
-                .graphicsLayer {
-                    scaleX = heartScale.value
-                    scaleY = heartScale.value
-                }
+            size = 15.dp,
         )
     }
 }
@@ -1738,11 +1732,11 @@ private fun SubPostNestedAgreeBtn(
 private fun CollapsedRepliesPill(
     replyCount: Int,
     avatarUrls: List<String>,
+    ringColor: Color,
     onClick: () -> Unit,
 ) {
     val isNight = ExtendedTheme.colors.isNightMode
     val pillBg = ExtendedTheme.colors.accent.copy(alpha = if (isNight) 0.16f else 0.10f)
-    val ringColor = ExtendedTheme.colors.background
     val interactionSource = remember { MutableInteractionSource() }
     val pressScale = rememberPressScaleState(interactionSource)
 

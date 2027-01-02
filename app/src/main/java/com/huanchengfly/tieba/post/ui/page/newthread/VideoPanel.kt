@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,8 +14,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -46,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -61,11 +65,16 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import com.huanchengfly.tieba.post.R
+import com.huanchengfly.tieba.post.arch.BaseComposeActivity.Companion.LocalWindowSizeClass
 import com.huanchengfly.tieba.post.components.video.SelectedVideo
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
+import com.huanchengfly.tieba.post.ui.common.windowsizeclass.WindowWidthSizeClass
 import com.huanchengfly.tieba.post.ui.widgets.compose.Button
 import com.huanchengfly.tieba.post.ui.widgets.compose.Chip
+import com.huanchengfly.tieba.post.ui.widgets.compose.SheetDefaults
+import com.huanchengfly.tieba.post.ui.widgets.compose.SheetDragHandle
 import com.huanchengfly.tieba.post.ui.widgets.compose.TextButton
+import com.huanchengfly.tieba.post.ui.widgets.compose.editor.EditorSheetStyle
 import kotlinx.coroutines.delay
 import kotlin.math.max
 import kotlin.math.roundToLong
@@ -455,19 +464,48 @@ private fun VideoPreviewDialog(
         isLoadingCoverFrame = false
     }
 
+    val isCompact = LocalWindowSizeClass.current.widthSizeClass == WindowWidthSizeClass.Compact
+    val sheetShape = if (isCompact) SheetDefaults.TopShape else RoundedCornerShape(SheetDefaults.CornerRadius)
+
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        properties = EditorSheetStyle.properties,
     ) {
-        Column(
+        Box(
             modifier = Modifier
-                .widthIn(max = 460.dp)
-                .fillMaxWidth(0.92f)
-                .clip(RoundedCornerShape(18.dp))
-                .background(ExtendedTheme.colors.background)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .fillMaxSize()
+                .background(SheetDefaults.ScrimColor)
+                .pointerInput(Unit) { detectTapGestures { onDismiss() } }
+                .statusBarsPadding(),
+            contentAlignment = if (isCompact) Alignment.BottomCenter else Alignment.Center,
         ) {
+            Column(
+                modifier = Modifier
+                    .then(
+                        if (isCompact) {
+                            Modifier.fillMaxWidth()
+                        } else {
+                            Modifier
+                                .widthIn(max = 460.dp)
+                                .fillMaxWidth(0.92f)
+                                .padding(16.dp)
+                        }
+                    )
+                    .clip(sheetShape)
+                    .background(ExtendedTheme.colors.windowBackground)
+                    .pointerInput(Unit) { detectTapGestures {} }
+                    .then(if (isCompact) Modifier.navigationBarsPadding() else Modifier)
+                    .padding(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = if (isCompact) 0.dp else 16.dp,
+                        bottom = 16.dp,
+                    ),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                if (isCompact) {
+                    SheetDragHandle(topPadding = 10.dp, bottomPadding = 0.dp)
+                }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -729,6 +767,7 @@ private fun VideoPreviewDialog(
                     }
                 }
             }
+        }
         }
     }
 }

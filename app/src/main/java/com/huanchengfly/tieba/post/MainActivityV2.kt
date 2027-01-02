@@ -101,6 +101,7 @@ import com.huanchengfly.tieba.post.components.ClipBoardThreadLink
 import com.huanchengfly.tieba.post.components.ClipBoardUserLink
 import com.huanchengfly.tieba.post.services.NotifyJobService
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
+import com.huanchengfly.tieba.post.ui.common.theme.compose.menuBackground
 import com.huanchengfly.tieba.post.ui.page.NavGraphs
 import com.huanchengfly.tieba.post.ui.page.destinations.ForumPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.ThreadPageDestination
@@ -115,6 +116,7 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.Avatar
 import com.huanchengfly.tieba.post.ui.widgets.compose.AvatarIcon
 import com.huanchengfly.tieba.post.ui.widgets.compose.DialogNegativeButton
 import com.huanchengfly.tieba.post.ui.widgets.compose.DialogPositiveButton
+import com.huanchengfly.tieba.post.ui.widgets.compose.SheetDefaults
 import com.huanchengfly.tieba.post.ui.widgets.compose.SLIDE_MILLIS
 import com.huanchengfly.tieba.post.ui.widgets.compose.Sizes
 import com.huanchengfly.tieba.post.ui.widgets.compose.SlideEasing
@@ -449,9 +451,9 @@ class MainActivityV2 : BaseComposeActivity() {
                         ClipBoardLinkDetector.dismissPreview()
                     },
                 shape = RoundedCornerShape(16.dp),
-                color = ExtendedTheme.colors.card,
+                color = ExtendedTheme.colors.menuBackground,
                 border = BorderStroke(0.5.dp, ExtendedTheme.colors.divider),
-                elevation = 8.dp,
+                elevation = if (ExtendedTheme.colors.isNightMode) 0.dp else 8.dp,
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -489,6 +491,7 @@ class MainActivityV2 : BaseComposeActivity() {
                                 text = title,
                                 style = MaterialTheme.typography.subtitle2,
                                 fontWeight = FontWeight.Bold,
+                                color = ExtendedTheme.colors.text,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -592,9 +595,9 @@ class MainActivityV2 : BaseComposeActivity() {
                     ) {
                         ModalBottomSheetLayout(
                             bottomSheetNavigator = navigator,
-                            sheetShape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
+                            sheetShape = SheetDefaults.TopShape,
                             sheetBackgroundColor = ExtendedTheme.colors.windowBackground,
-                            scrimColor = Color.Black.copy(alpha = 0.32f),
+                            scrimColor = SheetDefaults.ScrimColor,
                         ) {
                             DestinationsNavHost(
                                 navController = navController,

@@ -3,6 +3,9 @@ package com.huanchengfly.tieba.post.ui.page.thread
 import android.util.Log
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -83,6 +86,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -137,6 +141,7 @@ import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
 import com.huanchengfly.tieba.post.ui.common.theme.compose.invertChipBackground
 import com.huanchengfly.tieba.post.ui.common.theme.compose.invertChipContent
 import com.huanchengfly.tieba.post.ui.common.theme.compose.loadMoreIndicator
+import com.huanchengfly.tieba.post.ui.common.theme.compose.opaqueSurface
 import com.huanchengfly.tieba.post.ui.common.theme.compose.pullRefreshIndicator
 import com.huanchengfly.tieba.post.ui.common.theme.compose.threadBottomBar
 import com.huanchengfly.tieba.post.ui.page.LocalNavigator
@@ -171,6 +176,8 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.OriginThreadCard
 import com.huanchengfly.tieba.post.ui.widgets.compose.PollCard
 import com.huanchengfly.tieba.post.ui.widgets.compose.PostDescription
 import com.huanchengfly.tieba.post.ui.widgets.compose.PromptDialog
+import com.huanchengfly.tieba.post.ui.widgets.compose.SheetDefaults
+import com.huanchengfly.tieba.post.ui.widgets.compose.SheetDragHandle
 import com.huanchengfly.tieba.post.ui.widgets.compose.Sizes
 import com.huanchengfly.tieba.post.ui.widgets.compose.TextWithMinWidth
 import com.huanchengfly.tieba.post.ui.widgets.compose.ThreadScoreCard
@@ -235,6 +242,42 @@ private fun getDescText(
 }
 
 @Composable
+internal fun AgreeHeartIcon(
+    hasAgreed: Boolean,
+    tint: Color,
+    size: Dp? = null,
+    modifier: Modifier = Modifier,
+) {
+    val heartScale = remember { Animatable(1f) }
+    var previousAgreed by remember { mutableStateOf(hasAgreed) }
+    LaunchedEffect(hasAgreed) {
+        if (hasAgreed && !previousAgreed) {
+            heartScale.snapTo(1f)
+            heartScale.animateTo(
+                1.34f,
+                animationSpec = spring(dampingRatio = 0.45f, stiffness = 700f)
+            )
+            heartScale.animateTo(
+                1f,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = 500f)
+            )
+        }
+        previousAgreed = hasAgreed
+    }
+    Icon(
+        imageVector = if (hasAgreed) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+        contentDescription = stringResource(id = R.string.title_agree),
+        tint = tint,
+        modifier = modifier
+            .then(if (size != null) Modifier.size(size) else Modifier)
+            .graphicsLayer {
+                scaleX = heartScale.value
+                scaleY = heartScale.value
+            }
+    )
+}
+
+@Composable
 fun PostAgreeBtn(
     hasAgreed: Boolean,
     agreeNum: Long,
@@ -252,7 +295,7 @@ fun PostAgreeBtn(
         shape = RoundedCornerShape(4.dp),
         contentPadding = PaddingValues(start = 6.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
         colors = ButtonDefaults.buttonColors(
-            backgroundColor = ExtendedTheme.colors.background,
+            backgroundColor = Color.Transparent,
             contentColor = animatedColor
         ),
         modifier = modifier
@@ -270,11 +313,10 @@ fun PostAgreeBtn(
                 softWrap = false,
                 modifier = Modifier.widthIn(min = countMinWidth)
             )
-            Icon(
-                imageVector = if (hasAgreed) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                contentDescription = stringResource(id = R.string.title_agree),
+            AgreeHeartIcon(
+                hasAgreed = hasAgreed,
                 tint = animatedColor,
-                modifier = Modifier.size(16.dp)
+                size = 16.dp,
             )
         }
     }
@@ -297,10 +339,10 @@ private fun BottomBarAgreeBtn(
 
     Button(
         onClick = onClick,
-        shape = RoundedCornerShape(0),
+        shape = RoundedCornerShape(8.dp),
         contentPadding = PaddingValues(horizontal = 4.dp),
         colors = ButtonDefaults.buttonColors(
-            backgroundColor = ExtendedTheme.colors.bottomBar,
+            backgroundColor = Color.Transparent,
             contentColor = animatedColor
         ),
         modifier = modifier
@@ -319,10 +361,9 @@ private fun BottomBarAgreeBtn(
                 softWrap = false,
                 modifier = Modifier.widthIn(min = countMinWidth)
             )
-            Icon(
-                imageVector = if (hasAgreed) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                contentDescription = stringResource(id = R.string.title_agree),
-                tint = animatedColor
+            AgreeHeartIcon(
+                hasAgreed = hasAgreed,
+                tint = animatedColor,
             )
         }
     }
@@ -1402,7 +1443,7 @@ fun ThreadPage(
             ) { paddingValues ->
                 ModalBottomSheetLayout(
                     sheetState = bottomSheetState,
-                    sheetShape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
+                    sheetShape = SheetDefaults.TopShape,
                     sheetBackgroundColor = ExtendedTheme.colors.windowBackground,
                     sheetContent = {
                         ThreadMenu(
@@ -1513,7 +1554,7 @@ fun ThreadPage(
                                 .defaultMinSize(minHeight = 1.dp)
                         )
                     },
-                    scrimColor = Color.Transparent,
+                    scrimColor = SheetDefaults.ScrimColor,
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(paddingValues)
@@ -1694,7 +1735,7 @@ fun ThreadPage(
                                     Container {
                                         Row(
                                             modifier = Modifier
-                                                .background(MaterialTheme.colors.background)
+                                                .background(ExtendedTheme.colors.opaqueSurface)
                                                 .padding(8.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
@@ -1715,12 +1756,8 @@ fun ThreadPage(
                                                 Text(
                                                     text = stringResource(R.string.text_all),
                                                     modifier = Modifier
-                                                        .padding(horizontal = 8.dp)
-                                                        .clickable(
-                                                            interactionSource = remember { MutableInteractionSource() },
-                                                            indication = null,
-                                                            enabled = isSeeLz
-                                                        ) {
+                                                        .clip(RoundedCornerShape(6.dp))
+                                                        .clickable(enabled = isSeeLz) {
                                                             if (isSeeLz) {
                                                                 viewModel.send(
                                                                     ThreadUiIntent.LoadFirstPage(
@@ -1731,7 +1768,8 @@ fun ThreadPage(
                                                                     )
                                                                 )
                                                             }
-                                                        },
+                                                        }
+                                                        .padding(horizontal = 8.dp, vertical = 4.dp),
                                                     fontSize = 13.sp,
                                                     fontWeight = if (!isSeeLz) FontWeight.SemiBold else FontWeight.Normal,
                                                     color = if (!isSeeLz) ExtendedTheme.colors.text else ExtendedTheme.colors.textSecondary,
@@ -1740,12 +1778,8 @@ fun ThreadPage(
                                                 Text(
                                                     text = stringResource(R.string.title_see_lz),
                                                     modifier = Modifier
-                                                        .padding(horizontal = 8.dp)
-                                                        .clickable(
-                                                            interactionSource = remember { MutableInteractionSource() },
-                                                            indication = null,
-                                                            enabled = !isSeeLz
-                                                        ) {
+                                                        .clip(RoundedCornerShape(6.dp))
+                                                        .clickable(enabled = !isSeeLz) {
                                                             if (!isSeeLz) {
                                                                 viewModel.send(
                                                                     ThreadUiIntent.LoadFirstPage(
@@ -1756,7 +1790,8 @@ fun ThreadPage(
                                                                     )
                                                                 )
                                                             }
-                                                        },
+                                                        }
+                                                        .padding(horizontal = 8.dp, vertical = 4.dp),
                                                     fontSize = 13.sp,
                                                     fontWeight = if (isSeeLz) FontWeight.SemiBold else FontWeight.Normal,
                                                     color = if (isSeeLz) ExtendedTheme.colors.text else ExtendedTheme.colors.textSecondary,
@@ -2503,14 +2538,7 @@ private fun ThreadMenu(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Spacer(
-            modifier = Modifier
-                .padding(horizontal = 16.dp)
-                .height(4.dp)
-                .fillMaxWidth(0.25f)
-                .clip(RoundedCornerShape(100))
-                .background(ExtendedTheme.colors.chip)
-        )
+        SheetDragHandle(topPadding = 0.dp, bottomPadding = 0.dp)
         VerticalGrid(
             column = 2,
             verticalArrangement = Arrangement.spacedBy(16.dp),
