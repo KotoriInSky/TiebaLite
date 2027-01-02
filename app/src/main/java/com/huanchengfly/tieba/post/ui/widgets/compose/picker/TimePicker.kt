@@ -30,6 +30,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
 import kotlinx.coroutines.launch
 
 @Composable
@@ -119,7 +120,7 @@ fun AmPmPicker(
     modifier: Modifier = Modifier,
     selectedItem: TimesOfDay,
     itemHeight: Dp = 32.dp,
-    divider: NumberPickerDivider = NumberPickerDivider(showed = true, Color.Black),
+    divider: NumberPickerDivider = NumberPickerDivider(showed = true, ExtendedTheme.colors.divider),
     itemStyles: ItemStyles = ItemStyles(),
     onItemChanged: (TimesOfDay) -> Unit = {}
 ) {

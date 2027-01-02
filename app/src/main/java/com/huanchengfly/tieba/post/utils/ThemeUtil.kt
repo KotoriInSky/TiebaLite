@@ -224,7 +224,7 @@ object ThemeUtil {
     }
 
     fun isStatusBarFontDark(): Boolean {
-        val theme = getRawTheme()
+        val theme = getCurrentTheme()
         val isToolbarPrimaryColor: Boolean = INSTANCE.appPreferences.toolbarPrimaryColor
         return if (theme == THEME_CUSTOM) {
             INSTANCE.appPreferences.customStatusBarFontDark
@@ -238,7 +238,12 @@ object ThemeUtil {
     }
 
     fun isNavigationBarFontDark(): Boolean {
-        return !isNightMode()
+        val theme = getCurrentTheme()
+        return if (isTranslucentTheme(theme)) {
+            theme.contains("dark", ignoreCase = true)
+        } else {
+            !isNightMode(theme)
+        }
     }
 
     fun setTheme(context: Activity) {

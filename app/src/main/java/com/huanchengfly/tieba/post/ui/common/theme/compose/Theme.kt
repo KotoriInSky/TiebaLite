@@ -76,23 +76,27 @@ fun getColorPalette(
         darkColors(
             primary = primaryColor,
             primaryVariant = primaryColor.darken(),
+            onPrimary = extendedColors.onAccent,
             secondary = secondaryColor,
             secondaryVariant = Color(0xFF3F310A),
-            onSecondary = Color(0xFFFFFFFF),
+            onSecondary = extendedColors.onPrimary,
             background = extendedColors.background,
             onBackground = extendedColors.text,
             surface = extendedColors.card,
+            onSurface = extendedColors.text,
         )
     } else {
         lightColors(
             primary = primaryColor,
             primaryVariant = primaryColor.darken(),
+            onPrimary = extendedColors.onAccent,
             secondary = secondaryColor,
             secondaryVariant = Color(0xFF000000),
-            onSecondary = Color(0xFFFFFFFF),
+            onSecondary = extendedColors.onPrimary,
             background = extendedColors.background,
             onBackground = extendedColors.text,
             surface = extendedColors.card,
+            onSurface = extendedColors.text,
         )
     }
 }
@@ -221,23 +225,23 @@ private fun getLightDynamicColor(tonalPalette: TonalPalette): ExtendedColors {
         onTopBarActive = getDynamicOnTopBarActiveColor(tonalPalette),
         topBarSurface = getDynamicTopBarSurfaceColor(tonalPalette),
         onTopBarSurface = getDynamicOnTopBarSurfaceColor(tonalPalette),
-        bottomBar = tonalPalette.neutralVariant99,
+        bottomBar = tonalPalette.neutral99,
         bottomBarSurface = tonalPalette.neutralVariant95,
         onBottomBarSurface = tonalPalette.neutralVariant30,
         text = tonalPalette.neutralVariant10,
         textSecondary = tonalPalette.neutralVariant40,
         textDisabled = tonalPalette.neutralVariant70,
-        background = tonalPalette.neutralVariant99,
-        chip = tonalPalette.neutralVariant95,
-        onChip = tonalPalette.neutralVariant40,
+        background = tonalPalette.neutral99,
+        chip = tonalPalette.neutralVariant90,
+        onChip = tonalPalette.neutralVariant30,
         unselected = tonalPalette.neutralVariant60,
-        card = tonalPalette.neutralVariant99,
+        card = tonalPalette.neutral100,
         floorCard = tonalPalette.neutralVariant95,
-        divider = tonalPalette.neutralVariant95,
+        divider = tonalPalette.neutralVariant90.copy(alpha = 0.6f),
         shadow = tonalPalette.neutralVariant90,
-        indicator = tonalPalette.neutralVariant95,
-        windowBackground = tonalPalette.neutralVariant99,
-        placeholder = tonalPalette.neutralVariant100,
+        indicator = tonalPalette.neutral100,
+        windowBackground = tonalPalette.neutral99,
+        placeholder = tonalPalette.neutralVariant90,
     )
 }
 
@@ -250,29 +254,29 @@ private fun getDarkDynamicColor(tonalPalette: TonalPalette): ExtendedColors {
         onPrimary = tonalPalette.primary10,
         accent = tonalPalette.secondary80,
         onAccent = tonalPalette.secondary20,
-        topBar = tonalPalette.neutralVariant10,
+        topBar = tonalPalette.neutral10,
         onTopBar = tonalPalette.neutralVariant90,
         onTopBarSecondary = tonalPalette.neutralVariant70,
         onTopBarActive = tonalPalette.neutralVariant100,
         topBarSurface = tonalPalette.neutralVariant20,
         onTopBarSurface = tonalPalette.neutralVariant70,
-        bottomBar = tonalPalette.neutralVariant10,
+        bottomBar = tonalPalette.neutral10,
         bottomBarSurface = tonalPalette.neutralVariant20,
         onBottomBarSurface = tonalPalette.neutralVariant70,
         text = tonalPalette.neutralVariant90,
         textSecondary = tonalPalette.neutralVariant70,
         textDisabled = tonalPalette.neutralVariant50,
-        background = tonalPalette.neutralVariant10,
-        chip = tonalPalette.neutralVariant20,
-        onChip = tonalPalette.neutralVariant60,
-        unselected = tonalPalette.neutralVariant40,
+        background = tonalPalette.neutral10,
+        chip = tonalPalette.neutralVariant30,
+        onChip = tonalPalette.neutralVariant80,
+        unselected = tonalPalette.neutralVariant50,
         card = tonalPalette.neutralVariant20,
         floorCard = tonalPalette.neutralVariant20,
-        divider = tonalPalette.neutralVariant20,
-        shadow = tonalPalette.neutralVariant20,
-        indicator = tonalPalette.neutralVariant10,
-        windowBackground = tonalPalette.neutralVariant10,
-        placeholder = tonalPalette.neutralVariant50,
+        divider = tonalPalette.neutralVariant30.copy(alpha = 0.6f),
+        shadow = tonalPalette.neutral0,
+        indicator = tonalPalette.neutralVariant20,
+        windowBackground = tonalPalette.neutral20,
+        placeholder = tonalPalette.neutralVariant30,
     )
 }
 
@@ -285,29 +289,29 @@ private fun getBlackDarkDynamicColor(tonalPalette: TonalPalette): ExtendedColors
         onPrimary = tonalPalette.primary10,
         accent = tonalPalette.secondary80,
         onAccent = tonalPalette.secondary20,
-        topBar = tonalPalette.neutralVariant0,
+        topBar = tonalPalette.neutral0,
         onTopBar = tonalPalette.neutralVariant90,
         onTopBarSecondary = tonalPalette.neutralVariant70,
         onTopBarActive = tonalPalette.neutralVariant100,
         topBarSurface = tonalPalette.neutralVariant10,
         onTopBarSurface = tonalPalette.neutralVariant70,
-        bottomBar = tonalPalette.neutralVariant0,
+        bottomBar = tonalPalette.neutral0,
         bottomBarSurface = tonalPalette.neutralVariant10,
         onBottomBarSurface = tonalPalette.neutralVariant70,
         text = tonalPalette.neutralVariant90,
         textSecondary = tonalPalette.neutralVariant70,
         textDisabled = tonalPalette.neutralVariant50,
-        background = tonalPalette.neutralVariant0,
-        chip = tonalPalette.neutralVariant10,
-        onChip = tonalPalette.neutralVariant50,
-        unselected = tonalPalette.neutralVariant40,
-        card = tonalPalette.neutralVariant10,
+        background = tonalPalette.neutral0,
+        chip = tonalPalette.neutralVariant20,
+        onChip = tonalPalette.neutralVariant80,
+        unselected = tonalPalette.neutralVariant50,
+        card = tonalPalette.neutral10,
         floorCard = tonalPalette.neutralVariant10,
-        divider = tonalPalette.neutralVariant10,
-        shadow = tonalPalette.neutralVariant10,
+        divider = tonalPalette.neutralVariant20.copy(alpha = 0.65f),
+        shadow = tonalPalette.neutral0,
         indicator = tonalPalette.neutralVariant10,
-        windowBackground = tonalPalette.neutralVariant0,
-        placeholder = tonalPalette.neutralVariant50,
+        windowBackground = tonalPalette.neutral10,
+        placeholder = tonalPalette.neutralVariant20,
     )
 }
 
@@ -460,8 +464,9 @@ fun TiebaLiteTheme(
     )
     val isDarkColorPalette by remember {
         derivedStateOf {
-            ThemeUtil.isNightMode(theme)
-                    || (ThemeUtil.isTranslucentTheme(theme) && theme.contains("light"))
+            val resolvedTheme = ThemeUtil.getCurrentTheme(theme)
+            ThemeUtil.isNightMode(resolvedTheme)
+                    || (ThemeUtil.isTranslucentTheme(resolvedTheme) && !resolvedTheme.contains("dark", ignoreCase = true))
         }
     }
 

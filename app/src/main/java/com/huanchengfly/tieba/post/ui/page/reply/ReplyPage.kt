@@ -647,7 +647,7 @@ internal fun ReplyPageContent(
                         if (selectedImageList.isNotEmpty()) {
                             Badge(
                                 backgroundColor = ExtendedTheme.colors.accent,
-                                contentColor = ExtendedTheme.colors.background,
+                                contentColor = ExtendedTheme.colors.onAccent,
                             ) {
                                 Text(
                                     text = "${selectedImageList.size}",

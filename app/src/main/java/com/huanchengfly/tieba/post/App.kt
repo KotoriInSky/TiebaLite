@@ -423,18 +423,10 @@ class App : Application(), SketchFactory {
                     } else context.getColorCompat(R.color.theme_color_background_light)
                 }
                 R.attr.colorWindowBackground -> {
-                    return if (ThemeUtil.isTranslucentTheme(theme)) {
+                    return if (ThemeUtil.isTranslucentTheme(theme) || ThemeUtil.isNightMode(theme)) {
                         context.getColorCompat(
                             resources.getIdentifier(
                                 "theme_color_window_background_$theme",
-                                "color",
-                                packageName
-                            )
-                        )
-                    } else if (ThemeUtil.isNightMode()) {
-                        context.getColorCompat(
-                            resources.getIdentifier(
-                                "theme_color_background_$theme",
                                 "color",
                                 packageName
                             )
@@ -467,7 +459,7 @@ class App : Application(), SketchFactory {
                 }
                 R.attr.colorUnselected -> {
                     return context.getColorCompat(
-                        if (ThemeUtil.isNightMode(theme)) resources.getIdentifier(
+                        if (ThemeUtil.isNightMode(theme) || ThemeUtil.isTranslucentTheme(theme)) resources.getIdentifier(
                             "theme_color_unselected_$theme",
                             "color",
                             packageName
@@ -612,7 +604,7 @@ class App : Application(), SketchFactory {
                     }
                 }
                 R.attr.colorNavBarSurface -> {
-                    return if (ThemeUtil.isNightMode(theme)) {
+                    return if (ThemeUtil.isTranslucentTheme(theme) || ThemeUtil.isNightMode(theme)) {
                         context.getColorCompat(
                             resources.getIdentifier(
                                 "theme_color_nav_bar_surface_$theme",
@@ -626,7 +618,15 @@ class App : Application(), SketchFactory {
                 }
 
                 R.attr.colorOnNavBarSurface -> {
-                    return if (ThemeUtil.isNightMode(theme)) {
+                    return if (ThemeUtil.isTranslucentTheme(theme)) {
+                        context.getColorCompat(
+                            resources.getIdentifier(
+                                "theme_color_on_nav_bar_surface_$theme",
+                                "color",
+                                packageName
+                            )
+                        )
+                    } else if (ThemeUtil.isNightMode(theme)) {
                         context.getColorCompat(R.color.theme_color_on_nav_bar_surface_dark)
                     } else {
                         context.getColorCompat(R.color.theme_color_on_nav_bar_surface_light)

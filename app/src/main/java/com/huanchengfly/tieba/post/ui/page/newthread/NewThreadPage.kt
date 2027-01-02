@@ -598,7 +598,7 @@ fun NewThreadPage(
                             if (selectedImages.isNotEmpty()) {
                                 Badge(
                                     backgroundColor = ExtendedTheme.colors.accent,
-                                    contentColor = ExtendedTheme.colors.background,
+                                    contentColor = ExtendedTheme.colors.onAccent,
                                 ) {
                                     Text(
                                         text = "${selectedImages.size}",
@@ -1043,7 +1043,7 @@ private fun NewThreadHeader(
                     if (draftCount > 0) {
                         Badge(
                             backgroundColor = ExtendedTheme.colors.accent,
-                            contentColor = ExtendedTheme.colors.background,
+                            contentColor = ExtendedTheme.colors.onAccent,
                         ) {
                             Text(
                                 text = "$draftCount",
