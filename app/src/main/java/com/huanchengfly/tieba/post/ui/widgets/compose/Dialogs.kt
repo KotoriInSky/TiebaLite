@@ -8,8 +8,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -32,6 +35,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -51,6 +55,7 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.dialogs.AnyPopDialog
 import com.huanchengfly.tieba.post.ui.widgets.compose.dialogs.AnyPopDialogProperties
 import com.huanchengfly.tieba.post.ui.widgets.compose.dialogs.DirectionState
 import com.huanchengfly.tieba.post.ui.widgets.compose.picker.TimePicker
+import com.huanchengfly.tieba.post.utils.ThemeUtil
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -357,6 +362,7 @@ fun BaseDialog(
                 direction = direction,
                 dismissOnBackPress = cancelable,
                 dismissOnClickOutside = cancelableOnTouchOutside,
+                isAppearanceLightNavigationBars = ThemeUtil.isNavigationBarFontDark(),
                 imePadding = imePadding
             )
         ) {
@@ -379,11 +385,17 @@ fun Dialog(
     content: @Composable (DialogScope.() -> Unit),
 ) {
     val windowWidthSizeClass = LocalWindowSizeClass.current.widthSizeClass
+    val isCompact = windowWidthSizeClass == WindowWidthSizeClass.Compact
+    val sheetShape = if (isCompact) {
+        RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+    } else {
+        RoundedCornerShape(24.dp)
+    }
     BaseDialog(
         modifier = modifier,
         dialogState = dialogState,
         onDismiss = onDismiss,
-        direction = if (windowWidthSizeClass == WindowWidthSizeClass.Compact) {
+        direction = if (isCompact) {
             DirectionState.BOTTOM
         } else {
             DirectionState.CENTER
@@ -391,75 +403,92 @@ fun Dialog(
         cancelable = cancelable,
         cancelableOnTouchOutside = cancelableOnTouchOutside,
     ) {
-        ConstraintLayout(
+        Column(
             modifier = modifier
                 .wrapContentHeight()
                 .animateContentSize()
-                .fillMaxWidth(
-                    fraction = if (windowWidthSizeClass == WindowWidthSizeClass.Compact) {
-                        1f
-                    } else {
-                        0.6f
-                    }
-                )
-                .padding(16.dp)
-                .background(
-                    color = ExtendedTheme.colors.windowBackground,
-                    shape = RoundedCornerShape(24.dp)
-                )
-                .padding(vertical = 24.dp),
+                .fillMaxWidth(fraction = if (isCompact) 1f else 0.6f)
+                .then(if (isCompact) Modifier else Modifier.padding(16.dp))
+                .clip(sheetShape)
+                .background(color = ExtendedTheme.colors.windowBackground)
+                .then(if (isCompact) Modifier.navigationBarsPadding() else Modifier)
+                .padding(
+                    top = if (isCompact) 10.dp else 24.dp,
+                    bottom = if (isCompact) 20.dp else 24.dp,
+                ),
         ) {
-            val (titleRef, contentRef, buttonsRef) = createRefs()
-            Column(
-                modifier = Modifier
-                    .constrainAs(titleRef) {
-                        top.linkTo(parent.top)
-                        start.linkTo(parent.start)
-                        end.linkTo(parent.end)
-                        width = Dimension.fillToConstraints
-                        visibility = if (title == null) {
-                            Visibility.Gone
-                        } else {
-                            Visibility.Visible
-                        }
-                    }
-            ) {
-                if (title != null) {
+            if (isCompact) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
                     Box(
                         modifier = Modifier
-                            .padding(horizontal = 24.dp)
-                            .align(Alignment.CenterHorizontally)
-                    ) {
-                        ProvideTextStyle(value = MaterialTheme.typography.h6.copy(fontWeight = FontWeight.Bold)) {
-                            title()
+                            .size(width = 36.dp, height = 4.dp)
+                            .clip(CircleShape)
+                            .background(ExtendedTheme.colors.textSecondary.copy(alpha = 0.35f))
+                    )
+                }
+            }
+            ConstraintLayout(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false),
+            ) {
+                val (titleRef, contentRef, buttonsRef) = createRefs()
+                Column(
+                    modifier = Modifier
+                        .constrainAs(titleRef) {
+                            top.linkTo(parent.top)
+                            start.linkTo(parent.start)
+                            end.linkTo(parent.end)
+                            width = Dimension.fillToConstraints
+                            visibility = if (title == null) {
+                                Visibility.Gone
+                            } else {
+                                Visibility.Visible
+                            }
+                        }
+                ) {
+                    if (title != null) {
+                        Box(
+                            modifier = Modifier
+                                .padding(horizontal = 24.dp)
+                                .align(Alignment.CenterHorizontally)
+                        ) {
+                            ProvideTextStyle(value = MaterialTheme.typography.h6.copy(fontWeight = FontWeight.Bold)) {
+                                title()
+                            }
                         }
                     }
                 }
-            }
-            Column(
-                modifier = Modifier
-                    .constrainAs(contentRef) {
-                        top.linkTo(titleRef.bottom, margin = 16.dp, goneMargin = 0.dp)
-                        bottom.linkTo(buttonsRef.top, margin = 16.dp, goneMargin = 0.dp)
-                        start.linkTo(parent.start)
-                        end.linkTo(parent.end)
-                        height = Dimension.preferredWrapContent
-                    }
-            ) {
-                content()
-            }
-            Column(
-                modifier = Modifier
-                    .constrainAs(buttonsRef) {
-                        start.linkTo(parent.start)
-                        end.linkTo(parent.end)
-                        bottom.linkTo(parent.bottom)
-                        width = Dimension.fillToConstraints
-                    }
-                    .padding(horizontal = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                buttons()
+                Column(
+                    modifier = Modifier
+                        .constrainAs(contentRef) {
+                            top.linkTo(titleRef.bottom, margin = 16.dp, goneMargin = 0.dp)
+                            bottom.linkTo(buttonsRef.top, margin = 16.dp, goneMargin = 0.dp)
+                            start.linkTo(parent.start)
+                            end.linkTo(parent.end)
+                            height = Dimension.preferredWrapContent
+                        }
+                ) {
+                    content()
+                }
+                Column(
+                    modifier = Modifier
+                        .constrainAs(buttonsRef) {
+                            start.linkTo(parent.start)
+                            end.linkTo(parent.end)
+                            bottom.linkTo(parent.bottom)
+                            width = Dimension.fillToConstraints
+                        }
+                        .padding(horizontal = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    buttons()
+                }
             }
         }
     }

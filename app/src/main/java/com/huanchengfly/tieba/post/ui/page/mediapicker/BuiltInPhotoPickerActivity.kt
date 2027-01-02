@@ -6,10 +6,16 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.provider.MediaStore
+import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -33,11 +39,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -76,7 +80,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -85,13 +88,14 @@ import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.arch.BaseComposeActivity
 import com.huanchengfly.tieba.post.toastShort
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
+import com.huanchengfly.tieba.post.ui.utils.rememberSystemUiController
 import com.huanchengfly.tieba.post.ui.widgets.compose.Button
-import com.huanchengfly.tieba.post.ui.widgets.compose.Chip
 import com.huanchengfly.tieba.post.ui.widgets.compose.TextButton
-import com.huanchengfly.tieba.post.ui.widgets.compose.VerticalDivider
 import com.huanchengfly.tieba.post.utils.PermissionUtils
+import com.huanchengfly.tieba.post.utils.ThemeUtil
 import com.huanchengfly.tieba.post.utils.getClipDataUris
 import com.huanchengfly.tieba.post.utils.isPhotoPickerAvailable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class BuiltInPhotoPickerActivity : BaseComposeActivity() {
@@ -120,6 +124,28 @@ class BuiltInPhotoPickerActivity : BaseComposeActivity() {
                 intent.getParcelableArrayListExtra(RESULT_URIS)
             }
             return uris?.toList().orEmpty()
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        disableActivityTransitions()
+        super.onCreate(savedInstanceState)
+        window.setBackgroundDrawableResource(android.R.color.transparent)
+        window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+    }
+
+    override fun finish() {
+        super.finish()
+        disableActivityTransitions()
+    }
+
+    private fun disableActivityTransitions() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, 0, 0)
+            overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)
+        } else {
+            @Suppress("DEPRECATION")
+            overridePendingTransition(0, 0)
         }
     }
 
@@ -154,8 +180,12 @@ private fun BuiltInPhotoPickerScreen(
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
+    val systemUiController = rememberSystemUiController()
     val allBucketLabel = stringResource(id = R.string.photo_bucket_all)
     val unknownBucketLabel = stringResource(id = R.string.photo_bucket_other)
+
+    var modalVisible by remember { mutableStateOf(false) }
+    var isDismissing by remember { mutableStateOf(false) }
 
     var permissionDenied by remember { mutableStateOf(false) }
     var partialAccess by remember { mutableStateOf(false) }
@@ -165,6 +195,21 @@ private fun BuiltInPhotoPickerScreen(
     var selectedBucketId by remember { mutableStateOf(ALL_PHOTOS_BUCKET_ID) }
     var selectedUris by remember { mutableStateOf<List<String>>(emptyList()) }
     var previewStartIndex by remember { mutableStateOf<Int?>(null) }
+    var lastPreviewStartIndex by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(Unit) {
+        modalVisible = true
+    }
+
+    fun dismissWithAnimation(afterDismiss: () -> Unit) {
+        if (isDismissing) return
+        isDismissing = true
+        modalVisible = false
+        coroutineScope.launch {
+            delay(MediaPickerExitAnimDurationMillis.toLong())
+            afterDismiss()
+        }
+    }
 
     fun handleTogglePhotoSelection(uri: String) {
         val updated = togglePhotoSelection(
@@ -276,6 +321,9 @@ private fun BuiltInPhotoPickerScreen(
         buckets.firstOrNull { it.id == selectedBucketId }?.items
             ?: buckets.firstOrNull()?.items.orEmpty()
     }
+    val bucketChips = remember(buckets) {
+        buckets.map { MediaPickerBucketChip(id = it.id, name = it.name, count = it.items.size) }
+    }
 
     LaunchedEffect(selectedBucketId, activePhotos.size) {
         if (activePhotos.isEmpty()) {
@@ -283,221 +331,193 @@ private fun BuiltInPhotoPickerScreen(
         }
     }
 
-    BackHandler(enabled = previewStartIndex != null) {
-        previewStartIndex = null
+    val isPreviewOpen = previewStartIndex != null && activePhotos.isNotEmpty()
+
+    LaunchedEffect(isPreviewOpen) {
+        systemUiController.setStatusBarColor(
+            Color.Transparent,
+            darkIcons = if (isPreviewOpen) false else ThemeUtil.isStatusBarFontDark(),
+        )
+        systemUiController.setNavigationBarColor(
+            Color.Transparent,
+            darkIcons = if (isPreviewOpen) false else ThemeUtil.isNavigationBarFontDark(),
+            navigationBarContrastEnforced = false,
+        )
+    }
+
+    BackHandler(enabled = true) {
+        if (previewStartIndex != null) {
+            previewStartIndex = null
+        } else {
+            dismissWithAnimation(onClose)
+        }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(ExtendedTheme.colors.windowBackground)
-                .statusBarsPadding()
-                .navigationBarsPadding()
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                IconButton(onClick = onClose) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = stringResource(id = R.string.btn_close),
-                        tint = ExtendedTheme.colors.text
-                    )
-                }
-                Text(
-                    text = stringResource(id = R.string.title_photo_picker),
-                    style = MaterialTheme.typography.h6,
-                    fontWeight = FontWeight.Bold,
-                    color = ExtendedTheme.colors.text,
-                    modifier = Modifier.weight(1f)
+        MediaPickerSheetOverlay(
+            visible = modalVisible,
+            dismissEnabled = !isPreviewOpen,
+            onDismissRequest = { dismissWithAnimation(onClose) },
+            header = { dragModifier ->
+                MediaPickerCardHeader(
+                    title = stringResource(id = R.string.title_photo_picker),
+                    systemPickerLabel = stringResource(id = R.string.btn_system_photo_picker),
+                    onSystemPickerClick = ::launchSystemPhotoPicker,
+                    onClose = { dismissWithAnimation(onClose) },
+                    modifier = dragModifier,
                 )
-                Chip(
-                    text = stringResource(id = R.string.btn_system_photo_picker),
-                    onClick = ::launchSystemPhotoPicker
-                )
-            }
-
-            if (partialAccess && !permissionDenied) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(ExtendedTheme.colors.chip.copy(alpha = 0.7f))
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = stringResource(id = R.string.text_photo_picker_partial_access),
-                        style = MaterialTheme.typography.caption,
-                        color = ExtendedTheme.colors.textSecondary,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Text(
-                        text = stringResource(id = R.string.btn_retry_photo_permission),
-                        style = MaterialTheme.typography.caption,
-                        fontWeight = FontWeight.Bold,
-                        color = ExtendedTheme.colors.accent,
-                        modifier = Modifier.clickable {
+            },
+            banner = if (partialAccess && !permissionDenied) {
+                {
+                    MediaPickerPartialAccessBanner(
+                        message = stringResource(id = R.string.text_photo_picker_partial_access),
+                        actionText = stringResource(id = R.string.btn_retry_photo_permission),
+                        onActionClick = {
                             permissionLauncher.launch(PermissionUtils.imageStoragePermission())
-                        }
-                    )
-                }
-            }
-
-            if (!permissionDenied && buckets.isNotEmpty()) {
-                LazyRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(buckets, key = { it.id }) { bucket ->
-                        Chip(
-                            text = "${bucket.name} (${bucket.items.size})",
-                            invertColor = selectedBucketId == bucket.id,
-                            onClick = { selectedBucketId = bucket.id }
-                        )
-                    }
-                }
-            }
-
-            VerticalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-            ) {
-                when {
-                    permissionDenied -> {
-                        PhotoPickerEmptyState(
-                            message = stringResource(id = R.string.text_photo_picker_permission_denied),
-                            primaryText = stringResource(id = R.string.btn_use_system_photo_picker),
-                            onPrimaryClick = ::launchSystemPhotoPicker,
-                            secondaryText = stringResource(id = R.string.btn_retry_photo_permission),
-                            onSecondaryClick = {
-                                permissionLauncher.launch(PermissionUtils.imageStoragePermission())
-                            }
-                        )
-                    }
-
-                    isLoading -> {
-                        Column(
-                            modifier = Modifier.align(Alignment.Center),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(28.dp),
-                                strokeWidth = 2.5.dp,
-                                color = ExtendedTheme.colors.accent
-                            )
-                            Text(
-                                text = stringResource(id = R.string.text_photo_picker_loading),
-                                style = MaterialTheme.typography.caption,
-                                color = ExtendedTheme.colors.textSecondary
-                            )
-                        }
-                    }
-
-                    activePhotos.isEmpty() -> {
-                        PhotoPickerEmptyState(
-                            message = stringResource(id = R.string.text_photo_picker_empty),
-                            primaryText = stringResource(id = R.string.btn_use_system_photo_picker),
-                            onPrimaryClick = ::launchSystemPhotoPicker,
-                        )
-                    }
-
-                    else -> {
-                        LazyVerticalGrid(
-                            columns = GridCells.Fixed(3),
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            itemsIndexed(activePhotos, key = { _, photo -> photo.id }) { index, photo ->
-                                val selectionIndex = selectedUris.indexOf(photo.uri)
-                                PhotoGridTile(
-                                    photo = photo,
-                                    selectionOrder = if (selectionIndex >= 0) selectionIndex + 1 else 0,
-                                    showSelectionCircle = maxItems > 1,
-                                    onClick = {
-                                        if (maxItems <= 1) {
-                                            onConfirmUris(listOf(Uri.parse(photo.uri)))
-                                        } else {
-                                            handleTogglePhotoSelection(photo.uri)
-                                        }
-                                    },
-                                    onPreview = { previewStartIndex = index },
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (maxItems > 1 && !permissionDenied) {
-                VerticalDivider()
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(ExtendedTheme.colors.background)
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Text(
-                        text = stringResource(
-                            id = R.string.text_photo_picker_selected_count,
-                            selectedUris.size,
-                            maxItems
-                        ),
-                        style = MaterialTheme.typography.body2,
-                        color = ExtendedTheme.colors.textSecondary,
-                        modifier = Modifier.weight(1f)
-                    )
-                    if (selectedUris.isNotEmpty()) {
-                        TextButton(onClick = { selectedUris = emptyList() }) {
-                            Text(text = stringResource(id = R.string.btn_clear_photo_selection))
-                        }
-                    }
-                    Button(
-                        onClick = {
-                            onConfirmUris(selectedUris.map { Uri.parse(it) })
                         },
-                        enabled = selectedUris.isNotEmpty()
+                    )
+                }
+            } else {
+                null
+            },
+            buckets = if (!permissionDenied && bucketChips.isNotEmpty()) {
+                {
+                    MediaPickerBucketRow(
+                        buckets = bucketChips,
+                        selectedBucketId = selectedBucketId,
+                        onSelectBucket = { selectedBucketId = it },
+                    )
+                }
+            } else {
+                null
+            },
+            footer = if (maxItems > 1 && !permissionDenied) {
+                {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Text(
-                            text = if (selectedUris.isNotEmpty()) {
-                                stringResource(id = R.string.button_sure, selectedUris.size)
-                            } else {
-                                stringResource(id = R.string.button_sure_default)
-                            }
+                            text = stringResource(
+                                id = R.string.text_photo_picker_selected_count,
+                                selectedUris.size,
+                                maxItems,
+                            ),
+                            style = MaterialTheme.typography.body2,
+                            color = ExtendedTheme.colors.textSecondary,
+                            modifier = Modifier.weight(1f),
                         )
+                        if (selectedUris.isNotEmpty()) {
+                            TextButton(onClick = { selectedUris = emptyList() }) {
+                                Text(text = stringResource(id = R.string.btn_clear_photo_selection))
+                            }
+                        }
+                        Button(
+                            onClick = {
+                                val confirmed = selectedUris.map { Uri.parse(it) }
+                                dismissWithAnimation { onConfirmUris(confirmed) }
+                            },
+                            enabled = selectedUris.isNotEmpty(),
+                        ) {
+                            Text(
+                                text = if (selectedUris.isNotEmpty()) {
+                                    stringResource(id = R.string.button_sure, selectedUris.size)
+                                } else {
+                                    stringResource(id = R.string.button_sure_default)
+                                }
+                            )
+                        }
+                    }
+                }
+            } else {
+                null
+            },
+        ) {
+            when {
+                permissionDenied -> {
+                    MediaPickerEmptyState(
+                        icon = Icons.Outlined.PhotoLibrary,
+                        message = stringResource(id = R.string.text_photo_picker_permission_denied),
+                        primaryText = stringResource(id = R.string.btn_use_system_photo_picker),
+                        onPrimaryClick = ::launchSystemPhotoPicker,
+                        secondaryText = stringResource(id = R.string.btn_retry_photo_permission),
+                        onSecondaryClick = {
+                            permissionLauncher.launch(PermissionUtils.imageStoragePermission())
+                        },
+                    )
+                }
+
+                isLoading -> {
+                    MediaPickerLoadingState(
+                        message = stringResource(id = R.string.text_photo_picker_loading),
+                    )
+                }
+
+                activePhotos.isEmpty() -> {
+                    MediaPickerEmptyState(
+                        icon = Icons.Outlined.PhotoLibrary,
+                        message = stringResource(id = R.string.text_photo_picker_empty),
+                        primaryText = stringResource(id = R.string.btn_use_system_photo_picker),
+                        onPrimaryClick = ::launchSystemPhotoPicker,
+                    )
+                }
+
+                else -> {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(MediaPickerGridColumns),
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = MediaPickerGridContentPadding,
+                        horizontalArrangement = Arrangement.spacedBy(MediaPickerGridSpacing),
+                        verticalArrangement = Arrangement.spacedBy(MediaPickerGridSpacing),
+                    ) {
+                        itemsIndexed(activePhotos, key = { _, photo -> photo.id }) { index, photo ->
+                            val selectionIndex = selectedUris.indexOf(photo.uri)
+                            PhotoGridTile(
+                                photo = photo,
+                                selectionOrder = if (selectionIndex >= 0) selectionIndex + 1 else 0,
+                                showSelectionCircle = maxItems > 1,
+                                onClick = {
+                                    if (maxItems <= 1) {
+                                        selectedUris = listOf(photo.uri)
+                                        val chosen = listOf(Uri.parse(photo.uri))
+                                        dismissWithAnimation { onConfirmUris(chosen) }
+                                    } else {
+                                        handleTogglePhotoSelection(photo.uri)
+                                    }
+                                },
+                                onPreview = {
+                                    lastPreviewStartIndex = index
+                                    previewStartIndex = index
+                                },
+                            )
+                        }
                     }
                 }
             }
         }
 
-        val startIndex = previewStartIndex
-        if (startIndex != null && activePhotos.isNotEmpty()) {
-            PhotoPreviewOverlay(
-                photos = activePhotos,
-                initialIndex = startIndex.coerceIn(0, activePhotos.lastIndex),
-                maxItems = maxItems,
-                selectedUris = selectedUris,
-                onDismiss = { previewStartIndex = null },
-                onToggleSelect = ::handleTogglePhotoSelection,
-                onConfirmSingle = { uri -> onConfirmUris(listOf(Uri.parse(uri))) },
-                onConfirmSelected = { onConfirmUris(selectedUris.map { Uri.parse(it) }) },
-            )
+        AnimatedVisibility(
+            visible = isPreviewOpen,
+            enter = fadeIn(tween(180)),
+            exit = fadeOut(tween(150)),
+        ) {
+            if (activePhotos.isNotEmpty()) {
+                val resolvedIndex = (previewStartIndex ?: lastPreviewStartIndex)
+                    .coerceIn(0, activePhotos.lastIndex)
+                PhotoPreviewOverlay(
+                    photos = activePhotos,
+                    initialIndex = resolvedIndex,
+                    maxItems = maxItems,
+                    selectedUris = selectedUris,
+                    onDismiss = { previewStartIndex = null },
+                    onToggleSelect = ::handleTogglePhotoSelection,
+                    onConfirmSingle = { uri -> onConfirmUris(listOf(Uri.parse(uri))) },
+                    onConfirmSelected = { onConfirmUris(selectedUris.map { Uri.parse(it) }) },
+                )
+            }
         }
     }
 }
@@ -525,16 +545,15 @@ private fun PhotoGridTile(
         }
     }
 
-    val tileShape = RoundedCornerShape(10.dp)
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(1f)
-            .clip(tileShape)
-            .background(ExtendedTheme.colors.chip)
+            .clip(MediaPickerTileShape)
+            .background(mediaPickerTonalSurfaceColor())
             .then(
                 if (isSelected) {
-                    Modifier.border(2.5.dp, ExtendedTheme.colors.accent, tileShape)
+                    Modifier.border(2.dp, ExtendedTheme.colors.accent, MediaPickerTileShape)
                 } else {
                     Modifier
                 }
@@ -580,9 +599,9 @@ private fun PhotoGridTile(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .padding(6.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(Color.Black.copy(alpha = 0.62f))
-                    .padding(horizontal = 5.dp, vertical = 1.dp)
+                    .clip(MediaPickerBadgeShape)
+                    .background(Color.Black.copy(alpha = 0.6f))
+                    .padding(horizontal = 5.dp, vertical = 2.dp)
             )
         }
 
@@ -604,34 +623,12 @@ private fun PhotoGridTile(
             )
         }
 
-        if (showSelectionCircle) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(6.dp)
-                    .size(24.dp)
-                    .clip(CircleShape)
-                    .background(
-                        if (isSelected) ExtendedTheme.colors.accent
-                        else Color.Black.copy(alpha = 0.35f)
-                    )
-                    .border(
-                        width = if (isSelected) 0.dp else 1.5.dp,
-                        color = if (isSelected) Color.Transparent else Color.White.copy(alpha = 0.9f),
-                        shape = CircleShape
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                if (isSelected) {
-                    Text(
-                        text = "$selectionOrder",
-                        color = Color.White,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-        }
+        MediaPickerSelectionBadge(
+            selected = isSelected,
+            selectionOrder = if (showSelectionCircle) selectionOrder else 0,
+            showUnselectedRing = showSelectionCircle,
+            modifier = Modifier.align(Alignment.TopEnd),
+        )
     }
 }
 
@@ -710,6 +707,7 @@ private fun PhotoPreviewOverlay(
             )
             if (maxItems > 1) {
                 val isSelected = currentSelectionOrder > 0
+                val pillContentColor = if (isSelected) ExtendedTheme.colors.onAccent else Color.White
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(100))
@@ -732,7 +730,7 @@ private fun PhotoPreviewOverlay(
                             .size(18.dp)
                             .clip(CircleShape)
                             .background(
-                                if (isSelected) Color.White.copy(alpha = 0.25f)
+                                if (isSelected) pillContentColor.copy(alpha = 0.2f)
                                 else Color.Transparent
                             )
                             .border(
@@ -745,7 +743,7 @@ private fun PhotoPreviewOverlay(
                         if (isSelected) {
                             Text(
                                 text = "$currentSelectionOrder",
-                                color = Color.White,
+                                color = pillContentColor,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -755,7 +753,7 @@ private fun PhotoPreviewOverlay(
                         text = stringResource(
                             id = if (isSelected) R.string.btn_selected_photo else R.string.btn_select_photo
                         ),
-                        color = Color.White,
+                        color = pillContentColor,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -980,42 +978,4 @@ private fun clampPreviewPanOffset(
         x = offset.x.coerceIn(-maxX, maxX),
         y = offset.y.coerceIn(-maxY, maxY),
     )
-}
-
-@Composable
-private fun PhotoPickerEmptyState(
-    message: String,
-    primaryText: String,
-    onPrimaryClick: () -> Unit,
-    secondaryText: String? = null,
-    onSecondaryClick: (() -> Unit)? = null,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 28.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)
-    ) {
-        Icon(
-            imageVector = Icons.Outlined.PhotoLibrary,
-            contentDescription = null,
-            tint = ExtendedTheme.colors.textSecondary,
-            modifier = Modifier.size(44.dp)
-        )
-        Text(
-            text = message,
-            style = MaterialTheme.typography.body2,
-            color = ExtendedTheme.colors.textSecondary,
-            textAlign = TextAlign.Center
-        )
-        Button(onClick = onPrimaryClick) {
-            Text(text = primaryText)
-        }
-        if (secondaryText != null && onSecondaryClick != null) {
-            TextButton(onClick = onSecondaryClick) {
-                Text(text = secondaryText)
-            }
-        }
-    }
 }

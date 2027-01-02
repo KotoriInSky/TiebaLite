@@ -541,6 +541,7 @@
             android:configChanges="screenSize|screenLayout|orientation|smallestScreenSize|keyboardHidden"
             android:exported="false"
             android:label="@string/title_photo_picker"
+            android:theme="@style/AppTheme.TranslucentModal"
             android:windowSoftInputMode="adjustResize" />
 
         <receiver android:name=".receivers.AutoSignAlarm" />
