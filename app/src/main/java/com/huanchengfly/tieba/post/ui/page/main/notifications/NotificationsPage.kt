@@ -7,8 +7,9 @@ import androidx.compose.material.Scaffold
 import androidx.compose.material.Tab
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Chat
-import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.automirrored.outlined.Chat
+import androidx.compose.material.icons.outlined.RestoreFromTrash
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -21,6 +22,7 @@ import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
 import com.huanchengfly.tieba.post.ui.page.LocalNavigator
 import com.huanchengfly.tieba.post.ui.page.ProvideNavigator
 import com.huanchengfly.tieba.post.ui.page.destinations.ChatListPageDestination
+import com.huanchengfly.tieba.post.ui.page.destinations.PersonalRecyclePageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.SearchPageDestination
 import com.huanchengfly.tieba.post.ui.page.main.notifications.list.AgreeMeListPage
 import com.huanchengfly.tieba.post.ui.page.main.notifications.list.AgreeMeListViewModel
@@ -63,7 +65,7 @@ fun NotificationsPage(
         },
         stringResource(id = R.string.title_agree_me) to @Composable {
             AgreeMeListPage(agreeMeViewModel)
-        }
+        },
     )
     val pagerState = rememberPagerState(
         initialPage = initialTab,
@@ -80,7 +82,10 @@ fun NotificationsPage(
                             navigator.navigateUp()
                         }
                     },
-                    actions = { ChatAction(navigator) }
+                    actions = {
+                        RecycleAction(navigator)
+                        ChatAction(navigator)
+                    }
                 ) {
                     TabRow(
                         selectedTabIndex = pagerState.currentPage,
@@ -141,7 +146,7 @@ fun NotificationsPage(
         },
         stringResource(id = R.string.title_agree_me) to @Composable {
             AgreeMeListPage(agreeMeViewModel)
-        }
+        },
     )
     val pagerState = rememberPagerState(
         initialPage = initialTab,
@@ -154,9 +159,10 @@ fun NotificationsPage(
                 title = stringResource(id = R.string.title_notifications),
                 navigationIcon = accountNavIconIfCompact(),
                 actions = {
+                    RecycleAction(navigator)
                     ChatAction(navigator)
                     ActionItem(
-                        icon = Icons.Rounded.Search,
+                        icon = Icons.Outlined.Search,
                         contentDescription = stringResource(id = R.string.title_search)
                     ) {
                         navigator.navigate(SearchPageDestination)
@@ -205,9 +211,19 @@ fun NotificationsPage(
 }
 
 @Composable
+private fun RecycleAction(navigator: DestinationsNavigator) {
+    ActionItem(
+        icon = Icons.Outlined.RestoreFromTrash,
+        contentDescription = stringResource(id = R.string.title_personal_recycle)
+    ) {
+        navigator.navigate(PersonalRecyclePageDestination)
+    }
+}
+
+@Composable
 private fun ChatAction(navigator: DestinationsNavigator) {
     ActionItem(
-        icon = Icons.AutoMirrored.Rounded.Chat,
+        icon = Icons.AutoMirrored.Outlined.Chat,
         contentDescription = stringResource(id = R.string.title_chat)
     ) {
         navigator.navigate(ChatListPageDestination())

@@ -47,7 +47,9 @@ import com.huanchengfly.tieba.post.arch.pageViewModel
 import com.huanchengfly.tieba.post.arch.wrapImmutable
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
 import com.huanchengfly.tieba.post.ui.common.theme.compose.TiebaLiteTheme
+import com.huanchengfly.tieba.post.ui.page.destinations.ForumRecyclePageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.UserProfilePageDestination
+import com.huanchengfly.tieba.post.utils.AccountUtil.LocalAccount
 import com.huanchengfly.tieba.post.ui.widgets.compose.Avatar
 import com.huanchengfly.tieba.post.ui.widgets.compose.BackNavigationIcon
 import com.huanchengfly.tieba.post.ui.widgets.compose.Chip
@@ -133,12 +135,23 @@ fun ForumDetailPage(
         ) { paddingValues ->
             Container(modifier = Modifier.padding(paddingValues)) {
                 forumInfo?.let {
+                    val isLoggedIn = LocalAccount.current != null
                     ForumDetailContent(
                         forumInfo = it,
                         team = team,
                         isTeamError = isTeamError,
                         onReloadTeam = { viewModel.send(ForumDetailUiIntent.LoadTeam(forumId)) },
                         onUserClick = { uid -> navigator.navigate(UserProfilePageDestination(uid)) },
+                        onOpenRecycleBin = if (isLoggedIn) {
+                            {
+                                navigator.navigate(
+                                    ForumRecyclePageDestination(
+                                        forumId = forumId,
+                                        forumName = it.get { forum_name },
+                                    )
+                                )
+                            }
+                        } else null,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -155,6 +168,7 @@ private fun ForumDetailContent(
     isTeamError: Boolean = false,
     onReloadTeam: () -> Unit = {},
     onUserClick: (uid: Long) -> Unit = {},
+    onOpenRecycleBin: (() -> Unit)? = null,
 ) {
     val intro = remember(forumInfo) {
         forumInfo.get { content.plainText }
@@ -213,7 +227,24 @@ private fun ForumDetailContent(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Chip(text = stringResource(id = R.string.title_bawu_team))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Chip(text = stringResource(id = R.string.title_bawu_team))
+                    if (onOpenRecycleBin != null) {
+                        Text(
+                            text = stringResource(id = R.string.title_forum_recycle),
+                            style = MaterialTheme.typography.caption,
+                            color = ExtendedTheme.colors.accent,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(100))
+                                .clickable(onClick = onOpenRecycleBin)
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                        )
+                    }
+                }
                 if (team != null) {
                     BawuTeamList(groups = team, onUserClick = onUserClick)
                 } else if (isTeamError) {

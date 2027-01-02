@@ -114,6 +114,7 @@ import com.huanchengfly.tieba.post.ui.page.ProvideNavigator
 import com.huanchengfly.tieba.post.ui.page.chat.rememberHasChannels
 import com.huanchengfly.tieba.post.ui.page.destinations.ForumChannelsPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.ForumDetailPageDestination
+import com.huanchengfly.tieba.post.ui.page.destinations.ForumRecyclePageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.ForumSearchPostPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.NewThreadPageDestination
 import com.huanchengfly.tieba.post.ui.page.forum.threadlist.ForumThreadListPage
@@ -739,6 +740,23 @@ fun ForumPage(
                             }
                         },
                         menuContent = {
+                            if (account != null && forumInfo != null) {
+                                DropdownMenuItem(
+                                    onClick = {
+                                        val (forum) = forumInfo!!
+                                        dismiss()
+                                        navigator.navigate(
+                                            ForumRecyclePageDestination(
+                                                forumId = forum.id,
+                                                forumName = forum.name,
+                                                tbs = tbs ?: account.tbs,
+                                            )
+                                        )
+                                    }
+                                ) {
+                                    Text(text = stringResource(id = R.string.title_forum_recycle))
+                                }
+                            }
                             DropdownMenuItem(
                                 onClick = {
                                     if (forumInfo != null) {

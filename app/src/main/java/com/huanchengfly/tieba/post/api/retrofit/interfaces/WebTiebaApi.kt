@@ -8,6 +8,7 @@ import com.huanchengfly.tieba.post.api.retrofit.ApiResult
 import com.huanchengfly.tieba.post.models.MyInfoBean
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.flow.Flow
+import okhttp3.ResponseBody
 import retrofit2.Call
 import retrofit2.http.*
 
@@ -218,4 +219,117 @@ interface WebTiebaApi {
         @Field("_BSK") bsk: String,
         @retrofit2.http.Header(Header.REFERER) referer: String
     ): Deferred<ApiResult<WebReplyResultBean>>
+
+    // --- Personal Recycle Bin (贴子回收站 / mo/q/pmc) ---
+
+    @Headers(
+        "${Header.FORCE_LOGIN}: ${Header.FORCE_LOGIN_TRUE}",
+        "${Header.REFERER}: https://tieba.baidu.com/mo/q/pmc?nohead=1",
+        "X-Requested-With: XMLHttpRequest",
+    )
+    @GET("/mo/q/pmc/unread")
+    fun getPersonalRecycleUnreadFlow(
+        @Query("is_mobile") isMobile: Int = 1,
+    ): Flow<ResponseBody>
+
+    @Headers(
+        "${Header.FORCE_LOGIN}: ${Header.FORCE_LOGIN_TRUE}",
+        "${Header.REFERER}: https://tieba.baidu.com/mo/q/pmc?nohead=1",
+        "X-Requested-With: XMLHttpRequest",
+    )
+    @GET("/pmc/memberinfo/")
+    fun getPersonalRecycleMemberInfoFlow(): Flow<ResponseBody>
+
+    @Headers(
+        "${Header.FORCE_LOGIN}: ${Header.FORCE_LOGIN_TRUE}",
+        "${Header.ORIGIN}: https://tieba.baidu.com",
+        "${Header.REFERER}: https://tieba.baidu.com/mo/q/pmc?nohead=1",
+        "X-Requested-With: XMLHttpRequest",
+    )
+    @POST("/pmc/userthreadinfo")
+    @FormUrlEncoded
+    fun getPersonalRecycleThreadsFlow(
+        @Field("bywho") byWho: String,
+        @Field("curpage") page: Int,
+        @Field("pagenum") pageSize: Int = 10,
+        @Field("is_mobile") isMobile: Int = 1,
+    ): Flow<ResponseBody>
+
+    @Headers(
+        "${Header.FORCE_LOGIN}: ${Header.FORCE_LOGIN_TRUE}",
+        "${Header.REFERER}: https://tieba.baidu.com/mo/q/pmc?nohead=1",
+        "X-Requested-With: XMLHttpRequest",
+    )
+    @GET("/pmc/delonerecycle")
+    fun deletePersonalRecycleItemFlow(
+        @Query("thread_id") threadId: Long,
+        @Query("post_id") postId: Long,
+        @Query("post_type") postType: Int,
+    ): Flow<ResponseBody>
+
+    @Headers(
+        "${Header.FORCE_LOGIN}: ${Header.FORCE_LOGIN_TRUE}",
+        "${Header.REFERER}: https://tieba.baidu.com/mo/q/pmc?nohead=1",
+        "X-Requested-With: XMLHttpRequest",
+    )
+    @GET("/pmc/delallrecycle")
+    fun clearPersonalRecycleBinFlow(): Flow<ResponseBody>
+
+    @Headers(
+        "${Header.FORCE_LOGIN}: ${Header.FORCE_LOGIN_TRUE}",
+        "${Header.REFERER}: https://tieba.baidu.com/mo/q/pmc?nohead=1",
+        "X-Requested-With: XMLHttpRequest",
+    )
+    @GET("/mo/q/pmc/checkPhone")
+    fun checkPersonalRecyclePhoneFlow(
+        @Query("tid") threadId: Long,
+        @Query("pid") postId: Long,
+        @Query("is_mobile") isMobile: Int = 1,
+    ): Flow<ResponseBody>
+
+    // --- Forum Moderator Recycle Bin (吧务回收站) ---
+
+    @Headers(
+        "${Header.FORCE_LOGIN}: ${Header.FORCE_LOGIN_TRUE}",
+        "X-Requested-With: XMLHttpRequest",
+    )
+    @GET("/mo/q/manage/getRecoverList")
+    fun getForumRecoverListFlow(
+        @Query("forum_id") forumId: Long,
+        @Query("pn") page: Int,
+        @Query("rn") pageSize: Int = 20,
+        @Query("type") type: Int = 1,
+        @Query("sub_type") subType: Int = 1,
+        @Query("uid") userId: Long? = null,
+    ): Flow<ResponseBody>
+
+    @Headers(
+        "${Header.FORCE_LOGIN}: ${Header.FORCE_LOGIN_TRUE}",
+        "X-Requested-With: XMLHttpRequest",
+    )
+    @GET("/mo/q/bawu/getRecoverInfo")
+    fun getForumRecoverInfoFlow(
+        @Query("forum_id") forumId: Long,
+        @Query("thread_id") threadId: Long,
+        @Query("post_id") postId: Long,
+        @Query("type") type: Int = 1,
+        @Query("sub_type") subType: Int = if (postId != 0L) 2 else 1,
+    ): Flow<ResponseBody>
+
+    @Headers(
+        "${Header.FORCE_LOGIN}: ${Header.FORCE_LOGIN_TRUE}",
+        "${Header.ORIGIN}: https://tieba.baidu.com",
+        "X-Requested-With: XMLHttpRequest",
+    )
+    @POST("/mo/q/bawurecoverthread")
+    @FormUrlEncoded
+    fun recoverForumThreadsFlow(
+        @Field("tbs") tbs: String,
+        @Field("fn") forumName: String,
+        @Field("fid") forumId: Long,
+        @Field("tid_list[]") threadIds: List<Long>,
+        @Field("pid_list[]") postIds: List<Long>,
+        @Field("type_list[]") types: List<Int>,
+        @Field("is_frs_mask_list[]") isFrsMasks: List<Int>,
+    ): Flow<ResponseBody>
 }
