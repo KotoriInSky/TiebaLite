@@ -2,13 +2,22 @@ package com.huanchengfly.tieba.post.components
 
 import android.media.ExifInterface
 import com.huanchengfly.tieba.post.api.models.UploadPictureResultBean
+import com.huanchengfly.tieba.post.api.retrofit.exception.TiebaApiException
+import com.huanchengfly.tieba.post.api.retrofit.interceptors.FailureResponseInterceptor
 import com.huanchengfly.tieba.post.ui.widgets.compose.editor.SubmitFailure
 import com.huanchengfly.tieba.post.ui.widgets.compose.editor.toMediaUploadFailure
+import kotlinx.serialization.json.Json
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.Response as OkHttpResponse
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import retrofit2.HttpException
@@ -165,5 +174,80 @@ class ImageUploaderPolicyTest {
         val failure = wrapped.toMediaUploadFailure(imageNumber = 1) as SubmitFailure.UploadFailed
         assertNull(failure.code)
         assertEquals("服务器返回异常（HTTP 502）", failure.message)
+    }
+
+    @Test
+    fun `FailureResponseInterceptor passes through uploadPicture errors and rejects other endpoints`() {
+        val errorJson = """{"error_code":"2230203","error_msg":"chunk error","chunkNo":"1"}"""
+        val client = OkHttpClient.Builder()
+            .addInterceptor(FailureResponseInterceptor)
+            .addInterceptor { chain ->
+                OkHttpResponse.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body(errorJson.toResponseBody("application/json".toMediaType()))
+                    .build()
+            }
+            .build()
+
+        val uploadRequest = Request.Builder()
+            .url("https://c.tieba.baidu.com/c/s/uploadPicture")
+            .build()
+        val uploadResponse = client.newCall(uploadRequest).execute()
+        assertEquals(200, uploadResponse.code)
+        assertEquals(errorJson, uploadResponse.body?.string())
+
+        val otherRequest = Request.Builder()
+            .url("https://c.tieba.baidu.com/c/s/login")
+            .build()
+        assertThrows(TiebaApiException::class.java) {
+            client.newCall(otherRequest).execute()
+        }
+    }
+
+    @Test
+    fun `UploadPictureResultBean decodes error payloads with missing chunkNo or numeric error_code`() {
+        val json = Json {
+            isLenient = true
+            ignoreUnknownKeys = true
+            coerceInputValues = true
+        }
+        val decoded = json.decodeFromString<UploadPictureResultBean>(
+            """{"error_code":2230211,"error_msg":""}"""
+        )
+        assertEquals("2230211", decoded.errorCode)
+        assertEquals("", decoded.errorMsg)
+        assertEquals("", decoded.chunkNo)
+
+        val failure = ImageUploader.extractServerFailure(decoded)
+        assertNotNull(failure)
+        assertEquals(ImageUploader.ERROR_CHUNK_DATA, failure?.code)
+        assertEquals(
+            ImageUploader.fallbackMessageForCode(ImageUploader.ERROR_CHUNK_DATA),
+            failure?.message
+        )
+    }
+
+    @Test
+    fun `decideChunkAction restarts from chunk 0 when 2230203 reports chunkNo 0 on later chunk`() {
+        val chunkZeroErr = UploadPictureResultBean("2230203", "chunk mismatch", chunkNo = "0")
+        assertEquals(
+            ImageUploader.ChunkRetryAction.RetryChunk(0),
+            ImageUploader.decideChunkAction(chunkZeroErr, 2, 4, tryCount = 0, canReencodeToJpeg = false)
+        )
+        assertTrue(
+            ImageUploader.decideChunkAction(chunkZeroErr, 0, 4, tryCount = 0, canReencodeToJpeg = false)
+                is ImageUploader.ChunkRetryAction.Fail
+        )
+    }
+
+    @Test
+    fun `toMediaUploadFailure maps 110001 UploadPictureFailedException to NotLoggedIn`() {
+        val notLoggedIn = UploadPictureFailedException(110001, "登录状态已失效，请重新登录")
+        val failure = notLoggedIn.toMediaUploadFailure(imageNumber = 1)
+        assertTrue(failure is SubmitFailure.NotLoggedIn)
+        assertEquals(110001, (failure as SubmitFailure.NotLoggedIn).code)
     }
 }

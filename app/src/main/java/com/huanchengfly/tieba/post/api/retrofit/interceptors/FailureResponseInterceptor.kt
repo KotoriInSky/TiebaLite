@@ -9,8 +9,16 @@ import okhttp3.Response
 object FailureResponseInterceptor : Interceptor {
     private val gson = Gson()
 
+    /**
+     * Endpoints whose callers inspect both `error_code` and auxiliary payload fields
+     * (e.g. `chunkNo` for chunked picture upload retry/re-encode fallback).
+     */
+    private val PASSTHROUGH_ERROR_PATHS = setOf("/c/s/uploadPicture")
+
     override fun intercept(chain: Interceptor.Chain): Response {
-        val response = chain.proceed(chain.request())
+        val request = chain.request()
+        val response = chain.proceed(request)
+        if (request.url.encodedPath in PASSTHROUGH_ERROR_PATHS) return response
         val body = response.body
         if (!response.isSuccessful || body == null || body.contentLength() == 0L) return response
 

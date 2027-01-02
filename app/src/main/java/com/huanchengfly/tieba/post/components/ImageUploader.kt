@@ -10,9 +10,11 @@ import com.huanchengfly.tieba.post.api.models.UploadPictureResultBean
 import com.huanchengfly.tieba.post.api.retrofit.RetrofitTiebaApi
 import com.huanchengfly.tieba.post.api.retrofit.body.MyMultipartBody
 import com.huanchengfly.tieba.post.api.retrofit.body.buildMultipartBody
+import com.huanchengfly.tieba.post.api.retrofit.exception.NoConnectivityException
 import com.huanchengfly.tieba.post.api.retrofit.exception.TiebaException
 import com.huanchengfly.tieba.post.api.retrofit.exception.getErrorCode
 import com.huanchengfly.tieba.post.api.retrofit.exception.getErrorMessage
+import com.huanchengfly.tieba.post.repository.PostSubmissionError
 import com.huanchengfly.tieba.post.utils.AccountUtil
 import com.huanchengfly.tieba.post.utils.ImageUtil
 import com.huanchengfly.tieba.post.utils.MD5Util
@@ -20,6 +22,7 @@ import com.huanchengfly.tieba.post.utils.PostImageFile
 import com.huanchengfly.tieba.post.utils.appPreferences
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.filter
@@ -68,6 +71,7 @@ class ImageUploader(
         internal const val ERROR_CHUNK_FILE = 2230204
         internal const val ERROR_CHUNK_NET = 110003
         internal const val MAX_CHUNK_RETRY = 3
+        private const val CHUNK_RETRY_BACKOFF_MS = 300L
 
         private const val MIN_ORIGIN_JPEG_QUALITY = 55
         private const val MIN_STANDARD_JPEG_QUALITY = 50
@@ -184,13 +188,36 @@ class ImageUploader(
             width to height
         }
 
+        internal fun fallbackMessageForCode(code: Int): String = when {
+            PostSubmissionError.isNotLoggedInCode(code) -> "登录状态已失效，请重新登录"
+            code == ERROR_CHUNK_DATA -> "图片数据或格式异常，请更换图片或关闭原图后重试"
+            code == ERROR_CHUNK_NO -> "图片分片校验失败，请重试"
+            code == ERROR_CHUNK_FILE -> "图片分片上传异常，请重试"
+            code == ERROR_CHUNK_NET -> "服务器网络繁忙，请稍后重试"
+            else -> "上传图片失败"
+        }
+
+        private fun isGenericUploadErrorText(text: String): Boolean {
+            if (text.isBlank()) return true
+            val lower = text.lowercase(Locale.US)
+            return lower == "unknown error" ||
+                lower == "system error" ||
+                lower == "error" ||
+                lower == "fail" ||
+                lower == "failed"
+        }
+
         internal fun extractServerFailure(result: UploadPictureResultBean): UploadPictureFailedException? {
             val code = result.errorCode.trim().toIntOrNull()
             val message = result.errorMsg.trim()
             if (code != null && code != 0) {
                 return UploadPictureFailedException(
                     code = code,
-                    message = message.ifEmpty { "上传图片失败" },
+                    message = if (isGenericUploadErrorText(message)) {
+                        fallbackMessageForCode(code)
+                    } else {
+                        message
+                    },
                 )
             }
             return null
@@ -211,6 +238,9 @@ class ImageUploader(
                 when (failure.code) {
                     ERROR_CHUNK_NO -> {
                         val expectedChunkNo = result.chunkNo.trim().toIntOrNull()
+                        if (expectedChunkNo == 0 && currentChunkIndex > 0) {
+                            return ChunkRetryAction.RetryChunk(0)
+                        }
                         if (expectedChunkNo != null &&
                             expectedChunkNo in 1..totalChunks &&
                             expectedChunkNo - 1 != currentChunkIndex
@@ -571,6 +601,13 @@ class ImageUploader(
                     throw e
                 } catch (e: UploadPictureFailedException) {
                     throw e
+                } catch (e: NoConnectivityException) {
+                    if (e.isTimeout && tryCount < MAX_CHUNK_RETRY) {
+                        tryCount++
+                        delay(CHUNK_RETRY_BACKOFF_MS * tryCount)
+                        continue
+                    }
+                    throw UploadPictureFailedException(e.getErrorCode(), e.getErrorMessage(), e)
                 } catch (e: Throwable) {
                     throw UploadPictureFailedException(e.getErrorCode(), e.getErrorMessage(), e)
                 }
@@ -592,6 +629,7 @@ class ImageUploader(
                     is ChunkRetryAction.RetryChunk -> {
                         tryCount++
                         chunkIndex = action.nextChunkIndex
+                        delay(CHUNK_RETRY_BACKOFF_MS * tryCount)
                     }
 
                     ChunkRetryAction.ReencodeToJpegAndRestart -> {

@@ -24,6 +24,7 @@ import com.airbnb.lottie.compose.rememberLottieComposition
 import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.api.retrofit.exception.NoConnectivityException
 import com.huanchengfly.tieba.post.api.retrofit.exception.TiebaApiException
+import com.huanchengfly.tieba.post.api.retrofit.exception.TiebaException
 import com.huanchengfly.tieba.post.api.retrofit.exception.TiebaNotLoggedInException
 import com.huanchengfly.tieba.post.api.retrofit.exception.getErrorCode
 import com.huanchengfly.tieba.post.api.retrofit.exception.getErrorMessage
@@ -83,10 +84,10 @@ private fun Throwable.findCommonSubmitFailure(): SubmitFailure? {
         root is NoConnectivityException ->
             SubmitFailure.NetworkUnavailable(root.getErrorMessage())
 
-        this is TiebaApiException && PostSubmissionError.isNotLoggedInCode(code) ->
+        this is TiebaException && PostSubmissionError.isNotLoggedInCode(code) ->
             SubmitFailure.NotLoggedIn(code, getErrorMessage())
 
-        root is TiebaApiException && PostSubmissionError.isNotLoggedInCode(root.code) ->
+        root is TiebaException && PostSubmissionError.isNotLoggedInCode(root.code) ->
             SubmitFailure.NotLoggedIn(root.code, root.getErrorMessage())
 
         else -> null

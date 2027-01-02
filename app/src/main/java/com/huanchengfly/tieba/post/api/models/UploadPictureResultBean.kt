@@ -8,13 +8,13 @@ import kotlinx.serialization.Serializable
 data class UploadPictureResultBean(
     @SerialName("error_code")
     @SerializedName("error_code")
-    val errorCode: String,
+    val errorCode: String = "0",
     @SerialName("error_msg")
     @SerializedName("error_msg")
-    val errorMsg: String,
+    val errorMsg: String = "",
     // Only the response to the last chunk carries the picture fields
     val resourceId: String? = null,
-    val chunkNo: String,
+    val chunkNo: String = "",
     val picId: String? = null,
     val picInfo: PicInfo? = null,
 )
