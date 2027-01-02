@@ -1,16 +1,22 @@
 package com.huanchengfly.tieba.post.ui.page.mediapicker
 
+import android.Manifest
 import android.app.Activity
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
 import android.view.WindowManager
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -53,6 +59,7 @@ import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.OpenInFull
@@ -65,6 +72,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -95,25 +103,68 @@ import com.huanchengfly.tieba.post.utils.PermissionUtils
 import com.huanchengfly.tieba.post.utils.ThemeUtil
 import com.huanchengfly.tieba.post.utils.getClipDataUris
 import com.huanchengfly.tieba.post.utils.isPhotoPickerAvailable
+import java.io.File
+import java.util.UUID
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+private const val CAMERA_CAPTURE_DIR = "camera_capture"
+private const val CAMERA_CACHE_MAX_AGE_MILLIS = 24L * 60L * 60L * 1000L
+
+private fun createCameraCaptureTarget(context: Context): Pair<File, Uri> {
+    val dir = File(context.cacheDir, CAMERA_CAPTURE_DIR).apply { mkdirs() }
+    val cutoff = System.currentTimeMillis() - CAMERA_CACHE_MAX_AGE_MILLIS
+    dir.listFiles()?.forEach { old ->
+        if (old.isFile && old.lastModified() < cutoff) {
+            runCatching { old.delete() }
+        }
+    }
+    val file = File(dir, "IMG_${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(8)}.jpg")
+    val uri = FileProvider.getUriForFile(
+        context,
+        "${context.packageName}.share.FileProvider",
+        file,
+    )
+    return file to uri
+}
+
+private class TakePictureWithPermissionsContract : ActivityResultContract<Uri, Boolean>() {
+    override fun createIntent(context: Context, input: Uri): Intent =
+        Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
+            putExtra(MediaStore.EXTRA_OUTPUT, input)
+            clipData = ClipData.newRawUri(null, input)
+            addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+
+    override fun parseResult(resultCode: Int, intent: Intent?): Boolean =
+        resultCode == Activity.RESULT_OK
+}
 
 class BuiltInPhotoPickerActivity : BaseComposeActivity() {
     companion object {
         private const val EXTRA_MAX_ITEMS = "extra_max_items"
         private const val EXTRA_MIME_TYPE = "extra_mime_type"
+        private const val EXTRA_REQUEST_ID = "extra_request_id"
         private const val RESULT_URIS = "result_uris"
+        private const val RESULT_REQUEST_ID = "result_request_id"
 
         fun createIntent(
             context: Context,
             maxItems: Int = 1,
             mimeType: String? = null,
+            requestId: String? = null,
         ): Intent = Intent(context, BuiltInPhotoPickerActivity::class.java).apply {
             putExtra(EXTRA_MAX_ITEMS, maxItems.coerceAtLeast(1))
             if (!mimeType.isNullOrBlank()) {
                 putExtra(EXTRA_MIME_TYPE, mimeType)
             }
+            if (!requestId.isNullOrBlank()) {
+                putExtra(EXTRA_REQUEST_ID, requestId)
+            }
         }
+
+        fun extractRequestId(intent: Intent?): String? =
+            intent?.getStringExtra(RESULT_REQUEST_ID)?.takeIf { it.isNotBlank() }
 
         fun extractResultUris(intent: Intent?): List<Uri> {
             if (intent == null) return emptyList()
@@ -152,6 +203,9 @@ class BuiltInPhotoPickerActivity : BaseComposeActivity() {
     private fun finishWithUris(uris: List<Uri>) {
         val resultIntent = Intent().apply {
             putParcelableArrayListExtra(RESULT_URIS, ArrayList(uris))
+            intent.getStringExtra(EXTRA_REQUEST_ID)?.takeIf { it.isNotBlank() }?.let {
+                putExtra(RESULT_REQUEST_ID, it)
+            }
         }
         setResult(Activity.RESULT_OK, resultIntent)
         finish()
@@ -193,9 +247,16 @@ private fun BuiltInPhotoPickerScreen(
     var isLoading by remember { mutableStateOf(true) }
     var buckets by remember { mutableStateOf<List<PhotoBucket>>(emptyList()) }
     var selectedBucketId by remember { mutableStateOf(ALL_PHOTOS_BUCKET_ID) }
-    var selectedUris by remember { mutableStateOf<List<String>>(emptyList()) }
+    var selectedUris by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
     var previewStartIndex by remember { mutableStateOf<Int?>(null) }
     var lastPreviewStartIndex by remember { mutableIntStateOf(0) }
+    var pendingCameraUriString by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingCameraFilePath by rememberSaveable { mutableStateOf<String?>(null) }
+    val canCapturePhoto = remember(mimeType) {
+        mimeType.isNullOrBlank() ||
+            mimeType.equals("image/*", ignoreCase = true) ||
+            mimeType.equals("image/jpeg", ignoreCase = true)
+    }
 
     LaunchedEffect(Unit) {
         modalVisible = true
@@ -261,6 +322,72 @@ private fun BuiltInPhotoPickerScreen(
             }
         }
         runCatching { systemPickerLauncher.launch(intent) }
+    }
+
+    val takePictureLauncher = rememberLauncherForActivityResult(
+        contract = TakePictureWithPermissionsContract()
+    ) { success ->
+        val capturedUriStr = pendingCameraUriString
+        val capturedPath = pendingCameraFilePath
+        pendingCameraUriString = null
+        pendingCameraFilePath = null
+        val capturedFile = capturedPath?.let(::File)
+        if (success && !capturedUriStr.isNullOrBlank() && (capturedFile == null || (capturedFile.exists() && capturedFile.length() > 0L))) {
+            val capturedUri = Uri.parse(capturedUriStr)
+            val result = if (maxItems <= 1 || selectedUris.isEmpty()) {
+                listOf(capturedUri)
+            } else {
+                (selectedUris.map { Uri.parse(it) } + capturedUri).distinct().take(maxItems)
+            }
+            onConfirmUris(result)
+        } else {
+            runCatching { capturedFile?.delete() }
+        }
+    }
+
+    fun launchCameraAfterPermission() {
+        val (file, uri) = runCatching { createCameraCaptureTarget(context) }.getOrElse {
+            context.toastShort(R.string.toast_camera_unavailable)
+            return
+        }
+        pendingCameraFilePath = file.absolutePath
+        pendingCameraUriString = uri.toString()
+        runCatching {
+            takePictureLauncher.launch(uri)
+        }.onFailure {
+            pendingCameraFilePath = null
+            pendingCameraUriString = null
+            runCatching { file.delete() }
+            context.toastShort(R.string.toast_camera_unavailable)
+        }
+    }
+
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            launchCameraAfterPermission()
+        } else {
+            context.toastShort(R.string.toast_camera_permission_denied)
+        }
+    }
+
+    fun launchCameraCapture() {
+        if (maxItems > 1 && selectedUris.size >= maxItems) {
+            context.toastShort(
+                context.getString(R.string.toast_photo_picker_max_limit, maxItems)
+            )
+            return
+        }
+        val hasCameraPermission = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.CAMERA
+        ) == PackageManager.PERMISSION_GRANTED
+        if (hasCameraPermission) {
+            launchCameraAfterPermission()
+        } else {
+            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+        }
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -365,6 +492,19 @@ private fun BuiltInPhotoPickerScreen(
                     onSystemPickerClick = ::launchSystemPhotoPicker,
                     onClose = { dismissWithAnimation(onClose) },
                     modifier = dragModifier,
+                    extraAction = if (canCapturePhoto) {
+                        {
+                            IconButton(onClick = ::launchCameraCapture) {
+                                Icon(
+                                    imageVector = Icons.Outlined.PhotoCamera,
+                                    contentDescription = stringResource(id = R.string.btn_take_photo),
+                                    tint = ExtendedTheme.colors.text,
+                                )
+                            }
+                        }
+                    } else {
+                        null
+                    },
                 )
             },
             banner = if (partialAccess && !permissionDenied) {
@@ -460,12 +600,27 @@ private fun BuiltInPhotoPickerScreen(
                     MediaPickerEmptyState(
                         icon = Icons.Outlined.PhotoLibrary,
                         message = stringResource(id = R.string.text_photo_picker_empty),
-                        primaryText = stringResource(id = R.string.btn_use_system_photo_picker),
-                        onPrimaryClick = ::launchSystemPhotoPicker,
+                        primaryText = if (canCapturePhoto) {
+                            stringResource(id = R.string.btn_take_photo)
+                        } else {
+                            stringResource(id = R.string.btn_use_system_photo_picker)
+                        },
+                        onPrimaryClick = if (canCapturePhoto) {
+                            ::launchCameraCapture
+                        } else {
+                            ::launchSystemPhotoPicker
+                        },
+                        secondaryText = if (canCapturePhoto) {
+                            stringResource(id = R.string.btn_use_system_photo_picker)
+                        } else {
+                            null
+                        },
+                        onSecondaryClick = if (canCapturePhoto) ::launchSystemPhotoPicker else null,
                     )
                 }
 
                 else -> {
+                    val showCameraTile = canCapturePhoto && selectedBucketId == ALL_PHOTOS_BUCKET_ID
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(MediaPickerGridColumns),
                         modifier = Modifier.fillMaxSize(),
@@ -473,6 +628,11 @@ private fun BuiltInPhotoPickerScreen(
                         horizontalArrangement = Arrangement.spacedBy(MediaPickerGridSpacing),
                         verticalArrangement = Arrangement.spacedBy(MediaPickerGridSpacing),
                     ) {
+                        if (showCameraTile) {
+                            item(key = "camera_capture_tile") {
+                                CameraCaptureTile(onClick = ::launchCameraCapture)
+                            }
+                        }
                         itemsIndexed(activePhotos, key = { _, photo -> photo.id }) { index, photo ->
                             val selectionIndex = selectedUris.indexOf(photo.uri)
                             PhotoGridTile(
@@ -519,6 +679,36 @@ private fun BuiltInPhotoPickerScreen(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun CameraCaptureTile(
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(1f)
+            .clip(MediaPickerTileShape)
+            .background(mediaPickerTonalSurfaceColor())
+            .clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.PhotoCamera,
+            contentDescription = stringResource(id = R.string.btn_take_photo),
+            tint = ExtendedTheme.colors.text,
+            modifier = Modifier.size(28.dp),
+        )
+        Text(
+            text = stringResource(id = R.string.btn_take_photo),
+            style = MaterialTheme.typography.caption,
+            fontWeight = FontWeight.Medium,
+            color = ExtendedTheme.colors.textSecondary,
+            maxLines = 1,
+        )
     }
 }
 

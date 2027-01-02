@@ -2,8 +2,8 @@ package com.huanchengfly.tieba.post.ui.page.mediapicker
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -22,12 +22,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -36,8 +40,11 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.CircularProgressIndicator
 import androidx.compose.material.Icon
 import androidx.compose.material.IconButton
@@ -46,16 +53,20 @@ import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -316,6 +327,7 @@ fun MediaPickerCardHeader(
     onSystemPickerClick: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    extraAction: (@Composable () -> Unit)? = null,
 ) {
     Row(
         modifier = modifier
@@ -333,6 +345,7 @@ fun MediaPickerCardHeader(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
+        extraAction?.invoke()
         MediaPickerPill(
             text = systemPickerLabel,
             selected = false,
@@ -381,6 +394,7 @@ fun MediaPickerPartialAccessBanner(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MediaPickerBucketRow(
     buckets: List<MediaPickerBucketChip>,
@@ -388,17 +402,103 @@ fun MediaPickerBucketRow(
     onSelectBucket: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    LazyRow(
-        modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    val canExpand = buckets.size > 2
+    var expanded by remember(buckets.size) { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = tween(durationMillis = 200),
+        label = "MediaPickerBucketChevron",
+    )
+
+    LaunchedEffect(selectedBucketId, expanded, buckets) {
+        if (!expanded) {
+            val selectedIndex = buckets.indexOfFirst { it.id == selectedBucketId }
+            if (selectedIndex >= 0) {
+                listState.animateScrollToItem(selectedIndex)
+            }
+        }
+    }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .animateContentSize(
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMediumLow,
+                ),
+            ),
+        verticalAlignment = Alignment.Top,
     ) {
-        items(buckets, key = { it.id }) { bucket ->
-            MediaPickerPill(
-                text = "${bucket.name} (${bucket.count})",
-                selected = selectedBucketId == bucket.id,
-                onClick = { onSelectBucket(bucket.id) },
-            )
+        if (expanded && canExpand) {
+            FlowRow(
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(max = 220.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                buckets.forEach { bucket ->
+                    MediaPickerPill(
+                        text = "${bucket.name} (${bucket.count})",
+                        selected = selectedBucketId == bucket.id,
+                        onClick = {
+                            onSelectBucket(bucket.id)
+                            expanded = false
+                        },
+                    )
+                }
+            }
+        } else {
+            LazyRow(
+                state = listState,
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = if (canExpand) 8.dp else 16.dp,
+                    top = 6.dp,
+                    bottom = 6.dp,
+                ),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(buckets, key = { it.id }) { bucket ->
+                    MediaPickerPill(
+                        text = "${bucket.name} (${bucket.count})",
+                        selected = selectedBucketId == bucket.id,
+                        onClick = { onSelectBucket(bucket.id) },
+                    )
+                }
+            }
+        }
+
+        if (canExpand) {
+            Box(
+                modifier = Modifier
+                    .padding(top = 6.dp, bottom = 6.dp, end = 12.dp)
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .background(mediaPickerTonalSurfaceColor())
+                    .clickable { expanded = !expanded },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.KeyboardArrowDown,
+                    contentDescription = stringResource(
+                        id = if (expanded) {
+                            R.string.desc_collapse_media_folders
+                        } else {
+                            R.string.desc_expand_media_folders
+                        }
+                    ),
+                    tint = ExtendedTheme.colors.textSecondary,
+                    modifier = Modifier
+                        .size(18.dp)
+                        .graphicsLayer { rotationZ = chevronRotation },
+                )
+            }
         }
     }
 }
@@ -424,6 +524,7 @@ fun MediaPickerPill(
 
     Box(
         modifier = modifier
+            .defaultMinSize(minHeight = 30.dp)
             .clip(RoundedCornerShape(100))
             .background(backgroundColor)
             .clickable(onClick = onClick)

@@ -86,6 +86,7 @@ import com.huanchengfly.tieba.post.ui.page.reply.ImageUploads
 import com.huanchengfly.tieba.post.ui.page.reply.ReplyPanelType
 import com.huanchengfly.tieba.post.ui.page.reply.VoicePanel
 import com.huanchengfly.tieba.post.ui.page.reply.noImageUploads
+import com.huanchengfly.tieba.post.ui.page.reply.rememberImagePanelActions
 import com.huanchengfly.tieba.post.ui.page.reply.rememberVoiceRecorder
 import com.huanchengfly.tieba.post.ui.page.reply.uploadPictures
 import com.huanchengfly.tieba.post.ui.widgets.compose.Avatar
@@ -467,6 +468,19 @@ internal fun MessageInput(
     val keyboardSpace = rememberKeyboardSpace(waitForKeyboard = false)
 
     val recorder = voiceInput?.let { rememberVoiceRecorder(it.onRecorded) }
+    val imagePanelActions = imageInput?.let { currentImageInput ->
+        rememberImagePanelActions(
+            onNewImageSelected = { uris ->
+                currentImageInput.onAdd(uris.map { it.toString() })
+            },
+            onReplaceImage = currentImageInput.onReplace,
+            onRestoreImagePanel = {
+                panel = ReplyPanelType.IMAGE
+                keyboardSpace.showPanel()
+                focusManager.clearFocus()
+            }
+        )
+    }
     val sendsVoice = panel == ReplyPanelType.VOICE && voiceInput?.voice != null
     val sendsImages = panel == ReplyPanelType.IMAGE && imageInput?.images?.isNotEmpty() == true
     val isSending = sendsVoice && voiceInput?.isSending == true ||
@@ -616,12 +630,11 @@ internal fun MessageInput(
                     .padding(horizontal = 8.dp),
                 onEmoticonClick = { input = input.insert("#(${it.name})") }
             )
-        } else if (panel == ReplyPanelType.IMAGE && imageInput != null) {
+        } else if (panel == ReplyPanelType.IMAGE && imageInput != null && imagePanelActions != null) {
             ImagePanel(
                 selectedImages = imageInput.images,
-                onNewImageSelected = { uris -> imageInput.onAdd(uris.map { it.toString() }) },
+                actions = imagePanelActions,
                 onRemoveImage = imageInput.onRemove,
-                onReplaceImage = imageInput.onReplace,
                 isOriginImage = imageInput.isOriginImage,
                 onIsOriginImageChange = imageInput.onIsOriginImageChange,
                 modifier = Modifier

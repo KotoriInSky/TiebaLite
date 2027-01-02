@@ -779,6 +779,11 @@
     <string name="photo_bucket_all">全部照片</string>
     <string name="photo_bucket_other">其他照片</string>
     <string name="btn_system_photo_picker">系统选择器</string>
+    <string name="btn_take_photo">拍照</string>
+    <string name="toast_camera_permission_denied">未获得相机权限，无法拍照</string>
+    <string name="toast_camera_unavailable">未找到可用的相机应用</string>
+    <string name="desc_expand_media_folders">展开文件夹列表</string>
+    <string name="desc_collapse_media_folders">收起文件夹列表</string>
     <string name="btn_use_system_photo_picker">改用系统选择器</string>
     <string name="btn_retry_photo_permission">重新授权</string>
     <string name="btn_clear_photo_selection">清空</string>

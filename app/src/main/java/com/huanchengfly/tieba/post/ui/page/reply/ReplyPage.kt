@@ -49,12 +49,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -466,6 +469,23 @@ internal fun ReplyPageContent(
         }
     }
 
+    val imagePanelActions = rememberImagePanelActions(
+        onNewImageSelected = { uris ->
+            val images = uris.map { it.toString() }
+            inlinePictures?.insert(images)
+                ?: viewModel.send(ReplyUiIntent.AddImage(images))
+        },
+        onReplaceImage = { original, edited ->
+            inlinePictures?.replace(original, edited)
+                ?: viewModel.send(ReplyUiIntent.ReplaceImage(original, edited))
+        },
+        onRestoreImagePanel = {
+            keyboardSpace.showPanel()
+            hideKeyboard()
+            viewModel.send(ReplyUiIntent.SwitchPanel(IMAGE))
+        }
+    )
+
     MyBackHandler(
         enabled = curKeyboardType != NONE,
         currentScreen = ReplyPageDestination.takeUnless { isDialog }
@@ -753,19 +773,11 @@ internal fun ReplyPageContent(
                 IMAGE -> {
                     ImagePanel(
                         selectedImages = selectedImageList,
-                        onNewImageSelected = { uris ->
-                            val images = uris.map { it.toString() }
-                            inlinePictures?.insert(images)
-                                ?: viewModel.send(ReplyUiIntent.AddImage(images))
-                        },
+                        actions = imagePanelActions,
                         onRemoveImage = { index ->
                             inlinePictures
                                 ?.let { selectedImageList.getOrNull(index)?.let(it::remove) }
                                 ?: viewModel.send(ReplyUiIntent.RemoveImage(index))
-                        },
-                        onReplaceImage = { original, edited ->
-                            inlinePictures?.replace(original, edited)
-                                ?: viewModel.send(ReplyUiIntent.ReplaceImage(original, edited))
                         },
                         onMoveImageToCursor = inlinePictures?.let { it::moveToCursor },
                         isOriginImage = isOriginImage,
@@ -976,12 +988,85 @@ internal fun EmoticonPanel(
     }
 }
 
+@Stable
+internal class ImagePanelActions(
+    val onAddImages: (maxCount: Int) -> Unit,
+    val onEditImage: (image: String) -> Unit,
+)
+
+/**
+ * Registers image selection and editing listeners at the host page scope (outside conditional
+ * panel composition), so returning from an opaque activity (such as the camera, system photo
+ * picker, or picture editor) never drops results even if focus briefly closes the image panel.
+ */
+@Composable
+internal fun rememberImagePanelActions(
+    onNewImageSelected: (List<Uri>) -> Unit,
+    onReplaceImage: (original: String, edited: String) -> Unit,
+    onRestoreImagePanel: () -> Unit = {},
+): ImagePanelActions {
+    val requestId = rememberSaveable { UUID.randomUUID().toString() }
+    val coroutineScope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val currentOnNewImageSelected by rememberUpdatedState(onNewImageSelected)
+    val currentOnReplaceImage by rememberUpdatedState(onReplaceImage)
+    val currentOnRestoreImagePanel by rememberUpdatedState(onRestoreImagePanel)
+
+    onGlobalEvent<GlobalEvent.SelectedImages>(
+        coroutineScope,
+        filter = { it.id == requestId }
+    ) { event ->
+        if (event.images.isNotEmpty()) {
+            currentOnNewImageSelected(event.images)
+            currentOnRestoreImagePanel()
+        }
+    }
+
+    val editorLauncher = rememberLauncherForActivityResult(EditPictureContract) { result ->
+        if (result != null) {
+            currentOnReplaceImage(result.original, result.edited)
+            currentOnRestoreImagePanel()
+        }
+    }
+
+    return remember(requestId, coroutineScope, context, editorLauncher) {
+        ImagePanelActions(
+            onAddImages = { maxCount ->
+                if (maxCount > 0) {
+                    coroutineScope.emitGlobalEvent(
+                        GlobalEvent.StartSelectImages(
+                            requestId,
+                            maxCount,
+                            PickMediasRequest.ImageOnly
+                        )
+                    )
+                }
+            },
+            onEditImage = { image ->
+                coroutineScope.launch {
+                    // If it cannot be read, the editor says so
+                    val isGif = withContext(Dispatchers.IO) {
+                        runCatchingExceptions {
+                            context.contentResolver.openInputStream(Uri.parse(image))
+                                ?.use(PostImageFile::isGif)
+                        }.getOrNull() == true
+                    }
+                    if (isGif) {
+                        context.toastShort(R.string.toast_gif_not_editable)
+                    } else {
+                        editorLauncher.launch(image)
+                    }
+                }
+            }
+        )
+    }
+}
+
 @Composable
 internal fun ImagePanel(
     selectedImages: ImmutableList<String>,
-    onNewImageSelected: (List<Uri>) -> Unit,
+    actions: ImagePanelActions,
     onRemoveImage: (Int) -> Unit,
-    onReplaceImage: (original: String, edited: String) -> Unit,
     isOriginImage: Boolean,
     onIsOriginImageChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
@@ -989,36 +1074,6 @@ internal fun ImagePanel(
     enabled: Boolean = true,
     onMoveImageToCursor: ((image: String) -> Unit)? = null,
 ) {
-    val id = remember { UUID.randomUUID().toString() }
-    val coroutineScope = rememberCoroutineScope()
-    onGlobalEvent<GlobalEvent.SelectedImages>(
-        coroutineScope,
-        filter = { it.id == id }
-    ) {
-        onNewImageSelected(it.images)
-    }
-    val context = LocalContext.current
-    val editorLauncher = rememberLauncherForActivityResult(EditPictureContract) {
-        if (it != null) onReplaceImage(it.original, it.edited)
-    }
-
-    fun editImage(image: String) {
-        coroutineScope.launch {
-            // If it cannot be read, the editor says so
-            val isGif = withContext(Dispatchers.IO) {
-                runCatchingExceptions {
-                    context.contentResolver.openInputStream(Uri.parse(image))
-                        ?.use(PostImageFile::isGif)
-                }.getOrNull() == true
-            }
-            if (isGif) {
-                context.toastShort(R.string.toast_gif_not_editable)
-            } else {
-                editorLauncher.launch(image)
-            }
-        }
-    }
-
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.Center
@@ -1028,17 +1083,9 @@ internal fun ImagePanel(
             uploads = uploads,
             enabled = enabled,
             canAdd = selectedImages.size < 9,
-            onAdd = {
-                coroutineScope.emitGlobalEvent(
-                    GlobalEvent.StartSelectImages(
-                        id,
-                        9 - selectedImages.size,
-                        PickMediasRequest.ImageOnly
-                    )
-                )
-            },
+            onAdd = { actions.onAddImages(9 - selectedImages.size) },
             onRemove = onRemoveImage,
-            onEdit = ::editImage,
+            onEdit = actions.onEditImage,
             onMoveToCursor = onMoveImageToCursor,
             modifier = Modifier.fillMaxHeight(0.5f)
         )

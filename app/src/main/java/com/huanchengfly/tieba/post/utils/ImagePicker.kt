@@ -131,11 +131,14 @@ object PickMediasContract : ActivityResultContract<PickMediasRequest, PickMedias
             context = context,
             maxItems = input.maxItems,
             mimeType = singleMime,
+            requestId = input.id,
         )
     }
 
     override fun parseResult(resultCode: Int, intent: Intent?): PickMediasResult {
-        val id = curRequestId + ""
+        val id = curRequestId
+            ?: BuiltInPhotoPickerActivity.extractRequestId(intent)
+            ?: ""
         val wasNative = launchedNativePicker
         curRequestId = null
         launchedNativePicker = false

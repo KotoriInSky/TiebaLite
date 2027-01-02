@@ -82,6 +82,7 @@ import com.huanchengfly.tieba.post.ui.page.reply.MentionDialog
 import com.huanchengfly.tieba.post.ui.page.reply.ReplyPanelType
 import com.huanchengfly.tieba.post.ui.page.reply.VoicePanel
 import com.huanchengfly.tieba.post.ui.page.reply.noImageUploads
+import com.huanchengfly.tieba.post.ui.page.reply.rememberImagePanelActions
 import com.huanchengfly.tieba.post.ui.page.reply.rememberVoiceRecorder
 import com.huanchengfly.tieba.post.ui.page.reply.withoutPictures
 import com.huanchengfly.tieba.post.ui.widgets.compose.BaseTextField
@@ -293,6 +294,20 @@ fun NewThreadPage(
             viewModel.send(NewThreadUiIntent.SwitchPanel(type))
         }
     }
+
+    val imagePanelActions = rememberImagePanelActions(
+        onNewImageSelected = { uris ->
+            inlinePictures?.insert(uris.map { it.toString() })
+        },
+        onReplaceImage = { original, edited ->
+            inlinePictures?.replace(original, edited)
+        },
+        onRestoreImagePanel = {
+            keyboardSpace.showPanel()
+            hideKeyboard()
+            viewModel.send(NewThreadUiIntent.SwitchPanel(ReplyPanelType.IMAGE))
+        }
+    )
 
     fun insertText(content: String) {
         editText?.apply {
@@ -729,14 +744,9 @@ fun NewThreadPage(
 
                 ReplyPanelType.IMAGE -> ImagePanel(
                     selectedImages = selectedImages,
-                    onNewImageSelected = { uris ->
-                        inlinePictures?.insert(uris.map { it.toString() })
-                    },
+                    actions = imagePanelActions,
                     onRemoveImage = { index ->
                         selectedImages.getOrNull(index)?.let { inlinePictures?.remove(it) }
-                    },
-                    onReplaceImage = { original, edited ->
-                        inlinePictures?.replace(original, edited)
                     },
                     onMoveImageToCursor = { inlinePictures?.moveToCursor(it) },
                     isOriginImage = isOriginImage,

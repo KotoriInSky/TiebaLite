@@ -4,5 +4,8 @@
         <cache-path
             name="shareCache"
             path=".shareTemp" />
+        <cache-path
+            name="cameraCapture"
+            path="camera_capture" />
     </paths>
 </resource>
