@@ -8,6 +8,8 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 
 internal const val MAX_SUB_POST_VISUAL_DEPTH = 3
+internal const val AUTO_COLLAPSE_REPLY_THRESHOLD = 5
+internal const val MAX_EMOTICON_ONLY_COUNT = 3
 
 internal data class SubPostReplyTarget(
     val uid: Long?,
@@ -125,6 +127,48 @@ private fun hasVisibleContent(content: List<PbContent>): Boolean =
     content.any { fragment ->
         fragment.type != 0 || fragment.text.isNotBlank()
     }
+
+/**
+ * Returns `true` when [content] consists solely of 1..[MAX_EMOTICON_ONLY_COUNT] Tieba emoticons
+ * (`type == 2`), optionally separated only by whitespace fragments (`type == 0` with blank text).
+ */
+internal fun isEmoticonOnlyContent(content: List<PbContent>): Boolean {
+    if (content.isEmpty()) return false
+    var emoticonCount = 0
+    for (fragment in content) {
+        when (fragment.type) {
+            2 -> {
+                emoticonCount++
+                if (emoticonCount > MAX_EMOTICON_ONLY_COUNT) return false
+            }
+
+            0 -> {
+                if (fragment.text.isNotBlank()) return false
+            }
+
+            else -> return false
+        }
+    }
+    return emoticonCount in 1..MAX_EMOTICON_ONLY_COUNT
+}
+
+/**
+ * Returns the root IDs of [clusters] whose nested reply count strictly exceeds [threshold],
+ * so very long discussion branches can start collapsed without hiding short exchanges.
+ */
+internal fun defaultCollapsedClusterIds(
+    clusters: List<SubPostCluster>,
+    threshold: Int = AUTO_COLLAPSE_REPLY_THRESHOLD,
+): Set<Long> {
+    if (clusters.isEmpty()) return emptySet()
+    val result = HashSet<Long>()
+    for (cluster in clusters) {
+        if (cluster.replies.size > threshold) {
+            result.add(cluster.root.item.id)
+        }
+    }
+    return result
+}
 
 /**
  * Reconstructs a best-effort Reddit-style nested tree from flat chronological Tieba sub-posts.

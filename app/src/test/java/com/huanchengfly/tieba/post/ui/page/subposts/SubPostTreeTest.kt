@@ -192,4 +192,83 @@ class SubPostTreeTest {
         assertTrue(expanded.isEmpty())
         assertEquals(listOf(1L, 2L, 3L, 4L), flattenVisibleTree(tree, expanded).map { it.item.id })
     }
+
+    @Test
+    fun `defaultCollapsedClusterIds only collapses clusters strictly exceeding threshold`() {
+        val items = mutableListOf(
+            // Cluster 1: exactly 5 replies (at threshold -> NOT collapsed)
+            subPost(id = 1, authorId = 10, authorName = "Alice"),
+            subPost(id = 2, authorId = 11, authorName = "U1", content = replyContent(10, "Alice")),
+            subPost(id = 3, authorId = 12, authorName = "U2", content = replyContent(10, "Alice")),
+            subPost(id = 4, authorId = 13, authorName = "U3", content = replyContent(10, "Alice")),
+            subPost(id = 5, authorId = 14, authorName = "U4", content = replyContent(10, "Alice")),
+            subPost(id = 6, authorId = 15, authorName = "U5", content = replyContent(10, "Alice")),
+            // Cluster 100: 6 replies (exceeds threshold -> auto-collapsed)
+            subPost(id = 100, authorId = 20, authorName = "Bob"),
+            subPost(id = 101, authorId = 21, authorName = "V1", content = replyContent(20, "Bob")),
+            subPost(id = 102, authorId = 22, authorName = "V2", content = replyContent(20, "Bob")),
+            subPost(id = 103, authorId = 23, authorName = "V3", content = replyContent(21, "V1")),
+            subPost(id = 104, authorId = 24, authorName = "V4", content = replyContent(20, "Bob")),
+            subPost(id = 105, authorId = 25, authorName = "V5", content = replyContent(20, "Bob")),
+            subPost(id = 106, authorId = 26, authorName = "V6", content = replyContent(20, "Bob")),
+            // Cluster 200: 0 replies
+            subPost(id = 200, authorId = 30, authorName = "Carol"),
+        )
+        val clusters = groupSubPostClusters(buildSubPostTree(items))
+
+        assertEquals(setOf(100L), defaultCollapsedClusterIds(clusters))
+        assertEquals(setOf(1L, 100L), defaultCollapsedClusterIds(clusters, threshold = 4))
+        assertTrue(defaultCollapsedClusterIds(emptyList()).isEmpty())
+    }
+
+    @Test
+    fun `isEmoticonOnlyContent matches 1 to 3 emoticons with optional whitespace`() {
+        val single = listOf(PbContent(type = 2, text = "image_emoticon25", c = "滑稽"))
+        val doubleWithSpaces = listOf(
+            PbContent(type = 0, text = " "),
+            PbContent(type = 2, text = "image_emoticon25", c = "滑稽"),
+            PbContent(type = 0, text = "  \t "),
+            PbContent(type = 2, text = "image_emoticon22", c = "笑眼"),
+            PbContent(type = 0, text = "\n"),
+        )
+        val triple = listOf(
+            PbContent(type = 2, text = "image_emoticon25", c = "滑稽"),
+            PbContent(type = 2, text = "image_emoticon25", c = "滑稽"),
+            PbContent(type = 2, text = "image_emoticon25", c = "滑稽"),
+        )
+
+        assertTrue(isEmoticonOnlyContent(single))
+        assertTrue(isEmoticonOnlyContent(doubleWithSpaces))
+        assertTrue(isEmoticonOnlyContent(triple))
+    }
+
+    @Test
+    fun `isEmoticonOnlyContent rejects 4+ emoticons, mixed text, media, or empty content`() {
+        val fourEmoticons = List(4) { PbContent(type = 2, text = "image_emoticon25", c = "滑稽") }
+        val emoticonWithText = listOf(
+            PbContent(type = 2, text = "image_emoticon25", c = "滑稽"),
+            PbContent(type = 0, text = "哈哈"),
+        )
+        val emoticonWithImage = listOf(
+            PbContent(type = 2, text = "image_emoticon25", c = "滑稽"),
+            PbContent(type = 3, src = "https://example.com/a.jpg"),
+        )
+        val emoticonWithLink = listOf(
+            PbContent(type = 2, text = "image_emoticon25", c = "滑稽"),
+            PbContent(type = 1, text = "link", link = "https://example.com"),
+        )
+        val emoticonWithMention = listOf(
+            PbContent(type = 4, uid = 200L, text = "Alice"),
+            PbContent(type = 2, text = "image_emoticon25", c = "滑稽"),
+        )
+        val whitespaceOnly = listOf(PbContent(type = 0, text = "   "))
+
+        assertFalse(isEmoticonOnlyContent(emptyList()))
+        assertFalse(isEmoticonOnlyContent(whitespaceOnly))
+        assertFalse(isEmoticonOnlyContent(fourEmoticons))
+        assertFalse(isEmoticonOnlyContent(emoticonWithText))
+        assertFalse(isEmoticonOnlyContent(emoticonWithImage))
+        assertFalse(isEmoticonOnlyContent(emoticonWithLink))
+        assertFalse(isEmoticonOnlyContent(emoticonWithMention))
+    }
 }
